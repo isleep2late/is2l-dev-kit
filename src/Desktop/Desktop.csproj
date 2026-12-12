@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<LangVersion>14</LangVersion>
+		<RootNamespace>Isleep2late.Files.Desktop</RootNamespace>
+		<AssemblyName>is2l-dev-kit</AssemblyName>
+		<ApplicationTitle>IS2L Dev Kit</ApplicationTitle>
+		<Version>$(FrameVersion)</Version>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+	</PropertyGroup>
+
+	<Target Name="FrameVersionGuard" BeforeTargets="CoreCompile">
+		<PropertyGroup>
+			<_FrameVersionFile>$(MSBuildThisFileDirectory)../Frame/AppVersion.cs</_FrameVersionFile>
+			<_FrameVersionText Condition="Exists('$(_FrameVersionFile)')">$([System.IO.File]::ReadAllText('$(_FrameVersionFile)'))</_FrameVersionText>
+			<_FrameVersionHeld>$(_FrameVersionText.Contains('Value = &quot;$(FrameVersion)&quot;'))</_FrameVersionHeld>
+		</PropertyGroup>
+		<Error Condition="'$(FrameVersion)' == ''" Text="FrameVersion is empty: the root Directory.Build.props sets it and this project did not import it" />
+		<Error Condition="'$(_FrameVersionHeld)' != 'True'" Text="$(_FrameVersionFile) does not say Value = &quot;$(FrameVersion)&quot;, the frame version the root Directory.Build.props sets; change both together" />
+	</Target>
+
+	<ItemGroup>
+		<Compile Include="..\Frame\**\*.cs" LinkBase="Frame" />
+		<AvaloniaResource Include="Assets\**" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Avalonia" Version="12.1.6" />
+		<PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+		<PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+	</ItemGroup>
+
+	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Isleep2late.Plugins.Sdk.props" />
+
+</Project>

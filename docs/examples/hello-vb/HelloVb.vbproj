@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<AssemblyName>HelloVb</AssemblyName>
+		<RootNamespace></RootNamespace>
+		<Version>1.0.0</Version>
+		<OptionStrict>On</OptionStrict>
+		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<GenerateDependencyFile>false</GenerateDependencyFile>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\build\Isleep2late.Plugins.Sdk\Isleep2late.Plugins.Sdk.csproj" Private="false" ExcludeAssets="runtime" />
+		<PackageReference Include="Avalonia" Version="12.1.6" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+</Project>

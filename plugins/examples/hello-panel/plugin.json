@@ -1,0 +1,13 @@
+{
+  "schema": "is2l-plugin/1",
+  "id": "example.hello-panel",
+  "name": "Hello panel (example)",
+  "version": "1.0.0",
+  "kind": "panel",
+  "api": 1,
+  "frame": "1.0.6",
+  "heads": ["desktop"],
+  "assembly": "HelloPanel.dll",
+  "author": "isleep2late",
+  "summary": "An example panel plug-in: a tab that reads the first bytes of what the host has open."
+}

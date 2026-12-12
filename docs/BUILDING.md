@@ -1,0 +1,145 @@
+# Building and running
+
+## What you need
+
+| Tool | Used for |
+|---|---|
+| .NET SDK 10.0.302, or a later 10.0 feature band (`global.json` rolls forward to the latest feature band) | every build |
+| `bash` | `build.sh` |
+| `python3` (standard library only) | `./build.sh plugin-pack`, `./build.sh example`, `./build.sh proof`, `./build.sh icon` |
+| the `openssl` command | only for `plugin-pack --sign` and `plugin-pack --trust-line` |
+
+The first build restores NuGet packages: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent` and
+`Avalonia.Fonts.Inter` 12.1.6 and what they depend on (listed in `THIRD_PARTY_NOTICES.md`), plus the .NET runtime pack
+for the system you publish for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
+
+## The build script
+
+`./build.sh` with no argument prints what it can do:
+
+| Command | What it does |
+|---|---|
+| `./build.sh desktop [<rid>]` | publishes the desktop frame, self-contained, to `artifacts/desktop/<rid>`. Without `<rid>` it picks this machine's: `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64` or `win-arm64` |
+| `./build.sh proof` | builds `tools/FrameProof`, packs the example and runs the frame's checks against it; exit code 0 only when every check holds |
+| `./build.sh example` | builds `plugins/examples/hello-panel` and packs it to `artifacts/plugins/example.hello-panel-1.0.0.is2lplug` |
+| `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
+| `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
+| `./build.sh icon` | redraws `src/Desktop/Assets/icon.png` and `icon.ico` with `tools/icon/make_icon.py` |
+| `./build.sh clean` | deletes `artifacts` and every `bin` and `obj` folder |
+| `./build.sh android` | builds the Android frame to `artifacts/android/is2l-dev-kit.apk`; see Android below |
+
+## Linux
+
+```bash
+./build.sh desktop
+artifacts/desktop/linux-x64/is2l-dev-kit
+```
+
+This is the one system the Dev Kit has been built and run on: `linux-x64`, with the window on a virtual X display
+(Xvfb). The window needs an X display. It has not been looked at on a physical screen, under Wayland without
+XWayland, or on `linux-arm64`.
+
+The published folder is self-contained (it carries the .NET runtime), so the machine that runs it needs no .NET
+installed. There is no installer, no desktop entry and no file association in this repository: to open a
+`.is2lplug` from a file manager you would register `application/x-is2lplug` for `is2l-dev-kit` yourself.
+
+## Windows (untested)
+
+Nothing has been built or run on Windows. What the sources are written to do:
+
+- In Git Bash (or another MSYS or Cygwin shell) `./build.sh desktop` picks `win-x64` or `win-arm64`.
+- Without `bash`, the same build is one command:
+
+  ```
+  dotnet publish src/Desktop/Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts/desktop/win-x64
+  ```
+
+- The program is `is2l-dev-kit.exe`. It is a windowed program; when it is given a command-line option it attaches to
+  the terminal it was started from to print its answer.
+- The data folder is `.is2l-dev-kit` in your user profile folder.
+
+`./build.sh desktop win-x64` from Linux (a cross-publish) has not been tried either.
+
+## macOS (untested)
+
+Nothing has been built or run on macOS. `./build.sh desktop` picks `osx-arm64` or `osx-x64` and publishes a plain
+folder with the `is2l-dev-kit` executable in it. The script does not make an `.app` bundle, does not sign and does not
+notarize; there is no `.icns` icon.
+
+## Android (compiled only, never run)
+
+```bash
+./build.sh android
+```
+
+builds `src/Android/Android.csproj` (.NET MAUI 10.0.100, target `net10.0-android`) and copies the APK to
+`artifacts/android/is2l-dev-kit.apk`. It needs, beside the .NET SDK:
+
+- the .NET `maui-android` workload;
+- a JDK (`java` on the `PATH`; `JAVA_HOME` is worked out from it when it is not set);
+- the Android SDK: set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), or have it at `~/Android/Sdk`. Without one the script
+  stops with exit code 2 and says what is missing.
+
+What the build produces, as the project files state it:
+
+| Thing | Value |
+|---|---|
+| Application id | `com.isleep2late.devkit` (isleep2late Files uses another id, so both can be installed side by side) |
+| Label | IS2L Dev Kit |
+| Oldest Android | 7.0 (API level 24) |
+| Permissions asked | `INTERNET` only (for a plug-in index you set). The build tools add one more entry to the manifest, `com.isleep2late.devkit.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`: a permission the application declares for itself, which asks the user for nothing |
+| Signing | this machine's Android debug key. It is not a release key: an APK built on another machine has another signer and does not install over this one |
+| Trimming and ahead-of-time compilation | off, so a plug-in can use the whole framework |
+
+The build prints three `CA1416` warnings about `AssemblyDependencyResolver` in `src/Frame/Plugins/PluginLoader.cs`
+(that class is not supported on Android). They are expected: the loader catches the failure and goes on without a
+`.deps.json`.
+
+**Status: the Android head has been compiled into an APK on Linux. It has never been installed or started on a
+device, real or virtual.** Nothing a user would do in it has been tried: not the panel list, not adding a
+package, not a plug-in's panel, not the Hex Editor. Treat it as untested code.
+
+What the Android sources are written to do (`src/Views`, `src/Android`):
+
+- a home page with a panel search, the Hex Editor and the panels of loaded plug-ins in the arranged order,
+  **+ Add panel**, **Arrange panels** and **Plug-ins**;
+- the same store, checks, signatures, favourites and order as the desktop, in the application's private data folder
+  (not `~/.is2l-dev-kit`);
+- the application offers itself for files named `*.is2lplug`, and for files handed over as
+  `application/x-is2lplug` or `application/octet-stream`; a file that is not named `*.is2lplug` is refused;
+- there is no command line on Android.
+
+For a plug-in author the head changes three things:
+
+- a package for Android says `"heads": ["android"]`, and `IPluginContext.Head` answers `"android"`;
+- the function in `PanelSpec` must return a .NET MAUI `View` (the desktop wants an Avalonia `Control`), so a panel
+  for Android is a separate assembly in a separate package, built against `Microsoft.Maui.Controls` 10.0.100 as a
+  compile-only reference. The function is called each time the user opens the panel;
+- an assembly the plug-in brings is found only as `<name>.dll` beside the plug-in's main assembly (a `.deps.json`
+  is not read on Android).
+
+No Android plug-in has been written, packed or loaded; the repository has no Android example.
+
+## The frame's own checks
+
+`./build.sh proof` ends with a line like
+
+```
+FrameProof: 97 checks, 97 passed, 0 failed
+```
+
+The checks cover the package rules (hashes, paths, caps, versions, API and frame versions, `replaces`), signatures
+and trusted keys, "Only signed plug-ins", the update index (with a stand-in for the download), `state.json`, hide and
+show, favourites, the panel order and the Hex Editor's engine. They run without a window.
+
+## Version numbers
+
+`Directory.Build.props` sets `FrameVersion` (1.0.6) and `src/Frame/AppVersion.cs` holds the same number; the desktop
+project refuses to compile when the two differ. The frame version is what a package's `"frame"` field is compared
+with, so it stays equal to the isleep2late Files version the frame was cut from. The plug-in API version is
+`PluginApi.Version` in the SDK (1).
+
+## Running beside isleep2late Files
+
+The Dev Kit has its own executable name and its own data folder (`~/.is2l-dev-kit`; isleep2late Files uses
+`~/.isleep2late`), so both can be used on one machine without sharing plug-ins or settings.

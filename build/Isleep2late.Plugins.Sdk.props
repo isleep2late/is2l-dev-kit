@@ -1,0 +1,7 @@
+<Project>
+
+	<ItemGroup>
+		<ProjectReference Include="$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)Isleep2late.Plugins.Sdk\Isleep2late.Plugins.Sdk.csproj'))" />
+	</ItemGroup>
+
+</Project>

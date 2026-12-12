@@ -1,0 +1,281 @@
+# Writing a panel plug-in
+
+A panel plug-in is a .NET assembly with one public class that implements `IIs2lPlugin`. The frame loads the assembly
+at start, calls `Register`, and shows every panel the class adds as a tab. This guide walks through
+`plugins/examples/hello-panel`, then lists the whole context API, then the languages.
+
+Everything here describes the desktop head, which is the one that has been run. The Android head has only been
+compiled; what it changes for a plug-in is in [BUILDING.md](BUILDING.md).
+
+## 1. The project file
+
+`plugins/examples/hello-panel/HelloPanel.csproj`:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<AssemblyName>HelloPanel</AssemblyName>
+		<RootNamespace>Is2lExamples.HelloPanel</RootNamespace>
+		<Version>1.0.0</Version>
+		<LangVersion>14</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<GenerateDependencyFile>false</GenerateDependencyFile>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\build\Isleep2late.Plugins.Sdk\Isleep2late.Plugins.Sdk.csproj" Private="false" ExcludeAssets="runtime" />
+		<PackageReference Include="Avalonia" Version="12.1.6" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+</Project>
+```
+
+What matters in it:
+
+- **`net10.0`.** The frame runs on .NET 10, and a plug-in targets the same runtime.
+- **The SDK reference.** `Isleep2late.Plugins.Sdk` (in `build/Isleep2late.Plugins.Sdk`, one source file,
+  `PluginApi.cs`) holds the interfaces. Reference it as a compile-only reference: `Private="false"` and
+  `ExcludeAssets="runtime"`. The frame always gives a plug-in its own copy of the SDK, whatever the package carries.
+- **Avalonia 12.1.6, compile-only.** The desktop frame's window is Avalonia 12.1.6, and a desktop panel is an Avalonia
+  control. `ExcludeAssets="runtime"` keeps Avalonia's files out of your output; the frame's loaded copy is used.
+- **`EnableDynamicLoading`** marks the project as a plug-in.
+
+If your project lives somewhere else, change the path of the `ProjectReference`. A project inside this repository can
+import `build/Isleep2late.Plugins.Sdk.props` instead, which adds the SDK reference; that form copies the SDK next to
+your assembly, so do not pack it.
+
+## 2. The entry type
+
+`plugins/examples/hello-panel/HelloPanel.cs` in short:
+
+```csharp
+using Avalonia.Controls;
+using Isleep2late.Plugins;
+
+namespace Is2lExamples.HelloPanel;
+
+public sealed class HelloPlugin : IIs2lPlugin
+{
+	public void Register(IPluginContext context)
+	{
+		context.AddPanel(new PanelSpec("hello", "Hello plug-in", () => Build(context)));
+		context.Log($"registered on {context.Head}, frame {context.FrameVersion}, API {context.ApiVersion}");
+	}
+
+	private static Control Build(IPluginContext context)
+	{
+		var stack = new StackPanel { Spacing = 8, Margin = new Avalonia.Thickness(16) };
+		stack.Children.Add(new TextBlock { Text = "Hello from a plug-in", FontSize = 18 });
+		return stack;
+	}
+}
+```
+
+Rules the loader applies:
+
+- The class is **public**, not abstract, has a public constructor without parameters, and is in the assembly that
+  `plugin.json` names in `assembly`. The loader creates every such class in that assembly and calls `Register` on
+  each. An assembly without one is reported ("has no public class that implements IIs2lPlugin") and skipped.
+- `Register` is called **once per start**. It is called when the window starts, and also by the command-line options
+  `--plugins-report` and `--plugin-move`, which run without a window. So `Register` only registers: do not create
+  controls in it, and do not assume a window exists. Build the controls in the function you hand to `PanelSpec`.
+- An exception thrown from `Register` skips the plug-in: none of its panels are added, and the Plug-ins window names
+  it with the exception. The frame keeps running.
+- If the process dies or hangs while a plug-in loads, the next start turns that plug-in off and says so in the
+  Plug-ins window; ticking **Shown** there tries it again.
+
+## 3. `AddPanel` and `PanelSpec`
+
+```csharp
+context.AddPanel(new PanelSpec(id, title, create));
+```
+
+| Part | Meaning in the Dev Kit |
+|---|---|
+| `id` | the panel's id inside your plug-in. The frame's key for the panel is `<plug-in id>:<id>` (for the example: `example.hello-panel:hello`); the saved panel order and `--plugin-move` use that key. Use a different `id` for every panel you add |
+| `title` | the tab's text |
+| `create` | a function that returns the panel's content. On the desktop it must return an Avalonia `Control`. The desktop frame calls it once, on the UI thread, when it builds the tab, and puts the result in a scroll viewer. If it throws, or returns something that is not a control, the tab shows a line that says so. (The Android head expects a .NET MAUI `View` and calls the function each time the panel is opened) |
+| `Group` (optional, default `"Plug-ins"`) | not used by the Dev Kit |
+| `System` (optional, default `null`) | not used by the Dev Kit |
+
+`AddPanel` works only while `Register` runs. Called later it throws `InvalidOperationException`.
+
+A plug-in may add several panels; each is a tab. Hiding or starring works per plug-in; moving works per panel.
+
+## 4. The context API, member by member
+
+`IPluginContext` is the only thing the frame hands to a plug-in. This is every member and what the bare frame
+answers:
+
+| Member | Type | What the Dev Kit returns or does |
+|---|---|---|
+| `PluginId` | `string` | the `id` from your `plugin.json` |
+| `Head` | `string` | `"desktop"` in the desktop frame (`PluginApi.HeadDesktop`); an Android head answers `"android"` (`PluginApi.HeadAndroid`) |
+| `FrameVersion` | `string` | `"1.0.6"` |
+| `ApiVersion` | `int` | `1` (`PluginApi.Version`) |
+| `PluginFolder` | `string` | the folder your package was unpacked to: `<data folder>/plugins/installed/<id>/<version>`. Read the files you packed from here. Do not write here |
+| `DataFolder` | `string` | a folder for your own data: `<data folder>/plugins/data/<id>`. It exists before `Register` is called. It is kept when the plug-in is updated and when it is removed |
+| `Game` | `PluginGame?` | what the host has open. In the Dev Kit that is the file open in the Hex Editor: `System` is `"file"`, `Title` is the file's full path (its display name when it has no path), `Sha1` is the empty string (the Dev Kit does not compute it). `null` when no file is open, and always `null` under `--plugins-report` and `--plugin-move`. It is read fresh each time you ask |
+| `AddPanel(PanelSpec)` | `void` | adds a tab; see above |
+| `AddAutoMode(AutoModeSpec)` | `void` | registers a script (an id, a title and the script text). The Dev Kit accepts it and lists it as a `script` line in `--plugins-report`. It has no script runner, so nothing runs it. Like `AddPanel`, it works only inside `Register` |
+| `ReadMemoryAsync(ulong address, int length)` | `Task<byte[]?>` | reads from what the host has open. In the Dev Kit: `length` bytes of the file open in the Hex Editor starting at byte offset `address`, as the editor holds it (unsaved edits included). Fewer bytes come back when the file ends first. `null` when no file is open, when `length` is 0 or less or more than 16 MiB, when `address` is at or past the end, or when the read fails. It may be called from any thread |
+| `Log(string)` | `void` | adds the line, with your plug-in's name in front, to the loader log: the lines at the bottom of the Plug-ins window and the `loader` lines of `--plugins-report` |
+| `Settings` | `IReadOnlyDictionary<string, string>` | always empty in the Dev Kit |
+
+The example's button uses `Game` and `ReadMemoryAsync` together: it shows the path of the file open in the Hex Editor
+and its first four bytes.
+
+The other types of the SDK:
+
+| Type | What it is |
+|---|---|
+| `IIs2lPlugin` | the interface your class implements: `void Register(IPluginContext context)` |
+| `PluginApi` | constants: `Version` (1), `HeadDesktop` (`"desktop"`), `HeadAndroid` (`"android"`) |
+| `PanelSpec` | a panel: `Id`, `Title`, `Create`, optional `Group` and `System` |
+| `AutoModeSpec` | a script: `Id`, `Title`, `Script` |
+| `PluginGame` | a record with `System`, `Title`, `Sha1`; see `Game` above |
+
+## 5. What a plug-in may bring along
+
+- **Other managed assemblies.** Put them beside your main assembly in the package. When your code asks for an
+  assembly, the frame answers in this order: an assembly the frame itself has already loaded with that name (the SDK,
+  Avalonia, the .NET libraries); then what a `<your assembly>.deps.json` beside your assembly points to, if you
+  packed one; then `<name>.dll` in your assembly's folder. So you cannot bring your own copy of something the frame
+  already carries, and you do not need to.
+- **Your own files.** Anything else in the package is unpacked beside the assembly and is found through
+  `context.PluginFolder`.
+- Each plug-in is loaded in its own load context, which is never unloaded. That is why adding, updating and removing
+  a panel plug-in take effect at the next start.
+
+Errors after loading: an exception on the UI thread (a button handler, for example) is caught by the main window,
+which drops that step and shows the exception in its status line. An exception on a thread of your own is not
+caught and can end the process.
+
+## 6. The manifest
+
+`plugins/examples/hello-panel/plugin.json`:
+
+```json
+{
+  "schema": "is2l-plugin/1",
+  "id": "example.hello-panel",
+  "name": "Hello panel (example)",
+  "version": "1.0.0",
+  "kind": "panel",
+  "api": 1,
+  "frame": "1.0.6",
+  "heads": ["desktop"],
+  "assembly": "HelloPanel.dll",
+  "author": "isleep2late",
+  "summary": "An example panel plug-in: a tab that reads the first bytes of what the host has open."
+}
+```
+
+You do not write the `files` list; the pack tool does. Every field is described in
+[PACKAGE-FORMAT.md](PACKAGE-FORMAT.md).
+
+## 7. Build and pack
+
+For the example, from the repository root:
+
+```bash
+./build.sh example
+```
+
+For your own plug-in, the same three steps by hand:
+
+```bash
+dotnet build path/to/MyPanel.csproj -c Release
+mkdir -p stage
+cp path/to/bin/Release/net10.0/MyPanel.dll path/to/plugin.json stage/
+./build.sh plugin-pack stage
+```
+
+`plugin-pack` reads `stage/plugin.json`, lists every other file in the folder with its SHA-256 under `files`, and
+writes `<id>-<version>.is2lplug` into the folder you called it from. Give a second argument to choose the output
+file or folder. It skips files and folders whose name starts with a dot, and it stops with the file's name when a
+name is one the frame would refuse.
+
+Pack only what the plug-in needs: your assembly, the assemblies it brings, your own files. Do not build with `-o`
+straight into the pack folder: that also writes the SDK's own output there. Leave out the `.pdb`, the
+`.runtimeconfig.json`, the SDK and Avalonia.
+
+## 8. Install, update, remove
+
+| Step | In the window | On the command line |
+|---|---|---|
+| Install | **+ Add panel (.is2lplug)** in the main window, or **+ Add plug-in (.is2lplug)** in the Plug-ins window | `is2l-dev-kit --add-plugin <file.is2lplug>` |
+| Update | **Update from file** on the plug-in's row, with a package of the same id and a higher version | `is2l-dev-kit --plugin-update <id> <file.is2lplug>` |
+| Remove | **Remove** on the plug-in's row | `is2l-dev-kit --remove-plugin <id>` |
+| See what loaded | the lines at the bottom of the Plug-ins window | `is2l-dev-kit --plugins-report` |
+
+A new, updated or removed panel plug-in takes effect at the next start of the Dev Kit. While you develop, raise
+`version` in `plugin.json` for each package you want to install over the last one: the same version is refused as
+already installed, and a lower one is refused because it would never be used. Or remove the plug-in and add it again.
+
+`--plugins-report` is the quickest check that a package loads:
+
+```
+plugin example.hello-panel | Panel | 1.0.0 | installed | shown | Not signed: who made it is not checked.
+panel example.hello-panel hello "Hello plug-in"
+place 2 | example.hello-panel:hello | shown | Hello plug-in
+loader Hello panel (example): registered on desktop, frame 1.0.6, API 1
+loader Hello panel (example) 1.0.0: loaded
+```
+
+More about each action is in [USING-PANELS.md](USING-PANELS.md). Signing a package is in
+[PACKAGE-FORMAT.md](PACKAGE-FORMAT.md).
+
+## 9. Languages
+
+The frame loads a managed .NET assembly and looks for a class that implements `IIs2lPlugin`. Any language that
+compiles to such an assembly for .NET 10 can be used.
+
+| Language | Status |
+|---|---|
+| C# | used by `plugins/examples/hello-panel`; built, packed, installed and shown as a tab |
+| Visual Basic | used by `docs/examples/hello-vb`; built, packed, installed and shown as a tab |
+| F# | not tried. Nothing in the loader is specific to a language, so it is expected to work. An F# plug-in must pack `FSharp.Core.dll` beside its assembly, because the frame does not carry it |
+| other languages with a .NET compiler | not tried |
+
+The whole Visual Basic plug-in (`docs/examples/hello-vb/HelloVb.vb`):
+
+```vb
+Imports Avalonia
+Imports Avalonia.Controls
+Imports Avalonia.Media
+Imports Isleep2late.Plugins
+
+Public NotInheritable Class HelloVbPlugin
+	Implements IIs2lPlugin
+
+	Public Sub Register(context As IPluginContext) Implements IIs2lPlugin.Register
+		Dim line As String = "Hello from a Visual Basic plug-in: " & context.PluginId & " on frame " & context.FrameVersion & ", plug-in API " & context.ApiVersion.ToString() & "."
+		context.AddPanel(New PanelSpec("hello", "Hello from VB",
+			Function() As Object
+				Return New TextBlock With {.Text = line, .Margin = New Thickness(16), .TextWrapping = TextWrapping.Wrap}
+			End Function))
+		context.Log("registered from Visual Basic")
+	End Sub
+End Class
+```
+
+Its project file is the C# one with the C#-only properties removed; see
+[examples/hello-vb/README.md](examples/hello-vb/README.md) for the build and pack commands.
+
+What is not possible:
+
+- **A plug-in without a managed entry class.** A library written only in C, C++, Rust or another language that
+  compiles to machine code cannot be a plug-in by itself: the loader needs a .NET class. A managed plug-in can call
+  into a native library it brings (P/Invoke); that has not been tried in the Dev Kit, and the frame finds such a
+  library only through a `.deps.json` packed beside your assembly, or through the system's usual library search.
+- **Script languages.** The Dev Kit hosts no interpreter (no Python, Lua or JavaScript panels). The package kind
+  `autopilot` and `AddAutoMode` carry script text for a host that has a script runner; the Dev Kit stores and lists
+  them and runs nothing.
+- **Panels without Avalonia on the desktop.** The tab's content must be an Avalonia `Control`. A plug-in that only
+  wants to run code at start can add no panel at all; it still loads and `Register` still runs.
+- **Unloading.** A loaded plug-in stays in the process until the Dev Kit closes.

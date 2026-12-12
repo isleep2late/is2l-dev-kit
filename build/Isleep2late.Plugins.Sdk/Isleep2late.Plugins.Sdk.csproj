@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<AssemblyName>Isleep2late.Plugins.Sdk</AssemblyName>
+		<RootNamespace>Isleep2late.Plugins</RootNamespace>
+		<Version>1.0.0</Version>
+		<LangVersion>14</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<IsTrimmable>false</IsTrimmable>
+	</PropertyGroup>
+
+</Project>

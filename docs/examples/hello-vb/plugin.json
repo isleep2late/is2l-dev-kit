@@ -1,0 +1,13 @@
+{
+  "schema": "is2l-plugin/1",
+  "id": "example.hello-vb",
+  "name": "Hello panel in Visual Basic (example)",
+  "version": "1.0.0",
+  "kind": "panel",
+  "api": 1,
+  "frame": "1.0.6",
+  "heads": ["desktop"],
+  "assembly": "HelloVb.dll",
+  "author": "isleep2late",
+  "summary": "The smallest panel plug-in, written in Visual Basic."
+}

@@ -1,0 +1,18 @@
+namespace Isleep2late.Files.Services;
+
+public static class HostInfo
+{
+	public const string ProductName = "IS2L Dev Kit";
+
+	public const string ExecutableName = "is2l-dev-kit";
+
+	public const string DataFolderName = ".is2l-dev-kit";
+
+	public const string PackageId = "com.isleep2late.devkit";
+
+	public const string About =
+		ProductName + " is a bare frame that hosts plug-ins. Every feature beyond the frame is a plug-in you add as a "
+		+ ".is2lplug file: hide what you do not use, star what you use most, move panels into the order you like, "
+		+ "update an added plug-in from a newer file or from a plug-in index, and remove it again. "
+		+ "The Hex Editor is the one tool built into the frame.";
+}

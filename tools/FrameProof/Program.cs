@@ -1,0 +1,565 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Isleep2late.Files.Services;
+using Isleep2late.Files.Services.HexTool;
+using Isleep2late.Files.Services.Plugins;
+using Isleep2late.Plugins;
+
+namespace Isleep2late.Files.FrameProof;
+
+public static class Program
+{
+	private static int passed;
+	private static int failed;
+
+	private static void Check(bool ok, string text)
+	{
+		if (ok)
+			passed++;
+		else
+			failed++;
+		Console.WriteLine((ok ? "PASS " : "FAIL ") + text);
+	}
+
+	public static int Main(string[] args)
+	{
+		string? example = null;
+		for (var i = 0; i < args.Length; i++)
+		{
+			if (args[i] == "--example" && i + 1 < args.Length)
+				example = Path.GetFullPath(args[++i]);
+			else
+			{
+				Console.WriteLine("usage: FrameProof [--example <hello-panel package>]");
+				return 2;
+			}
+		}
+		var root = Path.Combine(Path.GetTempPath(), "frameproof-" + Guid.NewGuid().ToString("N")[..8]);
+		try
+		{
+			Frame(Path.Combine(root, "frame"));
+			Packages(Path.Combine(root, "packages"));
+			Signatures(Path.Combine(root, "signatures"));
+			Index(Path.Combine(root, "index"));
+			Favourites(Path.Combine(root, "favourites"));
+			Order(Path.Combine(root, "order"));
+			Replacements(Path.Combine(root, "replacements"));
+			Loader(Path.Combine(root, "loader"), example);
+			Hex(Path.Combine(root, "hex"));
+		}
+		catch (Exception ex)
+		{
+			Check(false, $"X0 the proof ran to its end (it stopped: {ex.GetType().Name}: {ex.Message})");
+			Console.WriteLine(ex);
+		}
+		finally
+		{
+			BuiltinPlugins.UseForTests(null);
+			try
+			{
+				Directory.Delete(root, true);
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+			}
+		}
+		Console.WriteLine($"FrameProof: {passed + failed} checks, {passed} passed, {failed} failed");
+		return failed == 0 ? 0 : 1;
+	}
+
+	private const string Desktop = PluginApi.HeadDesktop;
+
+	private static string Manifest(string id, string version, string kind, IEnumerable<(string Path, byte[] Bytes)> files, string extra = "") =>
+		"{\"schema\":\"is2l-plugin/1\",\"id\":\"" + id + "\",\"name\":\"Test " + id + "\",\"version\":\"" + version + "\",\"kind\":\"" + kind + "\"" + extra
+		+ ",\"files\":[" + string.Join(",", files.Select(f => "{\"path\":\"" + f.Path + "\",\"sha256\":\"" + Convert.ToHexStringLower(SHA256.HashData(f.Bytes)) + "\"}")) + "]}";
+
+	private static byte[] Package(string manifest, IEnumerable<(string Path, byte[] Bytes)> files)
+	{
+		using var ms = new MemoryStream();
+		using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+		{
+			using (var w = new StreamWriter(zip.CreateEntry(PluginManifest.FileName).Open(), new UTF8Encoding(false)))
+				w.Write(manifest);
+			foreach (var (path, bytes) in files)
+			{
+				using var s = zip.CreateEntry(path).Open();
+				s.Write(bytes);
+			}
+		}
+		return ms.ToArray();
+	}
+
+	private static readonly byte[] Note = Encoding.UTF8.GetBytes("{\"note\":\"sample\"}");
+	private static readonly (string Path, byte[] Bytes)[] NoteFiles = [("notes/sample.json", Note)];
+
+	private static byte[] Data(string id, string version, string extra = "") => Package(Manifest(id, version, "data", NoteFiles, extra), NoteFiles);
+
+	private static (bool Ok, string Message, InstalledPlugin? Plugin) Add(PluginStore store, byte[] package) => store.Install(new MemoryStream(package));
+
+	private static LoadedPanel Panel(string plugin, string id, string title) =>
+		new(plugin, "Test " + plugin, new PanelSpec(id, title, () => new object()));
+
+	private static void Frame(string root)
+	{
+		var all = BuiltinPlugins.All;
+		var dupes = all.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+		Check(dupes.Count == 0 && all.All(p => PluginManifest.IdOk(p.Id)) && all.Count == 2, $"F1 the frame has two built-in rows with unique, valid ids ({string.Join(", ", all.Select(p => p.Id))})");
+		Check(all.Count(p => p.Core) == 1 && BuiltinPlugins.Find(FrameBuiltins.PluginsId) is { Core: true } && BuiltinPlugins.Find(FrameBuiltins.HexId) is { Core: false, Kind: PluginKind.Panel },
+			"F2 the Plug-ins list is the frame itself; the Hex Editor is the one built-in tool and is not part of the frame core");
+		Check(AppVersion.Value == "1.0.6" && PluginApi.Version == 1 && PluginManifest.Schema == "is2l-plugin/1" && PluginSignature.Schema == "is2l-plugin-sig/1"
+			&& PluginUpdates.Schema == "is2l-plugin-index/1" && PluginStore.Extension == ".is2lplug" && PluginSignature.Algorithm == "ecdsa-p256-sha256",
+			"F3 the frame version, API version, schema names, package extension and signature algorithm are the shared format's");
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		Check(reg.Rows().Count == all.Count && reg.Rows().All(r => r.Shown && r.Source == PluginRow.SourceBuiltIn) && reg.Problems.Count == 0,
+			"F4 a fresh frame lists every built-in, all shown, nothing installed, no problem");
+		var msg = reg.SetShown(FrameBuiltins.HexId, false);
+		var rows = FramePanelRows.Rows(reg, []);
+		Check(!reg.IsShown(FrameBuiltins.HexId) && !reg.IsPanelShown(FrameBuiltins.HexPanel) && !reg.IsDesktopTabShown(FrameBuiltins.HexTitle) && rows.Single().Shown == false,
+			$"F5 hiding the Hex Editor hides its panel and its tab ({msg})");
+		Check(!new PluginRegistry(store, Desktop).IsShown(FrameBuiltins.HexId), "F6 a hidden plug-in stays hidden after a restart (state.json)");
+		var coreMsg = reg.SetShown(FrameBuiltins.PluginsId, false);
+		Check(reg.IsShown(FrameBuiltins.PluginsId) && coreMsg.Contains("always shown", StringComparison.Ordinal), $"F7 the frame row cannot be hidden ({coreMsg})");
+		var removeCore = PluginPanelActions.Remove(reg, FrameBuiltins.PluginsId);
+		var removeTool = PluginPanelActions.Remove(reg, FrameBuiltins.HexId);
+		Check(!removeCore.Ok && !removeTool.Ok && removeTool.Message.Contains("can be hidden, but not removed", StringComparison.Ordinal) && reg.Rows().Count == all.Count,
+			$"F8 a built-in cannot be removed ({removeTool.Message})");
+		reg.ShowAll();
+		Check(reg.IsShown(FrameBuiltins.HexId) && FramePanelRows.Rows(reg, []).Single().Shown, "F9 Show all brings every hidden plug-in back");
+		var badState = Path.Combine(store.Root, PluginStore.StateFile);
+		File.WriteAllText(badState, "{ not json");
+		var reg3 = new PluginRegistry(store, Desktop);
+		Check(reg3.Problems.Any(p => p.Contains(PluginStore.StateFile, StringComparison.Ordinal)), "F10 an unreadable state.json is reported instead of silently showing everything");
+		File.WriteAllText(badState, "{\"schema\":\"is2l-plugin-state/1\",\"hidden\":[\"" + FrameBuiltins.PluginsId + "\"],\"disabled\":[\"" + FrameBuiltins.PluginsId + "\"]}");
+		var forced = new PluginRegistry(store, Desktop);
+		Check(forced.IsShown(FrameBuiltins.PluginsId) && forced.IsSetShown(FrameBuiltins.PluginsId) && forced.Rows().Single(r => r.Id == FrameBuiltins.PluginsId) is { Shown: true, Enabled: true },
+			"F13 a state.json edited by hand to hide the frame row does not hide it");
+		File.Delete(badState);
+		Check(PluginPanelActions.OpenedFile(["a.is2lplug"]) == "a.is2lplug" && PluginPanelActions.OpenedFile(["A.IS2LPLUG"]) is not null && PluginPanelActions.OpenedFile(["--add-plugin"]) is null
+			&& PluginPanelActions.OpenedFile(["a.zip"]) is null && PluginPanelActions.OpenedFile(["a.is2lplug", "b.is2lplug"]) is null,
+			"F11 one argument that names a .is2lplug file is an opened file; anything else is not");
+		Check(HostInfo.DataFolderName != ".isleep2late" && AppPaths.AppDataDirectory.EndsWith(HostInfo.DataFolderName, StringComparison.Ordinal) && new PluginStore().RootPath.Contains(HostInfo.DataFolderName, StringComparison.Ordinal),
+			$"F12 the data folder is the Dev Kit's own ({HostInfo.DataFolderName}), so it never shares a plug-in store with another host");
+	}
+
+	private static void Packages(string root)
+	{
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		var (ok, text, plugin) = Add(store, Data("my.notes", "1.0.0"));
+		reg.Reload();
+		Check(ok && plugin is not null && reg.Rows().Any(r => r.Id == "my.notes" && r.Source == PluginRow.SourceInstalled && r.Group == BuiltinPlugins.GroupData && r.CanRemove),
+			$"P1 a content plug-in installs and lists as installed ({text})");
+		Check(File.Exists(Path.Combine(store.InstalledRoot, "my.notes", "1.0.0", "notes", "sample.json")) && File.Exists(Path.Combine(store.InstalledRoot, "my.notes", "1.0.0", PluginManifest.FileName)),
+			"P2 its files are under plugins/installed/<id>/<version>/");
+		var script = Add(store, Package(Manifest("my.steps", "1.0.0", "autopilot", NoteFiles), NoteFiles));
+		var dashed = PluginManifest.Parse(Manifest("my.steps2", "1.0.0", "auto-pilot", NoteFiles));
+		reg.Reload();
+		Check(script.Ok && dashed.Manifest?.Kind == PluginKind.Script && reg.Rows().Single(r => r.Id == "my.steps").Group == BuiltinPlugins.GroupScripts,
+			$"P3 the shared format's fourth kind word is still read, and such a package installs and lists under {BuiltinPlugins.GroupScripts} ({script.Message})");
+		var up = Add(store, Data("my.notes", "1.1.0"));
+		reg.Reload();
+		Check(up.Ok && reg.Rows().Single(r => r.Id == "my.notes").Version == "1.1.0" && Directory.Exists(Path.Combine(store.InstalledRoot, "my.notes", "1.0.0")),
+			"P4 a newer version installs beside the old one and becomes the active one");
+		var again = Add(store, Data("my.notes", "1.1.0"));
+		Check(!again.Ok && again.Message.Contains("already installed", StringComparison.Ordinal), $"P5 the same version twice is refused ({again.Message})");
+		var older = Add(store, Data("my.notes", "1.0.5"));
+		Check(!older.Ok && older.Message.Contains("newer than", StringComparison.Ordinal), $"P6 a version older than the installed one is refused ({older.Message})");
+
+		var tampered = Add(store, Package(Manifest("my.bad", "1.0.0", "data", NoteFiles), [("notes/sample.json", Encoding.UTF8.GetBytes("{}"))]));
+		Check(!tampered.Ok && tampered.Message.Contains("SHA-256", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.bad")),
+			$"P7 a file whose SHA-256 differs from plugin.json is refused and no folder stays behind ({tampered.Message})");
+		var extra = Add(store, Package(Manifest("my.extra", "1.0.0", "data", NoteFiles), [.. NoteFiles, ("extra.sh", Note)]));
+		Check(!extra.Ok && extra.Message.Contains("not listed", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.extra")), $"P8 a file the manifest does not list is refused ({extra.Message})");
+		var escapeName = "escape-" + Guid.NewGuid().ToString("N")[..8] + ".json";
+		var slipFiles = new[] { ("../../" + escapeName, Note) };
+		var slip = Add(store, Package(Manifest("my.slip", "1.0.0", "data", slipFiles), slipFiles));
+		var slipped = Directory.EnumerateFiles(root, escapeName, SearchOption.AllDirectories).Any() || File.Exists(Path.Combine(Path.GetDirectoryName(root)!, escapeName));
+		Check(!slip.Ok && slip.Message.Contains("is not allowed", StringComparison.Ordinal) && !slipped, $"P9 a path that climbs out of the plug-in folder is refused and the file is nowhere ({slip.Message})");
+		var takeover = Add(store, Package(Manifest(FrameBuiltins.HexId, "9.0.0", "panel", NoteFiles, ",\"assembly\":\"notes/sample.json\""), NoteFiles));
+		Check(!takeover.Ok && takeover.Message.Contains("built-in", StringComparison.Ordinal), $"P10 a package cannot take a built-in id without saying \"replaces\" ({takeover.Message})");
+		var future = Add(store, Data("my.future", "1.0.0", ",\"api\":99"));
+		Check(!future.Ok && future.Message.Contains("API 99", StringComparison.Ordinal), $"P11 a plug-in for a newer plug-in API is refused with the reason ({future.Message})");
+		var newFrame = Add(store, Data("my.frame", "1.0.0", ",\"frame\":\"9.0.0\""));
+		Check(!newFrame.Ok && newFrame.Message.Contains("frame 9.0.0", StringComparison.Ordinal), $"P12 a plug-in for a newer frame is refused with the reason ({newFrame.Message})");
+		var sameFrame = Add(store, Data("my.sameframe", "1.0.0", ",\"frame\":\"1.0.6\",\"api\":1"));
+		Check(sameFrame.Ok, $"P13 a plug-in that asks for frame 1.0.6 and API 1 installs ({sameFrame.Message})");
+		var notZip = Add(store, Encoding.UTF8.GetBytes("not a zip"));
+		Check(!notZip.Ok, $"P14 a file that is not a package is refused ({notZip.Message})");
+		var escapeVersion = "1.0.0-x/../../../../escape-" + Guid.NewGuid().ToString("N")[..6];
+		var climb = Add(store, Data("my.climb", escapeVersion));
+		var escaped = Directory.EnumerateDirectories(Path.GetDirectoryName(root)!, "escape-*").Any() || Directory.EnumerateDirectories(root, "escape-*", SearchOption.AllDirectories).Any();
+		Check(!climb.Ok && !escaped && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.climb")), $"P15 a version that climbs out of the plug-in folder is refused and writes nothing ({climb.Message})");
+		var sameAgain = Add(store, Data("my.notes", "1.1.0.0"));
+		Check(!sameAgain.Ok && sameAgain.Message.Contains("already installed", StringComparison.Ordinal), $"P16 1.1.0.0 of a plug-in whose 1.1.0 is installed is refused as the same version ({sameAgain.Message})");
+		var ghost = Add(store, Data("my.ghost", "1.0.0", ",\"replaces\":\"no.such.builtin\""));
+		Check(!ghost.Ok && ghost.Message.Contains("not a built-in", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.ghost")), $"P17 a plug-in that replaces something that is not a built-in is refused ({ghost.Message})");
+		var frameSwap = Add(store, Package(Manifest("my.frameswap", "1.0.0", "panel", NoteFiles, ",\"assembly\":\"notes/sample.json\",\"replaces\":\"" + FrameBuiltins.PluginsId + "\""), NoteFiles));
+		Check(!frameSwap.Ok && frameSwap.Message.Contains("cannot be replaced", StringComparison.Ordinal), $"P18 the frame row itself cannot be replaced ({frameSwap.Message})");
+		var reserved = Add(store, Data("tab", "1.0.0"));
+		var device = Add(store, Data("nul", "1.0.0"));
+		var upper = Add(store, Data("My.Notes", "1.0.0"));
+		Check(!reserved.Ok && !device.Ok && !upper.Ok, $"P19 an id the frame keeps for itself, a device name and an id with capitals are refused ({reserved.Message})");
+		var noAssembly = PluginManifest.Parse(Manifest("my.panel", "1.0.0", "panel", NoteFiles));
+		var badKind = PluginManifest.Parse(Manifest("my.kind", "1.0.0", "widget", NoteFiles));
+		var badSchema = PluginManifest.Parse(Manifest("my.schema", "1.0.0", "data", NoteFiles).Replace("is2l-plugin/1", "is2l-plugin/2", StringComparison.Ordinal));
+		Check(noAssembly.Manifest is null && badKind.Manifest is null && badSchema.Manifest is null && badSchema.Error!.Contains("schema", StringComparison.Ordinal),
+			$"P20 a panel plug-in without an assembly, an unknown kind and another schema are refused ({noAssembly.Error}; {badKind.Error}; {badSchema.Error})");
+		var otherHead = Add(store, Data("my.phone", "1.0.0", ",\"heads\":[\"android\"]"));
+		reg.Reload();
+		var phoneRow = reg.Rows().Single(r => r.Id == "my.phone");
+		Check(otherHead.Ok && !phoneRow.Enabled && phoneRow.Summary.Contains("not for this device", StringComparison.Ordinal) && !reg.Active(PluginKind.Data).Any(p => p.Manifest.Id == "my.phone"),
+			"P21 a plug-in for another head installs, is labelled, and is not active on this head");
+
+		var have = PluginPanelActions.InstalledCopy(reg, "my.notes")!;
+		var dir = Path.Combine(root, "files");
+		Directory.CreateDirectory(dir);
+		string Save(string name, byte[] bytes)
+		{
+			var path = Path.Combine(dir, name);
+			File.WriteAllBytes(path, bytes);
+			return path;
+		}
+		var notNewer = PluginPanelActions.UpdateFromFile(reg, "my.notes", Save("same.is2lplug", Data("my.notes", "1.1.0")));
+		var otherId = PluginPanelActions.UpdateFromFile(reg, "my.notes", Save("other.is2lplug", Data("my.other", "5.0.0")));
+		var newer = PluginPanelActions.UpdateFromFile(reg, "my.notes", Save("newer.is2lplug", Data("my.notes", "1.2.0")));
+		var builtin = PluginPanelActions.UpdateFromFile(reg, FrameBuiltins.HexId, Save("hex.is2lplug", Data("my.notes", "1.3.0")));
+		Check(have.Manifest.Version == "1.1.0" && !notNewer.Ok && notNewer.Message.Contains("not an update", StringComparison.Ordinal) && !otherId.Ok && otherId.Message.Contains("my.other", StringComparison.Ordinal)
+			&& !Directory.Exists(Path.Combine(store.InstalledRoot, "my.other")) && newer.Ok && reg.Rows().Single(r => r.Id == "my.notes").Version == "1.2.0" && !builtin.Ok,
+			$"P22 Update from file takes only a newer version of the same plug-in ({notNewer.Message} | {otherId.Message} | {newer.Message})");
+		var removed = PluginPanelActions.Remove(reg, "my.notes");
+		Check(removed.Ok && reg.Rows().All(r => r.Id != "my.notes") && new PluginRegistry(store, Desktop).Rows().All(r => r.Id != "my.notes"), $"P23 Remove takes an added plug-in away, every version of it ({removed.Message})");
+		var missing = PluginPanelActions.Remove(reg, "my.nothing");
+		Check(!missing.Ok, $"P24 removing a plug-in that is not installed says so ({missing.Message})");
+		reg.SetShown("my.steps", false);
+		var hiddenRow = reg.Rows().Single(r => r.Id == "my.steps");
+		Check(!hiddenRow.Shown && !reg.Active(PluginKind.Script).Any() && new PluginRegistry(store, Desktop).Rows().Single(r => r.Id == "my.steps").Shown == false,
+			"P25 an added plug-in can be hidden: it is no longer active, and stays hidden after a restart");
+		using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(store.Root, PluginStore.StateFile)));
+		Check(doc.RootElement.GetProperty("schema").GetString() == "is2l-plugin-state/1" && doc.RootElement.GetProperty("hidden").EnumerateArray().Any(e => e.GetString() == "my.steps") && doc.RootElement.TryGetProperty("disabled", out _),
+			"P26 state.json keeps the shared state format (schema is2l-plugin-state/1 with hidden and disabled lists)");
+	}
+
+	private static void Signatures(string root)
+	{
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		Check(PluginSignature.BuiltInDeclared == 1 && PluginSignature.BuiltIn.Count == 1 && PluginSignature.BuiltIn[0] is { Owner: "isleep2late", Id: "bc266c0b45a65c83", BuiltIn: true },
+			$"S1 the frame carries exactly one built-in public key: isleep2late, key id bc266c0b45a65c83 ({string.Join(", ", PluginSignature.BuiltIn.Select(k => k.Owner + " " + k.Id))})");
+		using var owner = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		File.WriteAllLines(Path.Combine(store.Root, PluginSignature.TrustFile), [
+			"# test keys",
+			"Test owner " + Convert.ToBase64String(owner.ExportSubjectPublicKeyInfo()),
+			"Second signer " + Convert.ToBase64String(other.ExportSubjectPublicKeyInfo()),
+			"not a key line",
+		]);
+		byte[] Signed(string id, string version, ECDsa? key, bool tamper = false)
+		{
+			var text = Manifest(id, version, "data", NoteFiles);
+			var sig = key is null ? null : Encoding.UTF8.GetBytes(PluginSignature.Sign(Encoding.UTF8.GetBytes(text), key));
+			if (tamper)
+				text = text.Replace("\"name\":\"Test ", "\"name\":\"Tampered ", StringComparison.Ordinal);
+			return Package(text, sig is null ? NoteFiles : [.. NoteFiles, (PluginSignature.FileName, sig)]);
+		}
+		var plain = Add(store, Signed("my.plain", "1.0.0", null));
+		reg.Reload();
+		Check(plain.Ok && reg.Rows().Single(r => r.Id == "my.plain").Summary.Contains(PluginSignature.UnsignedText, StringComparison.Ordinal), "S2 an unsigned plug-in installs and is labelled as not signed");
+		var signedOk = Add(store, Signed("my.signed", "1.0.0", owner));
+		reg.Reload();
+		var signedRow = reg.Rows().FirstOrDefault(r => r.Id == "my.signed");
+		Check(signedOk.Ok && signedRow is not null && signedRow.Summary.Contains("Signed by Test owner (key " + PluginSignature.KeyId(owner.ExportSubjectPublicKeyInfo()) + ", trusted by you).", StringComparison.Ordinal),
+			$"S3 a plug-in signed with a key from trusted-keys.txt installs and says who signed it and that the trust is the user's ({signedRow?.Summary})");
+		Check(reg.Problems.Any(p => p.Contains("line 4", StringComparison.Ordinal)), "S4 a broken trusted-keys line is reported with its line number");
+		var tampered = Add(store, Signed("my.tamper", "1.0.0", owner, tamper: true));
+		Check(!tampered.Ok && tampered.Message.Contains("does not match", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.tamper")),
+			$"S5 a plugin.json changed after signing is refused ({tampered.Message})");
+		var unknown = Add(store, Signed("my.stranger", "1.0.0", stranger));
+		reg.Reload();
+		Check(unknown.Ok && reg.Rows().Single(r => r.Id == "my.stranger").Summary.Contains("does not trust", StringComparison.Ordinal), "S6 a plug-in signed with a key the frame does not trust installs, labelled as not checked");
+		var unsignedUpdate = Add(store, Signed("my.signed", "1.1.0", null));
+		var otherKeyUpdate = Add(store, Signed("my.signed", "1.2.0", other));
+		var sameKeyUpdate = Add(store, Signed("my.signed", "1.3.0", owner));
+		Check(!unsignedUpdate.Ok && !otherKeyUpdate.Ok && otherKeyUpdate.Message.Contains("same key", StringComparison.Ordinal) && sameKeyUpdate.Ok,
+			$"S7 once a plug-in is installed signed, an unsigned update and one signed by another trusted key are refused; the same key's update installs ({otherKeyUpdate.Message})");
+		var onMsg = store.SetOnlySigned(true);
+		var unsignedOnly = Add(store, Signed("my.plain2", "1.0.0", null));
+		var strangerOnly = Add(store, Signed("my.stranger2", "1.0.0", stranger));
+		var trustedOnly = Add(store, Signed("my.trusted2", "1.0.0", other));
+		var wasOn = store.OnlySigned;
+		store.SetOnlySigned(false);
+		Check(wasOn && !store.OnlySigned && !unsignedOnly.Ok && !strangerOnly.Ok && trustedOnly.Ok, $"S8 with Only signed plug-ins on, unsigned and untrusted-key plug-ins are refused and a trusted one installs ({onMsg} | {unsignedOnly.Message})");
+		var garbage = PluginSignature.Verify(Encoding.UTF8.GetBytes("{}"), Encoding.UTF8.GetBytes("{\"schema\":\"is2l-plugin-sig/1\",\"alg\":\"rsa\"}"), []);
+		Check(garbage.State == SignatureState.Bad && PluginSignature.ParseTrustLine("x " + Convert.ToBase64String(new byte[] { 1, 2, 3 })) is null, "S9 a signature of another algorithm is bad, and a trust line without a P-256 key is not taken");
+		var manifestBytes = Encoding.UTF8.GetBytes(Manifest("my.fields", "1.0.0", "data", NoteFiles));
+		using var sigDoc = JsonDocument.Parse(PluginSignature.Sign(manifestBytes, owner));
+		var fields = sigDoc.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+		Check(fields.SequenceEqual(["alg", "key", "publicKey", "schema", "sig"]) && sigDoc.RootElement.GetProperty("alg").GetString() == "ecdsa-p256-sha256"
+			&& PluginSignature.Verify(manifestBytes, Encoding.UTF8.GetBytes(sigDoc.RootElement.GetRawText()), PluginSignature.Trusted(store.Root)).State == SignatureState.Signed,
+			$"S10 plugin.sig has the shared fields ({string.Join(", ", fields)}) and verifies over the exact plugin.json bytes");
+	}
+
+	private static void Index(string root)
+	{
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		Add(store, Data("my.notes", "1.1.0"));
+		reg.Reload();
+		var served = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+		var updates = new PluginUpdates(reg, (uri, cap, _) => Task.FromResult(served.TryGetValue(uri.AbsoluteUri, out var b) && b.LongLength <= cap ? b : null));
+		var notes12 = Data("my.notes", "1.2.0");
+		var newOne = Data("my.newone", "1.0.0");
+		var liar = Data("my.other", "2.0.0");
+		string Row(string id, string version, string url, byte[] bytes, long? size = null, string? sha = null) =>
+			"{\"id\":\"" + id + "\",\"version\":\"" + version + "\",\"url\":\"" + url + "\",\"sha256\":\"" + (sha ?? Convert.ToHexStringLower(SHA256.HashData(bytes))) + "\",\"size\":" + (size ?? bytes.LongLength) + "}";
+		served["https://plugins.test/notes-1.2.0.is2lplug"] = notes12;
+		served["https://plugins.test/newone-1.0.0.is2lplug"] = newOne;
+		served["https://plugins.test/liar.is2lplug"] = liar;
+		var indexJson = "{\"schema\":\"" + PluginUpdates.Schema + "\",\"plugins\":["
+			+ Row("my.notes", "1.2.0", "https://plugins.test/notes-1.2.0.is2lplug", notes12) + ","
+			+ Row("my.notes", "1.0.5", "https://plugins.test/notes-1.0.5.is2lplug", notes12) + ","
+			+ Row("my.newone", "1.0.0", "https://plugins.test/newone-1.0.0.is2lplug", newOne) + ","
+			+ Row("my.plain", "1.0.0", "http://plugins.test/plain.is2lplug", newOne) + "]}";
+		served["https://plugins.test/index.json"] = Encoding.UTF8.GetBytes(indexJson);
+		var noAddress = updates.CheckAsync().GetAwaiter().GetResult();
+		var fromIndexNoAddress = PluginPanelActions.UpdateFromIndexAsync(reg, updates, "my.notes").GetAwaiter().GetResult();
+		var badAddress = updates.SetAddress("http://plugins.test/index.json");
+		updates.SetAddress("https://plugins.test/index.json");
+		Check(noAddress.Message == PluginUpdates.NoAddress && !fromIndexNoAddress.Ok && badAddress.Contains("https://", StringComparison.Ordinal) && updates.Address == "https://plugins.test/index.json"
+			&& File.Exists(Path.Combine(store.Root, PluginUpdates.AddressFile)),
+			"U1 the frame has no default index and fetches nothing without one; an http:// index address is refused; an https:// one is kept in plugins/index.url");
+		var (offers, offerText) = updates.CheckAsync().GetAwaiter().GetResult();
+		Check(offers.Count == 2 && offers[0].Entry.Id == "my.notes" && offers[0].Entry.Version == "1.2.0" && offers[0].InstalledVersion == "1.1.0"
+			&& offers[1].Entry.Id == "my.newone" && offers[1].InstalledVersion is null && offerText.Contains("my.plain", StringComparison.Ordinal),
+			$"U2 the index offers the newer version (the older row ignored) and the new plug-in, and names the http row it left out ({offerText})");
+		var shaLie = new PluginIndexEntry("my.newone", "my.newone", "1.0.0", "https://plugins.test/newone-1.0.0.is2lplug", new string('a', 64), newOne.LongLength, "");
+		var shaRefused = updates.InstallAsync(shaLie).GetAwaiter().GetResult();
+		Check(!shaRefused.Ok && shaRefused.Message.Contains("SHA-256", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.newone")), $"U3 a download whose SHA-256 differs from the index is refused and nothing is written ({shaRefused.Message})");
+		var sizeRefused = updates.InstallAsync(offers[1].Entry with { Size = newOne.LongLength + 1 }).GetAwaiter().GetResult();
+		Check(!sizeRefused.Ok && sizeRefused.Message.Contains("bytes", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.newone")), $"U4 a download whose size differs from the index is refused ({sizeRefused.Message})");
+		var swap = new PluginIndexEntry("my.newone", "my.newone", "1.0.0", "https://plugins.test/liar.is2lplug", Convert.ToHexStringLower(SHA256.HashData(liar)), liar.LongLength, "");
+		var swapRefused = updates.InstallAsync(swap).GetAwaiter().GetResult();
+		Check(!swapRefused.Ok && swapRefused.Message.Contains("my.other", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.other")), $"U5 a package that is not the plug-in the index named is refused before anything is written ({swapRefused.Message})");
+		var fromIndex = PluginPanelActions.UpdateFromIndexAsync(reg, updates, "my.notes").GetAwaiter().GetResult();
+		Check(fromIndex.Ok && reg.Rows().Single(r => r.Id == "my.notes").Version == "1.2.0" && !updates.Offers(PluginUpdates.Parse(indexJson).Entries).Any(o => o.Entry.Id == "my.notes"),
+			$"U6 Update from index downloads, matches SHA-256 and size, installs, and the update is no longer offered ({fromIndex.Message})");
+		var nothing = PluginPanelActions.UpdateFromIndexAsync(reg, updates, "my.notes").GetAwaiter().GetResult();
+		Check(!nothing.Ok && nothing.Message.Contains("nothing newer", StringComparison.Ordinal), $"U7 Update from index with nothing newer says so ({nothing.Message})");
+		var fresh = updates.InstallAsync(offers[1].Entry).GetAwaiter().GetResult();
+		Check(fresh.Ok && reg.Rows().Any(r => r.Id == "my.newone" && r.Source == PluginRow.SourceInstalled), $"U8 a new plug-in from the index installs ({fresh.Message})");
+	}
+
+	private static void Favourites(string root)
+	{
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		Add(store, Data("my.alpha", "1.0.0"));
+		Add(store, Data("my.beta", "1.0.0"));
+		reg.Reload();
+		var natural = reg.Rows().Select(r => r.Id).ToList();
+		var star = reg.SetFavourite("my.beta", true);
+		var first = reg.Ordered(reg.Rows(), r => r.Id).Select(r => r.Id).ToList();
+		Check(reg.IsFavourite("my.beta") && first[0] == "my.beta" && first.Skip(1).SequenceEqual(natural.Where(id => id != "my.beta")), $"V1 a starred plug-in is listed first and the rest keep their order ({star})");
+		reg.SetFavourite(FrameBuiltins.HexId, true);
+		var two = reg.Ordered(reg.Rows(), r => r.Id).Select(r => r.Id).Take(2).ToList();
+		Check(two.SequenceEqual(["my.beta", FrameBuiltins.HexId]) && reg.Favourites.SequenceEqual(["my.beta", FrameBuiltins.HexId]), "V2 favourites lead in the order they were starred; a built-in can be a favourite too");
+		var restarted = new PluginRegistry(store, Desktop);
+		Check(restarted.Favourites.SequenceEqual(["my.beta", FrameBuiltins.HexId]), "V3 favourites survive a restart (state.json)");
+		var twice = reg.SetFavourite("my.beta", true);
+		var unknown = reg.SetFavourite("my.nothing", true);
+		Check(twice.Contains("already", StringComparison.Ordinal) && unknown.Contains("not a plug-in", StringComparison.Ordinal) && reg.Favourites.Count == 2, $"V4 starring twice or starring an unknown id changes nothing ({twice} | {unknown})");
+		reg.SetFavourite(FrameBuiltins.HexId, false);
+		Check(!reg.IsFavourite(FrameBuiltins.HexId) && reg.Favourites.SequenceEqual(["my.beta"]), "V5 un-starring puts a plug-in back in its usual place");
+		reg.Remove("my.beta");
+		Check(reg.Favourites.Count == 0 && new PluginRegistry(store, Desktop).Favourites.Count == 0, "V6 removing a plug-in forgets its star");
+		reg.SetFavourite("my.alpha", true);
+		reg.SetShown("my.alpha", false);
+		reg.ShowAll();
+		Check(reg.IsFavourite("my.alpha"), "V7 Show all keeps the stars");
+	}
+
+	private static void Order(string root)
+	{
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		foreach (var id in new[] { "my.one", "my.two", "my.three" })
+			Add(store, Data(id, "1.0.0"));
+		reg.Reload();
+		LoadedPanel[] panels = [Panel("my.one", "a", "One A"), Panel("my.one", "b", "One B"), Panel("my.two", "main", "Two"), Panel("my.three", "main", "Three")];
+		IReadOnlyList<OrderRow> Rows() => FramePanelRows.Rows(reg, panels);
+		List<string> Keys() => reg.ArrangedRows(Rows()).Select(r => r.Key).ToList();
+		string[] natural = [FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main", "my.three:main"];
+		Check(Keys().SequenceEqual(natural) && reg.Order.Count == 0, $"O1 with nothing saved the panels stand in the built-in order: the built-in tool, then the added panels as they load ({string.Join(",", Keys())})");
+		var down = reg.MoveRow(Rows(), FrameBuiltins.HexPanel, OrderStep.Down);
+		Check(Keys().SequenceEqual(["my.one:a", FrameBuiltins.HexPanel, "my.one:b", "my.two:main", "my.three:main"]), $"O2 Move down moves one panel one place ({down})");
+		var bottom = reg.MoveRow(Rows(), "my.one:a", OrderStep.Bottom);
+		Check(Keys().SequenceEqual([FrameBuiltins.HexPanel, "my.one:b", "my.two:main", "my.three:main", "my.one:a"]), $"O3 Move to bottom puts a panel last ({bottom})");
+		var top = reg.MoveRow(Rows(), "my.three:main", OrderStep.Top);
+		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:b", "my.two:main", "my.one:a"]), $"O4 Move to top puts a panel first ({top})");
+		var saved = Keys();
+		var edge = reg.MoveRow(Rows(), "my.three:main", OrderStep.Up);
+		var absent = reg.MoveRow(Rows(), "my.nothing:main", OrderStep.Up);
+		Check(edge.Contains("already first", StringComparison.Ordinal) && absent.Contains("is not a panel", StringComparison.Ordinal) && Keys().SequenceEqual(saved), $"O5 moving the first panel up or an unknown panel changes nothing ({edge} | {absent})");
+		Check(new PluginRegistry(store, Desktop).ArrangedRows(Rows()).Select(r => r.Key).SequenceEqual(saved), "O6 the saved order survives a restart (state.json)");
+		var arrangedPanels = FramePanelRows.Arranged(reg, panels).Select(p => p.Key).ToList();
+		Check(arrangedPanels.SequenceEqual(saved), "O7 the tab row is built from the same order the rows report");
+		var drag = reg.MoveRowBefore(Rows(), "my.one:a", "my.one:b");
+		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main"]), $"O8 dragging a panel drops it before the panel it was dropped on ({drag})");
+		var dragEnd = reg.MoveRowBefore(Rows(), "my.three:main", null);
+		Check(Keys().SequenceEqual([FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main", "my.three:main"]) && reg.Order.Count == 0, $"O9 dragging back to the built-in order saves nothing ({dragEnd})");
+		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		reg.SetShown("my.one", false);
+		var hiddenKeys = reg.ArrangedRows(Rows()).Where(r => !r.Shown).Select(r => r.Key).ToList();
+		reg.MoveRow(Rows(), "my.three:main", OrderStep.Up);
+		reg.SetShown("my.one", true);
+		var afterShow = Keys();
+		Check(hiddenKeys.SequenceEqual(["my.one:a", "my.one:b"]) && afterShow.IndexOf("my.one:a") < afterShow.IndexOf("my.one:b") && afterShow.Count == 5 && afterShow[0] == "my.two:main",
+			$"O10 hidden panels keep a place in the order and come back in it ({string.Join(",", afterShow)})");
+		reg.ResetOrder();
+		reg.SetFavourite("my.three", true);
+		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main"]), "O11 a favourite plug-in's panel leads the tab row");
+		var above = reg.MoveRow(Rows(), FrameBuiltins.HexPanel, OrderStep.Up);
+		var below = reg.MoveRow(Rows(), "my.three:main", OrderStep.Down);
+		Check(above.Contains("not a favourite", StringComparison.Ordinal) && below.Contains("is a favourite", StringComparison.Ordinal) && Keys()[0] == "my.three:main", $"O12 a panel that is not a favourite cannot pass a favourite, and a favourite cannot drop below ({above} | {below})");
+		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		var reset = reg.ResetOrder();
+		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main"]) && reg.Order.Count == 0 && reg.Favourites.Count == 1, $"O13 Reset order puts the built-in order back and keeps the stars ({reset})");
+		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		var resetAll = reg.ResetOrder(true);
+		Check(Keys().SequenceEqual(natural) && reg.Favourites.Count == 0, $"O14 Reset order and un-star all gives exactly the built-in layout ({resetAll})");
+		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		reg.MoveRow(Rows(), "my.three:main", OrderStep.Top);
+		var before = reg.Order.ToList();
+		reg.Remove("my.two");
+		Check(before.Contains("my.two:main") && !reg.Order.Any(k => k.StartsWith("my.two:", StringComparison.Ordinal)) && reg.Order.Contains("my.three:main"), "O15 removing a plug-in forgets its panels' saved places and keeps the others");
+		var found = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "one").Select(p => p.Key).ToList();
+		var byTitle = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "HEX").Select(p => p.Key).ToList();
+		var none = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "zzz");
+		Check(found.SequenceEqual(["my.one:a", "my.one:b"]) && byTitle.SequenceEqual([FrameBuiltins.HexPanel]) && none.Count == 0 && FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), " ").Count == 5,
+			"O16 the panel search matches titles and ids without regard to case; an empty search shows every panel");
+		Check(PanelOrder.TryStep("TOP", out var step) && step == OrderStep.Top && !PanelOrder.TryStep("sideways", out _), "O17 the command line takes up, down, top and bottom and nothing else");
+	}
+
+	private static void Replacements(string root)
+	{
+		BuiltinPlugins.UseForTests([
+			.. FrameBuiltins.Rows,
+			BuiltinPlugins.Part("part.sample", "Sample.Core (sample part)", "Sample.Core", true, "A sample part."),
+			BuiltinPlugins.Content("content.sample", "Sample content", "A sample content row."),
+		]);
+		try
+		{
+			var store = new PluginStore(root);
+			var reg = new PluginRegistry(store, Desktop);
+			var dll = Encoding.UTF8.GetBytes("MZ-sample-part");
+			var partFiles = new[] { ("Sample.Core.dll", dll) };
+			var part = Add(store, Package(Manifest("sample-core-next", "2.5.0", "part", partFiles, ",\"part\":\"Sample.Core\",\"assembly\":\"Sample.Core.dll\",\"replaces\":\"part.sample\""), partFiles));
+			reg.Reload();
+			var row = reg.Rows().Single(r => r.Id == "part.sample");
+			Check(part.Ok && row.Source == PluginRow.SourceReplaced && row.Version == "2.5.0", $"R1 a part plug-in installs as the replacement of the built-in part it names ({part.Message})");
+			var exe = Path.Combine(root, "exe");
+			Directory.CreateDirectory(Path.Combine(exe, PluginParts.BuiltinFolder));
+			File.WriteAllBytes(Path.Combine(exe, PluginParts.BuiltinFolder, "Sample.Core.dll"), dll);
+			var chosen = PluginParts.Choose(reg.Active(PluginKind.Part), exe, File.Exists).FirstOrDefault(c => c.Assembly == "Sample.Core");
+			reg.SetShown("sample-core-next", false);
+			var back = PluginParts.Choose(reg.Active(PluginKind.Part), exe, File.Exists).FirstOrDefault(c => c.Assembly == "Sample.Core");
+			Check(chosen is { Source: PluginRow.SourceInstalled, Version: "2.5.0" } && back is { Source: PluginRow.SourceBuiltIn }, "R2 the parts resolver picks the installed part over the built-in one, and falls back when the part is turned off");
+			var wrongPart = Add(store, Package(Manifest("sample-core-wrong", "1.0.0", "part", partFiles, ",\"part\":\"Other.Core\",\"assembly\":\"Sample.Core.dll\",\"replaces\":\"part.sample\""), partFiles));
+			var wrongKind = Add(store, Data("sample-as-data", "1.0.0", ",\"replaces\":\"part.sample\""));
+			Check(!wrongPart.Ok && !wrongKind.Ok, $"R3 a part that names another assembly, or a content plug-in that replaces a part, is refused ({wrongPart.Message} | {wrongKind.Message})");
+			var wrongName = PluginParts.Mismatch(new System.Reflection.AssemblyName("Other.Core, Version=99.0.0.0"), new System.Reflection.AssemblyName("Sample.Core, Version=2.0.0.0"));
+			var olderPart = PluginParts.Mismatch(new System.Reflection.AssemblyName("Sample.Core, Version=1.9.0.0"), new System.Reflection.AssemblyName("Sample.Core, Version=2.0.0.0"));
+			var newerPart = PluginParts.Mismatch(new System.Reflection.AssemblyName("Sample.Core, Version=2.5.0.0"), new System.Reflection.AssemblyName("Sample.Core, Version=2.0.0.0"));
+			Check(wrongName.Contains("Other.Core", StringComparison.Ordinal) && olderPart.Contains("older", StringComparison.Ordinal) && newerPart.Length == 0, "R4 a part whose assembly has another name, or is older than the frame was built against, is not used; a newer one is");
+			var files = new[] { ("pack/list.json", Note) };
+			var content = Add(store, Package(Manifest("content-next", "2.0.0", "data", files, ",\"replaces\":\"content.sample\""), files));
+			reg.Reload();
+			var dir = PluginContent.ReplacementFolder(reg, "content.sample", "pack", "list.json");
+			reg.SetShown("content-next", false);
+			var off = PluginContent.ReplacementFolder(reg, "content.sample", "pack", "list.json");
+			reg.ShowAll();
+			var plain = new PluginRegistry(new PluginStore(Path.Combine(root, "plain")), Desktop).SetShown("content.sample", false);
+			Check(content.Ok && dir is not null && File.Exists(Path.Combine(dir, "list.json")) && off is null && plain.Contains("stays in use", StringComparison.Ordinal)
+				&& PluginContent.ReplacementFolder(reg, "content.sample", "other", "list.json") is null,
+				$"R5 a content plug-in replaces a built-in content folder while it is shown, and only when it carries the required file ({content.Message})");
+			var back2 = PluginPanelActions.Remove(reg, "content.sample");
+			Check(back2.Ok && reg.Rows().Single(r => r.Id == "content.sample").Source == PluginRow.SourceBuiltIn, $"R6 Back to built-in removes the replacement and the built-in row stays ({back2.Message})");
+		}
+		finally
+		{
+			BuiltinPlugins.UseForTests(null);
+		}
+		Check(PluginParts.PartAssemblies.Count == 0 && BuiltinPlugins.All.Count == 2, "R7 the Dev Kit itself ships no replaceable part and no content row");
+	}
+
+	private static void Loader(string root, string? example)
+	{
+		var store = new PluginStore(root);
+		var reg = new PluginRegistry(store, Desktop);
+		Add(store, Data("my.stuck", "1.0.0"));
+		reg.Reload();
+		File.WriteAllText(Path.Combine(store.Root, PluginLoader.LoadingFile), "my.stuck");
+		var guard = new PluginLoader(reg, new PluginHostServices());
+		guard.LoadAll();
+		var stuck = reg.Rows().Single(r => r.Id == "my.stuck");
+		Check(!stuck.Enabled && stuck.Summary.Contains("Turned off", StringComparison.Ordinal) && !File.Exists(Path.Combine(store.Root, PluginLoader.LoadingFile)) && guard.Log.Any(l => l.Contains("my.stuck", StringComparison.Ordinal)),
+			"L1 a plug-in that stopped the host while it loaded is turned off at the next start, and says so");
+		reg.SetShown("my.stuck", true);
+		Check(reg.Rows().Single(r => r.Id == "my.stuck").Enabled, "L2 showing it again switches it back on");
+		var fake = new[] { ("Fake.dll", Encoding.UTF8.GetBytes("not an assembly")) };
+		var broken = Add(store, Package(Manifest("my.broken", "1.0.0", "panel", fake, ",\"assembly\":\"Fake.dll\""), fake));
+		reg.Reload();
+		var loader = new PluginLoader(reg, new PluginHostServices());
+		loader.LoadAll();
+		Check(broken.Ok && loader.Panels.Count == 0 && loader.Log.Any(l => l.Contains("did not load and was skipped", StringComparison.Ordinal)), $"L3 a panel plug-in whose assembly does not load is skipped with a reason and the frame goes on ({loader.Log.LastOrDefault()})");
+		if (example is null)
+		{
+			Console.WriteLine("SKIP L4-L6 need --example <hello-panel package> (./build.sh proof passes it)");
+			return;
+		}
+		var real = new PluginRegistry(new PluginStore(Path.Combine(root, "real")), Desktop);
+		var added = real.InstallFile(example);
+		var asked = 0;
+		var host = new PluginLoader(real, new PluginHostServices
+		{
+			Subject = () => new PluginGame("file", "sample.bin", ""),
+			ReadMemory = (address, length) =>
+			{
+				asked++;
+				return Task.FromResult<byte[]?>(address == 0 && length == 4 ? [1, 2, 3, 4] : null);
+			},
+		});
+		host.LoadAll();
+		Check(added.Ok && host.Panels.Count == 1 && host.Panels[0] is { PluginId: "example.hello-panel", Spec.Id: "hello", Spec.Title: "Hello plug-in" } && host.Scripts.Count == 0,
+			$"L4 the packed hello-panel example installs from its file and registers its one panel ({added.Message})");
+		Check(host.Log.Any(l => l.Contains("registered on desktop, frame 1.0.6, API 1", StringComparison.Ordinal)) && host.Log.Any(l => l.EndsWith("1.0.0: loaded", StringComparison.Ordinal))
+			&& Directory.Exists(Path.Combine(real.Store.Root, "data", "example.hello-panel")),
+			$"L5 the example saw the head, the frame version and the API version through the SDK, and got its own data folder ({string.Join(" | ", host.Log)})");
+		var rows = FramePanelRows.Rows(real, host.Panels);
+		Check(rows.Count == 2 && rows[1] is { Key: "example.hello-panel:hello", PluginId: "example.hello-panel", Shown: true } && asked == 0,
+			"L6 its panel is the second tab, after the built-in tool, and nothing was read from the host before the panel asked");
+	}
+
+	private static void Hex(string root)
+	{
+		Directory.CreateDirectory(root);
+		var file = Path.Combine(root, "sample.bin");
+		var bytes = Enumerable.Range(0, 300).Select(i => (byte) i).ToArray();
+		File.WriteAllBytes(file, bytes);
+		using var session = new HexSession(HexSession.NewWorkFolder(Path.Combine(root, "work")));
+		var opened = session.Open(file);
+		var rows = session.Rows(2);
+		Check(session.Document is not null && session.Length == 300 && rows.Count == 2 && rows[0].Offset == 0 && rows[0].Bytes.SequenceEqual(bytes.Take(16)) && rows[1].Offset == 16,
+			$"H1 the Hex Editor opens any file and shows its bytes in rows of 16 ({opened})");
+		session.Document!.Overwrite(0, [0xAA, 0xBB]);
+		var dirty = session.Dirty;
+		var untouched = File.ReadAllBytes(file).SequenceEqual(bytes);
+		var saved = session.Save();
+		var now = File.ReadAllBytes(file);
+		Check(dirty && untouched && now[0] == 0xAA && now[1] == 0xBB && now.Skip(2).SequenceEqual(bytes.Skip(2)) && !session.Dirty, $"H2 an edit stays in the working copy until Save, and Save writes exactly the edit ({saved})");
+		Check(File.Exists(file + ".bak") && File.ReadAllBytes(file + ".bak").SequenceEqual(bytes), "H3 the first Save keeps the original beside the file as .bak");
+	}
+}
