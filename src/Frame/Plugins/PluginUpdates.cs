@@ -70,7 +70,7 @@ public sealed class PluginUpdates
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			return $"The plug-in index address was not changed: {ex.Message}.";
+			return $"The plug-in index address was not changed: {PluginStore.Reason(ex.Message)}.";
 		}
 	}
 
@@ -135,7 +135,7 @@ public sealed class PluginUpdates
 		}
 		catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or InvalidDataException)
 		{
-			return ([], $"The plug-in index could not be read: {ex.Message}.");
+			return ([], $"The plug-in index could not be read: {PluginStore.Reason(ex.Message)}.");
 		}
 		if (bytes is null)
 			return ([], "The plug-in index could not be read.");
@@ -151,7 +151,7 @@ public sealed class PluginUpdates
 		}
 		catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
 		{
-			return ([], $"The plug-in index could not be read: {ex.Message}.");
+			return ([], $"The plug-in index could not be read: {PluginStore.Reason(ex.Message)}.");
 		}
 	}
 
@@ -164,7 +164,7 @@ public sealed class PluginUpdates
 		}
 		catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or InvalidDataException)
 		{
-			return (false, $"{entry.Name} {entry.Version} was not installed: the download failed ({ex.Message}). Nothing was changed.");
+			return (false, $"{entry.Name} {entry.Version} was not installed: the download failed ({PluginStore.Reason(ex.Message)}). Nothing was changed.");
 		}
 		if (bytes is null)
 			return (false, $"{entry.Name} {entry.Version} was not installed: the download failed. Nothing was changed.");
@@ -172,7 +172,7 @@ public sealed class PluginUpdates
 			return (false, $"{entry.Name} {entry.Version} was not installed: the download is {bytes.LongLength} bytes, the index says {entry.Size}. Nothing was changed.");
 		var got = Convert.ToHexStringLower(SHA256.HashData(bytes));
 		if (got != entry.Sha256)
-			return (false, $"{entry.Name} {entry.Version} was not installed: the download has SHA-256 {got[..12]}..., the index says {entry.Sha256[..12]}.... Nothing was changed.");
+			return (false, $"{entry.Name} {entry.Version} was not installed: the download does not match the index: its SHA-256 starts {got[..12]} where the index lists {entry.Sha256[..12]}. Nothing was changed.");
 		using var stream = new MemoryStream(bytes, false);
 		var (ok, message, _) = registry.Store.Install(stream, m =>
 			!string.Equals(m.Id, entry.Id, StringComparison.OrdinalIgnoreCase) || PluginVersion.Compare(m.Version, entry.Version) != 0

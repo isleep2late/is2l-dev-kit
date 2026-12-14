@@ -94,6 +94,7 @@ public sealed class PluginsPage : ContentPage
 
 	private void Render()
 	{
+		registry.RefreshTrust();
 		rows.Clear();
 		var filter = filterBox.Text ?? "";
 		var all = registry.Rows().Where(r => filter.Length == 0
@@ -151,7 +152,7 @@ public sealed class PluginsPage : ContentPage
 			right.Add(toggle);
 		}
 		else
-			right.Add(Ui.Caption("frame"));
+			right.Add(Ui.Caption(PluginPanelActions.FixedLabel(row)));
 		if (row.CanRemove && row.Installed is { } installed)
 		{
 			var updateFile = Ui.Action(PluginPanelActions.UpdateFromFileButton);

@@ -187,7 +187,7 @@ public sealed class PluginStore
 		catch (Exception ex) when (Unreadable(ex) || ex is JsonException)
 		{
 			lock (gate)
-				Problems.Add($"{StateFile} could not be read ({ex.Message}); every plug-in is shown, in the usual order, until a change is saved");
+				Problems.Add($"{StateFile} could not be read ({Reason(ex.Message)}); every plug-in is shown, in the usual order, until a change is saved");
 			return PluginState.Empty;
 		}
 
@@ -231,7 +231,7 @@ public sealed class PluginStore
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{
-				return $"The plug-in list could not be saved ({ex.Message}); nothing was changed.";
+				return $"The plug-in list could not be saved ({Reason(ex.Message)}); nothing was changed.";
 			}
 		}
 	}
@@ -247,7 +247,7 @@ public sealed class PluginStore
 		}
 		catch (Exception ex) when (Unreadable(ex))
 		{
-			return (false, $"The plug-in was not installed: {ex.Message}. Nothing was changed.", null);
+			return (false, NotInstalled(ex.Message), null);
 		}
 	}
 
@@ -294,7 +294,9 @@ public sealed class PluginStore
 				var newerInstalled = before.Where(p => string.Equals(p.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase) && PluginVersion.Compare(p.Manifest.Version, manifest.Version) > 0)
 					.OrderByDescending(p => PluginVersion.Parse(p.Manifest.Version)).FirstOrDefault();
 				if (newerInstalled is not null)
-					return Refuse($"{manifest.Name} {newerInstalled.Manifest.Version} is installed and is newer than {manifest.Version}, so {manifest.Version} would never be used; remove {manifest.Id} first, then add this version");
+					return Refuse($"{manifest.Name} {newerInstalled.Manifest.Version} is installed and is newer than {manifest.Version}, so {manifest.Version} would never be used; {RemoveFirst(newerInstalled.Manifest)}");
+				if (PluginHost2.Admit(manifest, signature, Head ?? PluginRegistry.CurrentHead, PluginHost2.CoreNativeBuild) is { } refused)
+					return Refuse(refused);
 				if (manifest.Api > Isleep2late.Plugins.PluginApi.Version)
 					return Refuse($"it needs plug-in API {manifest.Api}; this frame offers API {Isleep2late.Plugins.PluginApi.Version}. Update the frame first");
 				if (PluginVersion.Compare(manifest.MinFrame, AppVersion.Value) > 0)
@@ -361,7 +363,7 @@ public sealed class PluginStore
 					using (var check = File.OpenRead(target))
 						got = Sha256(check);
 					if (got != file.Sha256)
-						return Refuse($"{file.Path} has SHA-256 {got[..12]}..., plugin.json says {file.Sha256[..12]}...", staging);
+						return Refuse($"{file.Path} does not match plugin.json: its SHA-256 starts {got[..12]} where plugin.json lists {file.Sha256[..12]}", staging);
 				}
 				var onDisk = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
 					.Select(f => Path.GetRelativePath(staging, f).Replace(Path.DirectorySeparatorChar, '/')).ToHashSet(StringComparer.Ordinal);
@@ -373,7 +375,7 @@ public sealed class PluginStore
 				Directory.Move(staging, finalDir);
 				staging = null;
 				var installed = new InstalledPlugin(manifest, finalDir) { Signature = signature };
-				return (true, $"{manifest.Name} {manifest.Version} is installed.{Restart(manifest)}", installed);
+				return (true, $"{manifest.Name} {manifest.Version} is installed.{RestartNote(manifest)}", installed);
 			}
 			catch (InvalidDataException ex)
 			{
@@ -385,7 +387,7 @@ public sealed class PluginStore
 			}
 			catch (Exception ex) when (Unreadable(ex))
 			{
-				return Refuse(ex.Message.TrimEnd('.'), staging);
+				return Refuse(ex.Message, staging);
 			}
 		}
 
@@ -395,7 +397,7 @@ public sealed class PluginStore
 				TryDelete(cleanup);
 			if (createdIdDir is not null && Directory.Exists(createdIdDir) && !Directory.EnumerateFileSystemEntries(createdIdDir).Any())
 				TryDelete(createdIdDir);
-			return (false, $"The plug-in was not installed: {why}. Nothing was changed.", null);
+			return (false, NotInstalled(why), null);
 		}
 	}
 
@@ -458,13 +460,72 @@ public sealed class PluginStore
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			return $"The setting was not changed: {ex.Message}.";
+			return $"The setting was not changed: {Reason(ex.Message)}.";
 		}
 	}
 
-	public static string Restart(PluginManifest manifest) => manifest.Kind is PluginKind.Panel or PluginKind.Part or PluginKind.Data
-		? " Restart the app to use it."
+	public const string RestartSentence = " Restart the app to use it.";
+
+	public static string Restart(PluginManifest manifest) => manifest.Kind is PluginKind.Panel or PluginKind.Part or PluginKind.Data or PluginKind.Core
+		? RestartSentence
 		: "";
+
+	public string? Head { get; set; }
+
+	public bool AppStarting { get; set; }
+
+	public string RestartNote(PluginManifest manifest) => Restart(manifest, Head, !AppStarting);
+
+	public static string Restart(PluginManifest manifest, string? head, bool appRunning) =>
+		head is not null && !manifest.RunsOn(head) ? NotForThisDevice(manifest)
+		: appRunning ? Restart(manifest)
+		: "";
+
+	public static string NotForThisDevice(PluginManifest manifest) =>
+		$" It is made for {string.Join(", ", manifest.Heads)}, not for this device, so it adds nothing here; it stays in the list.";
+
+	public static string Reason(string? message) => (message ?? "").Trim().TrimEnd('.', ' ');
+
+	public static string NotInstalled(string? why) => $"The plug-in was not installed: {Reason(why)}. Nothing was changed.";
+
+	public static string NotUpdated(string? why) => $"The plug-in was not updated: {Reason(why)}. Nothing was changed.";
+
+	public static string AsUpdate(string line)
+	{
+		const string installed = "was not installed";
+		var at = line.IndexOf(installed, StringComparison.Ordinal);
+		return at < 0 ? line : string.Concat(line.AsSpan(0, at), "was not updated", line.AsSpan(at + installed.Length));
+	}
+
+	public static string RemoveFirst(PluginManifest installed) =>
+		$"remove {(installed.Name.Length > 0 ? installed.Name : installed.Id)} first, then add this version";
+
+	public IReadOnlySet<string>? LoadedAtStart { get; set; }
+
+	internal static bool ProofRemoveAlwaysRestarts;
+
+	public bool LoadedHere(string id) => ProofRemoveAlwaysRestarts || LoadedAtStart is not { } atStart || atStart.Contains(id);
+
+	public const string DataFolder = "data";
+
+	private void DropEmptyData(string id)
+	{
+		try
+		{
+			var data = Path.Combine(Root, DataFolder, id);
+			if (Directory.Exists(data) && !Directory.EnumerateFileSystemEntries(data).Any())
+				Directory.Delete(data);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+		}
+	}
+
+	public static string Removed(string name, bool loadsHere, bool appRunning) =>
+		loadsHere && appRunning ? $"{name} was removed. Restart the app to finish." : $"{name} was removed.";
+
+	public static string RemovedInUse(string name) =>
+		$"{name} was removed. Some of its files are in use by the running app; they are cleared at the next start.";
 
 	public (bool Ok, string Message) Remove(string id, string? version = null)
 	{
@@ -475,13 +536,18 @@ public sealed class PluginStore
 			var idDir = Path.Combine(InstalledRoot, id);
 			if (!Directory.Exists(idDir))
 				return (false, $"{id} is not installed.");
+			var had = Newest().FirstOrDefault(p => string.Equals(p.Manifest.Id, id, StringComparison.OrdinalIgnoreCase));
+			var name = had?.Manifest.Name is { Length: > 0 } known ? known : id;
+			var loadsHere = (had is null || Head is null || had.Manifest.RunsOn(Head)) && LoadedHere(id);
 			try
 			{
 				if (version is null)
 				{
 					File.WriteAllText(Path.Combine(idDir, RemoveMarker), "removed" + Environment.NewLine);
-					if (!DeleteFolder(idDir))
-						return (true, $"{id} was removed. Some of its files are in use by the running app; they are cleared at the next start.");
+					var cleared = DeleteFolder(idDir);
+					DropEmptyData(id);
+					if (!cleared)
+						return (true, RemovedInUse(name));
 				}
 				else
 				{
@@ -492,11 +558,11 @@ public sealed class PluginStore
 					if (!Directory.EnumerateFileSystemEntries(idDir).Any())
 						Directory.Delete(idDir);
 				}
-				return (true, $"{id} was removed. Restart the app to finish.");
+				return (true, Removed(name, loadsHere, !AppStarting));
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{
-				return (false, $"{id} was not removed: {ex.Message}");
+				return (false, $"{name} was not removed: {Reason(ex.Message)}.");
 			}
 		}
 	}

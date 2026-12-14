@@ -32,39 +32,77 @@ public static class PluginCommand
 	public static string? OpenedFileMessage { get; private set; }
 
 	public static Func<TextWriter, int>? ExtraReport { get; set; }
+	public static bool OpenedFileOk { get; private set; }
 
 	public static bool Relayed(string path, TextWriter output)
+	{
+		if (RelayedExit(path, output) is not { } code)
+			return false;
+		if (code != 0)
+			Environment.ExitCode = code;
+		return true;
+	}
+
+	public static int? RelayedExit(string path, TextWriter output)
 	{
 		try
 		{
 			if (PluginOpenRelay.Send(PluginRegistry.Shared.Store.Root, path) is not { } reply)
-				return false;
-			output.WriteLine(PluginOpenRelay.HandedOver + reply);
-			return true;
+				return null;
+			var (ok, message) = PluginOpenRelay.Read(reply);
+			output.WriteLine(PluginOpenRelay.HandedOver + message);
+			return ok ? 0 : PluginOpenRelay.RefusedExit;
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TypeInitializationException)
 		{
-			return false;
+			return null;
 		}
 	}
 
 	public static string OpenInRunningApp(string path)
 	{
-		Open(path);
+		Install(path, false);
 		return OpenedFileMessage ?? "";
 	}
 
-	public static void Open(string path)
+	public static void Open(string path) => Install(path, true);
+
+	private static void Install(string path, bool appStarting)
 	{
+		OpenedFileOk = false;
 		try
 		{
-			OpenedFileMessage = PluginRegistry.Shared.InstallFile(path).Message;
+			var registry = PluginRegistry.Shared;
+			registry.Store.AppStarting = appStarting;
+			try
+			{
+				(OpenedFileOk, OpenedFileMessage) = registry.InstallFile(path);
+			}
+			finally
+			{
+				registry.Store.AppStarting = false;
+			}
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or TypeInitializationException)
 		{
-			OpenedFileMessage = $"The plug-in was not installed: {ex.Message}. Nothing was changed.";
+			OpenedFileMessage = PluginStore.NotInstalled(ex.Message);
 		}
 	}
+
+	private static (bool Ok, string Message) WithAppState(PluginRegistry registry, bool noAppRunning, Func<(bool Ok, string Message)> act)
+	{
+		registry.Store.AppStarting = noAppRunning;
+		try
+		{
+			return act();
+		}
+		finally
+		{
+			registry.Store.AppStarting = false;
+		}
+	}
+
+	public static bool NoAppRunning(PluginRegistry registry) => !PluginOpenRelay.Running(registry.Store.Root);
 
 	public static bool Asked(string[] args) =>
 		args.Length > 0 && (Flags.Contains(args[0]) || args[0].StartsWith("--", StringComparison.Ordinal));
@@ -77,7 +115,7 @@ public static class PluginCommand
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException or TypeInitializationException)
 		{
-			output.WriteLine($"The plug-in command did not finish: {ex.GetType().Name}: {(ex.InnerException ?? ex).Message}. Nothing more was changed.");
+			output.WriteLine($"The plug-in command did not finish: {ex.GetType().Name}: {PluginStore.Reason((ex.InnerException ?? ex).Message)}. Nothing more was changed.");
 			return 1;
 		}
 	}
@@ -89,13 +127,13 @@ public static class PluginCommand
 		{
 			case AddFlag when args.Length == 2:
 			{
-				var (ok, message) = registry.InstallFile(Path.GetFullPath(args[1]));
+				var (ok, message) = WithAppState(registry, NoAppRunning(registry), () => registry.InstallFile(Path.GetFullPath(args[1])));
 				output.WriteLine(message);
 				return ok ? 0 : 1;
 			}
 			case RemoveFlag when args.Length == 2:
 			{
-				var (ok, message) = PluginPanelActions.Remove(registry, args[1]);
+				var (ok, message) = WithAppState(registry, NoAppRunning(registry), () => PluginPanelActions.Remove(registry, args[1]));
 				output.WriteLine(message);
 				return ok ? 0 : 1;
 			}

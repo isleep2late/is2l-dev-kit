@@ -53,8 +53,7 @@ public sealed class PanelOrderPage : ContentPage
 					foreach (var other in picks)
 						other.BackgroundColor = ReferenceEquals(other, button) ? Ui.Accent : Ui.SurfaceAlt;
 					Say("");
-					items.Clear();
-					Render();
+					Rebuild();
 				};
 				picks.Add(button);
 				pick.Add(button);
@@ -63,7 +62,7 @@ public sealed class PanelOrderPage : ContentPage
 		}
 		top.Add(status);
 		var reset = Ui.Action(PanelOrder.ResetButton);
-		reset.Clicked += Ui.Guard(() => ResetAsync(reset, registry, Say), Say, PanelOrder.ResetButton);
+		reset.Clicked += Ui.Guard(() => ResetHereAsync(reset), Say, PanelOrder.ResetButton);
 		var foot = new VerticalStackLayout { Padding = new Thickness(12, 4, 12, 8) };
 		foot.Add(reset);
 		var page = new Grid { RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto)] };
@@ -71,6 +70,26 @@ public sealed class PanelOrderPage : ContentPage
 		page.Add(list, 0, 1);
 		page.Add(foot, 0, 2);
 		Content = page;
+	}
+
+	private async Task ResetHereAsync(View anchor)
+	{
+		var done = false;
+		await ResetAsync(anchor, registry, line =>
+		{
+			done = true;
+			Say(line);
+		});
+		if (done)
+			Rebuild();
+	}
+
+	private void Rebuild()
+	{
+		items.Clear();
+		Render();
+		if (items.Count > 0)
+			list.ScrollTo(0, position: ScrollToPosition.Start, animate: false);
 	}
 
 	public static async Task ResetAsync(View anchor, PluginRegistry registry, Action<string> say)
@@ -83,7 +102,7 @@ public sealed class PanelOrderPage : ContentPage
 			say(registry.ResetOrder());
 			return;
 		}
-		var picked = await Ui.ChooseAsync(anchor, PanelOrder.ResetButton, PanelOrder.ResetQuestion(stars), "Cancel", PanelOrder.ResetButton, PanelOrder.ResetAllButton);
+		var picked = await Ui.ChooseInPlaceAsync(anchor, PanelOrder.ResetButton, PanelOrder.ResetQuestion(stars), "Cancel", PanelOrder.ResetButton, PanelOrder.ResetAllButton);
 		if (picked == PanelOrder.ResetButton)
 			say(registry.ResetOrder());
 		else if (picked == PanelOrder.ResetAllButton)
@@ -125,10 +144,25 @@ public sealed class PanelOrderPage : ContentPage
 				return;
 			Say(registry.MoveRow(natural(), item.Key, step));
 			Render();
-			if (step is OrderStep.Up or OrderStep.Down && items.FirstOrDefault(i => i.Key == item.Key) is { } moved)
+			if (items.FirstOrDefault(i => i.Key == item.Key) is not { } moved)
+				return;
+			if (step is OrderStep.Up or OrderStep.Down)
 				list.ScrollTo(moved, position: ScrollToPosition.MakeVisible, animate: false);
+			else
+				ShowMovedRow(moved, step == OrderStep.Top);
 		};
 		return button;
+	}
+
+	private void ShowMovedRow(Item moved, bool top)
+	{
+		var where = top ? ScrollToPosition.Start : ScrollToPosition.End;
+		list.ScrollTo(moved, position: where, animate: false);
+		Dispatcher.Dispatch(() =>
+		{
+			if (items.Contains(moved))
+				list.ScrollTo(moved, position: where, animate: false);
+		});
 	}
 
 	protected override void OnAppearing()

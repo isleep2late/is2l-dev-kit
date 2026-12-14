@@ -6,11 +6,27 @@ namespace Isleep2late.Plugins;
 
 public static class PluginApi
 {
-	public const int Version = 1;
+	public const int Version = Frozen;
 
 	public const string HeadDesktop = "desktop";
 
 	public const string HeadAndroid = "android";
+
+	public const string HeadIos = "ios";
+
+	public const int Frozen = 2;
+
+	public const string FrozenFrame = "1.0.6";
+
+	public const string SchemaV1 = "is2l-plugin/1";
+
+	public const string SchemaV2 = "is2l-plugin/2";
+
+	public const string ExtVerbPrefix = "ext.";
+
+	public const string Unsupported = "unsupported";
+
+	public const string NeedsNewerHost = "needs a newer host";
 }
 
 public interface IIs2lPlugin

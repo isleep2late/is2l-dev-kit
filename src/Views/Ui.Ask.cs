@@ -11,6 +11,25 @@ public static partial class Ui
 			return ModalChooseAsync(title, message, cancel, options);
 		var card = AskCard(title, message);
 		var done = OpenAsk(anchor, card);
+		AddChoices(card, anchor, cancel, options);
+		Show(slot, anchor, card);
+		return done;
+	}
+
+	public static Task<string?> ChooseInPlaceAsync(View anchor, string title, string message, string? cancel, params string[] options)
+	{
+		ArgumentNullException.ThrowIfNull(anchor);
+		if (InlineSlot(anchor) is not { } slot)
+			return ModalChooseAsync(title, message, cancel, options);
+		var card = AskCard(title, message);
+		var done = OpenAsk(anchor, card);
+		AddChoices(card, anchor, cancel, options);
+		Show(slot, anchor, card);
+		return done;
+	}
+
+	private static void AddChoices(VerticalStackLayout card, View anchor, string? cancel, string[] options)
+	{
 		foreach (var option in options)
 		{
 			var button = Action(option, Accent);
@@ -23,8 +42,6 @@ public static partial class Ui
 			back.Clicked += (_, _) => CloseAsk(anchor, null);
 			card.Add(back);
 		}
-		Show(slot, anchor, card);
-		return done;
 	}
 
 	public static bool ChoosesAsSheet => OperatingSystem.IsAndroid();

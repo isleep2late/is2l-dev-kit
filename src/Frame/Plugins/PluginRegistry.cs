@@ -22,7 +22,9 @@ public sealed record PluginRow(
 	public const string SourceInstalled = "installed";
 	public const string SourceReplaced = "replaced by a plug-in";
 
-	public bool CanHide => !Core;
+	public bool CanHide => !Core && !FixedContent;
+
+	public bool FixedContent => !Core && Shown && Installed is null && Builtin is { Kind: PluginKind.Data };
 
 	public bool CanRemove => Installed is not null;
 }
@@ -39,9 +41,11 @@ public sealed partial class PluginRegistry
 	{
 		this.store = store;
 		Head = head;
+		store.Head = head;
 		state = PluginState.Empty;
 		installed = [];
 		Load();
+		store.LoadedAtStart = new HashSet<string>(installed.Select(p => p.Manifest.Id), StringComparer.OrdinalIgnoreCase);
 	}
 
 	private void Load()
@@ -51,12 +55,13 @@ public sealed partial class PluginRegistry
 			loadProblem = null;
 			state = store.LoadPluginState();
 			installed = store.Newest();
+			trustSeen = PluginSignature.TrustStamp(store.Root);
 		}
 		catch (Exception ex)
 		{
 			state = PluginState.Empty;
 			installed = [];
-			loadProblem = $"the plug-in folder could not be read ({ex.GetType().Name}: {ex.Message}); only the built-in plug-ins are in use";
+			loadProblem = $"the plug-in folder could not be read ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)}); only the built-in plug-ins are in use";
 		}
 	}
 
@@ -225,7 +230,7 @@ public sealed partial class PluginRegistry
 		var disabled = new HashSet<string>(state.Disabled, StringComparer.OrdinalIgnoreCase) { id };
 		var next = new PluginState(state.Hidden, disabled);
 		if (store.SavePluginState(next) is { } failed)
-			return $"{id}: it stopped the app while it loaded last time, but turning it off could not be saved ({failed})";
+			return $"{id}: it stopped the app while it loaded last time, but turning it off could not be saved ({PluginStore.Reason(failed)})";
 		state = next;
 		Changed?.Invoke();
 		return null;

@@ -14,6 +14,11 @@ public static class PluginPanelActions
 	public const string MimeType = "application/x-is2lplug";
 	public const string BuiltInNote = "Built-in: it can be hidden, but not removed.";
 	public const string FrameNote = "Part of the frame: it cannot be hidden or removed.";
+	public const string ContentNote = "Built-in content: it has nothing on screen to hide and cannot be removed; an added plug-in can replace it.";
+	public const string FrameLabel = "frame";
+	public const string ContentLabel = "content";
+
+	public static string FixedLabel(PluginRow row) => row.FixedContent ? ContentLabel : FrameLabel;
 
 	public static bool IsPackageName(string? name) =>
 		name is not null && name.EndsWith(PluginStore.Extension, StringComparison.OrdinalIgnoreCase);
@@ -23,6 +28,7 @@ public static class PluginPanelActions
 
 	public static string RowNote(PluginRow row) =>
 		row.Core && row.Installed is null ? FrameNote
+		: row.FixedContent ? ContentNote
 		: row.Installed is null ? BuiltInNote
 		: row.Source == PluginRow.SourceReplaced ? "Replaced by an added plug-in: Back to built-in removes the replacement, the built-in copy stays."
 		: "";
@@ -30,10 +36,12 @@ public static class PluginPanelActions
 	public static InstalledPlugin? InstalledCopy(PluginRegistry registry, string id) =>
 		registry.Store.Newest().FirstOrDefault(p => string.Equals(p.Manifest.Id, id, StringComparison.OrdinalIgnoreCase));
 
+	public static bool SamePlugin(PluginManifest have, PluginManifest offered) => string.Equals(have.Id, offered.Id, StringComparison.OrdinalIgnoreCase);
+
 	public static string? UpdateRefusal(PluginManifest have, PluginManifest offered)
 	{
-		if (!string.Equals(have.Id, offered.Id, StringComparison.OrdinalIgnoreCase))
-			return $"the file is {offered.Name} ({offered.Id}) {offered.Version}, not {have.Name} ({have.Id})";
+		if (!SamePlugin(have, offered))
+			return $"the file is a different plug-in, {offered.Name} ({offered.Id}) {offered.Version}, not {have.Name} ({have.Id})";
 		if (PluginVersion.Compare(offered.Version, have.Version) <= 0)
 			return $"the file offers version {offered.Version} and version {have.Version} is installed, so it is not an update";
 		return null;
@@ -57,14 +65,14 @@ public static class PluginPanelActions
 			});
 			if (ok && reload)
 				registry.Reload();
-			var versions = seen is null ? "" : Versions(have.Manifest.Name, have.Manifest.Version, seen.Version, "the file") + " ";
+			var versions = seen is null || !SamePlugin(have.Manifest, seen) ? "" : Versions(have.Manifest.Name, have.Manifest.Version, seen.Version, "the file") + " ";
 			return ok && seen is not null
-				? (true, $"{versions}Updated to {seen.Version}.{PluginStore.Restart(seen)}")
-				: (false, versions + message.Replace("was not installed", "was not updated", StringComparison.Ordinal));
+				? (true, $"{versions}Updated to {seen.Version}.{registry.Store.RestartNote(seen)}")
+				: (false, versions + PluginStore.AsUpdate(message));
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			return (false, $"The plug-in was not updated: {ex.Message}. Nothing was changed.");
+			return (false, PluginStore.NotUpdated(ex.Message));
 		}
 	}
 
@@ -82,7 +90,7 @@ public static class PluginPanelActions
 				: $"{have.Manifest.Name}: installed {have.Manifest.Version}; the index lists nothing newer.");
 		var versions = Versions(have.Manifest.Name, have.Manifest.Version, offer.Entry.Version, "the index");
 		var (ok, line) = await updates.InstallAsync(offer.Entry, ct).ConfigureAwait(false);
-		return (ok, ok ? $"{versions} Updated to {offer.Entry.Version}." : $"{versions} {line.Replace("was not installed", "was not updated", StringComparison.Ordinal)}");
+		return (ok, ok ? $"{versions} Updated to {offer.Entry.Version}." : $"{versions} {PluginStore.AsUpdate(line)}");
 	}
 
 	private static string NotAdded(string id) =>

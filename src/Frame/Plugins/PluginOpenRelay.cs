@@ -13,6 +13,13 @@ public sealed class PluginOpenRelay : IDisposable
 	public const int ConnectMs = 400;
 	public const int ReplyMs = 20000;
 	public const string HandedOver = "The running " + HostInfo.ProductName + " took the file: ";
+	public const string RefusedMark = "[refused] ";
+	public const int RefusedExit = 1;
+
+	public static string Reply(bool ok, string message) => ok ? message : RefusedMark + message;
+
+	public static (bool Ok, string Message) Read(string reply) =>
+		reply.StartsWith(RefusedMark, StringComparison.Ordinal) ? (false, reply[RefusedMark.Length..]) : (true, reply);
 
 	private readonly CancellationTokenSource stop = new();
 	private readonly string name;

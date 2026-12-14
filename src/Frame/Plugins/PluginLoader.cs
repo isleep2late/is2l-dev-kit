@@ -4,12 +4,18 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Isleep2late.Plugins;
+using Permissions = Isleep2late.Plugins.Permissions;
 
 namespace Isleep2late.Files.Services.Plugins;
 
-public sealed record LoadedPanel(string PluginId, string PluginName, PanelSpec Spec);
+public sealed record LoadedPanel(string PluginId, string PluginName, PanelSpec Spec)
+{
+	public string? WrongHead { get; init; }
+}
 
 public sealed record LoadedScript(string PluginId, AutoModeSpec Spec);
 
@@ -18,6 +24,20 @@ public sealed class PluginHostServices
 	public Func<PluginGame?> Subject { get; init; } = () => null;
 
 	public Func<ulong, int, Task<byte[]?>> ReadMemory { get; init; } = (_, _) => Task.FromResult<byte[]?>(null);
+
+	public Func<string, ICoreAccess?> Core { get; init; } = _ => null;
+
+	public Func<IDocuments?> Documents { get; init; } = () => null;
+
+	public Func<IRe?> Re { get; init; } = () => null;
+
+	public Func<string, ProcessRequest, Task<bool>> ConfirmLaunch { get; init; } = (_, _) => Task.FromResult(false);
+
+	public Func<string, JsonElement, CancellationToken, Task<VerbReply>> SendVerb { get; init; } = (_, _, _) => Task.FromResult(VerbReply.NotSupported);
+
+	public IReadOnlySet<string> Revoked { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+	public string Rid { get; init; } = Isleep2late.Files.Services.Platform.HostPlatform.Rid;
 }
 
 public sealed class PluginLoader
@@ -36,6 +56,12 @@ public sealed class PluginLoader
 	}
 
 	public IReadOnlyList<LoadedPanel> Panels => panels;
+
+	public PluginActivation? Activation { get; private set; }
+
+	public List<SystemSpec> Systems { get; } = [];
+
+	public IReadOnlyList<InstalledPlugin> LiveCores => Activation?.Filter(registry.Active(PluginKind.Core)) ?? [];
 
 	public IReadOnlyList<LoadedScript> Scripts => scripts;
 
@@ -76,6 +102,16 @@ public sealed class PluginLoader
 			AddLog($"the plug-in start guard could not be read: {ex.Message}");
 			marker = null;
 		}
+		var everything = registry.Active(PluginKind.Panel).Concat(registry.Active(PluginKind.Core)).Concat(registry.Active(PluginKind.Data)).Concat(registry.Active(PluginKind.Script)).ToList();
+		Activation = new PluginActivation(everything);
+		var nativeDirs = PluginHost2.NativeDirectories(everything, host.Rid);
+		var before = Isleep2late.Files.Services.Embedded.EmbeddedNativeResolver.ExtraDirectories;
+		if (nativeDirs.Count > 0)
+			Isleep2late.Files.Services.Embedded.EmbeddedNativeResolver.ExtraDirectories = () => (before?.Invoke() ?? []).Concat(nativeDirs);
+		var problems = new List<string>();
+		Systems.AddRange(PluginHost2.Systems(everything, problems));
+		foreach (var p in problems)
+			AddLog(p);
 		foreach (var plugin in registry.Active(PluginKind.Panel))
 		{
 			var guarded = marker is not null && Guard(marker, plugin.Manifest.Id);
@@ -107,18 +143,21 @@ public sealed class PluginLoader
 	private void LoadOne(InstalledPlugin plugin)
 	{
 		var m = plugin.Manifest;
+		string? wrong = null;
 		try
 		{
-			var path = plugin.FilePath(m.Assembly!);
-			var alc = new PluginLoadContext(path);
+			var file = m.AssemblyFor(registry.Head)!;
+			var path = plugin.FilePath(file);
+			wrong = PluginHead.WrongHead(m.Name, file, PluginHead.BuiltFor(PluginHead.References(path)), registry.Head);
+			var alc = new PluginLoadContext(path, plugin, host.Rid);
 			var asm = alc.LoadFromAssemblyPath(path);
 			var types = asm.GetExportedTypes().Where(t => typeof(IIs2lPlugin).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false }).ToList();
 			if (types.Count == 0)
 			{
-				AddLog($"{m.Name}: {m.Assembly} has no public class that implements IIs2lPlugin");
+				AddLog(wrong ?? $"{m.Name}: {file} has no public class that implements IIs2lPlugin");
 				return;
 			}
-			var dataFolder = Path.Combine(registry.Store.Root, "data", m.Id);
+			var dataFolder = Path.Combine(registry.Store.Root, PluginStore.DataFolder, m.Id);
 			Directory.CreateDirectory(dataFolder);
 			var context = new Context(this, plugin, dataFolder);
 			try
@@ -133,15 +172,15 @@ public sealed class PluginLoader
 			{
 				context.Close();
 			}
-			panels.AddRange(context.Panels);
+			panels.AddRange(wrong is null ? context.Panels : context.Panels.Select(p => p with { WrongHead = wrong }));
 			scripts.AddRange(context.Scripts);
 			if (context.Panels.Count > 0)
 				registry.MarkPanelLive(m.Id);
-			AddLog($"{m.Name} {m.Version}: loaded");
+			AddLog(wrong ?? $"{m.Name} {m.Version}: loaded");
 		}
 		catch (Exception ex)
 		{
-			AddLog($"{m.Name} {m.Version}: did not load and was skipped ({ex.GetType().Name}: {ex.Message})");
+			AddLog(wrong ?? $"{m.Name} {m.Version}: did not load and was skipped ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
 		}
 	}
 
@@ -149,6 +188,15 @@ public sealed class PluginLoader
 	{
 		private readonly AssemblyDependencyResolver? resolver;
 		private readonly string folder;
+
+		private readonly InstalledPlugin? plugin;
+		private readonly string rid = "";
+
+		public PluginLoadContext(string mainAssembly, InstalledPlugin plugin, string rid) : this(mainAssembly)
+		{
+			this.plugin = plugin;
+			this.rid = rid;
+		}
 
 		public PluginLoadContext(string mainAssembly) : base(Path.GetFileNameWithoutExtension(mainAssembly), false)
 		{
@@ -177,11 +225,17 @@ public sealed class PluginLoader
 			return File.Exists(local) ? LoadFromAssemblyPath(local) : null;
 		}
 
-		protected override IntPtr LoadUnmanagedDll(string unmanagedDllName) =>
-			resolver?.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
+		protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
+		{
+			if (plugin is null || !plugin.Manifest.ShipsNative || !plugin.Signature.Trusted)
+				return IntPtr.Zero;
+			if (PluginHost2.NativeFile(plugin, rid, unmanagedDllName) is { } own)
+				return LoadUnmanagedDllFromPath(own);
+			return resolver?.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
+		}
 	}
 
-	private sealed class Context : IPluginContext
+	private sealed class Context : IPluginContext2
 	{
 		private readonly PluginLoader owner;
 		private readonly InstalledPlugin plugin;
@@ -191,7 +245,47 @@ public sealed class PluginLoader
 			this.owner = owner;
 			this.plugin = plugin;
 			DataFolder = dataFolder;
+			store = new JsonSettingsStore(Path.Combine(dataFolder, "settings.json"));
+			Storage = new FolderStorage(Path.Combine(dataFolder, "storage"));
+			GrantedPermissions = PluginHost2.Granted(plugin.Manifest, owner.host.Revoked);
+			Capabilities = PluginHost2.Capabilities(owner.registry.Head, PluginHost2.CoreNativeBuild);
+			Process = GrantedPermissions.Contains(Permissions.ProcessExternal) && owner.registry.Head == PluginApi.HeadDesktop
+				? new ConfirmedProcessLauncher(plugin.Manifest.Name, owner.host.ConfirmLaunch) : null;
 		}
+
+		private readonly JsonSettingsStore store;
+
+		public IHostCapabilities Capabilities { get; }
+
+		public IReadOnlyList<string> GrantedPermissions { get; }
+
+		public ISettingsStore SettingsStore => store;
+
+		public IPluginStorage Storage { get; }
+
+		public IReadOnlyList<string> DataFiles(string dataType) => PluginHost2.DataFiles(plugin, dataType);
+
+		public ICoreAccess? Core(string system) => owner.host.Core(system) is { } core ? new GatedCore(core, GrantedPermissions) : null;
+
+		public IDocuments Documents => GrantedPermissions.Contains(Permissions.DocumentsRead) && owner.host.Documents() is { } d ? d : throw new NotSupportedException(PluginApi.Unsupported);
+
+		public IRe Re => owner.host.Re() ?? throw new NotSupportedException(PluginApi.Unsupported);
+
+		public IProcessLauncher? Process { get; }
+
+		public Task<VerbReply> SendVerbAsync(string verb, JsonElement args, CancellationToken cancellationToken) => owner.host.SendVerb(verb, args, cancellationToken);
+
+		public void RegisterSystem(SystemSpec system)
+		{
+			ArgumentNullException.ThrowIfNull(system);
+			if (closed)
+				throw new InvalidOperationException("systems can only be added while the plug-in registers");
+			if (!PluginManifest.IdOk(system.Id) || owner.Systems.Any(s => s.Id == system.Id))
+				throw new ArgumentException($"the system id {system.Id} is not usable or is taken");
+			owner.Systems.Add(system);
+		}
+
+		public IReadOnlyDictionary<string, JsonElement> Extensions => plugin.Manifest.Extensions;
 
 		public string PluginId => plugin.Manifest.Id;
 
@@ -207,7 +301,7 @@ public sealed class PluginLoader
 
 		public PluginGame? Game => owner.host.Subject();
 
-		public IReadOnlyDictionary<string, string> Settings { get; } = new Dictionary<string, string>();
+		public IReadOnlyDictionary<string, string> Settings => store.Snapshot;
 
 		private bool closed;
 

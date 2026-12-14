@@ -171,6 +171,32 @@ public sealed partial class PluginRegistry
 		+ "\nfavourites " + string.Join(",", state.Favourites)
 		+ "\norder " + string.Join(",", state.Order);
 
+	private string trustSeen = "";
+
+	internal static bool ProofTrustReadOnce;
+
+	public string? TrustProblem { get; private set; }
+
+	public bool RefreshTrust()
+	{
+		var now = PluginSignature.TrustStamp(store.Root);
+		if (now == trustSeen || ProofTrustReadOnce)
+			return false;
+		trustSeen = now;
+		try
+		{
+			installed = store.Newest();
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or FormatException)
+		{
+			TrustProblem = ex.Message;
+			return false;
+		}
+		TrustProblem = null;
+		Changed?.Invoke();
+		return true;
+	}
+
 	public bool Refresh()
 	{
 		var nextState = store.LoadPluginState();

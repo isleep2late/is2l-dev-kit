@@ -311,7 +311,7 @@ public static class PluginParts
 		{
 			lock (Gate)
 			{
-				var line = $"the plug-in parts could not be read ({ex.GetType().Name}: {(ex.InnerException ?? ex).Message}); the built-in parts are used";
+				var line = $"the plug-in parts could not be read ({ex.GetType().Name}: {PluginStore.Reason((ex.InnerException ?? ex).Message)}); the built-in parts are used";
 				Log.Add("parts: " + line);
 				Notes.Add(line);
 			}
@@ -340,7 +340,7 @@ public static class PluginParts
 		}
 		catch (Exception ex) when (ex is IOException or BadImageFormatException or FileLoadException or ArgumentException or UnauthorizedAccessException)
 		{
-			why = ex.Message;
+			why = PluginStore.Reason(ex.Message);
 		}
 		lock (Gate)
 			Log.Add($"{choice.Assembly}: the {choice.Source} copy did not load ({why})");

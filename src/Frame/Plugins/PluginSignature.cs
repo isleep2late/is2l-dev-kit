@@ -114,10 +114,23 @@ public static class PluginSignature
 		}
 		catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or InvalidOperationException or ArgumentException)
 		{
-			return Bad(null, $"{FileName} could not be read ({ex.Message})");
+			return Bad(null, $"{FileName} could not be read ({PluginStore.Reason(ex.Message)})");
 		}
 
 		static SignatureCheck Bad(string? id, string why) => new(SignatureState.Bad, id, null, "Bad signature: " + why + ".");
+	}
+
+	public static string TrustStamp(string storeRoot)
+	{
+		try
+		{
+			var path = Path.Combine(storeRoot, TrustFile);
+			return File.Exists(path) ? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))) : "";
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return "unreadable";
+		}
 	}
 
 	public static IReadOnlyList<PluginTrustKey> Trusted(string storeRoot, List<string>? problems = null)

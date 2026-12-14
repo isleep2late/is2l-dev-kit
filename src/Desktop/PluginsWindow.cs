@@ -135,6 +135,7 @@ public sealed class PluginsWindow : Window
 
 	private void RenderRows()
 	{
+		registry.RefreshTrust();
 		rows.Children.Clear();
 		var all = registry.Rows().Where(r => filter.Length == 0
 			|| r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || r.Id.Contains(filter, StringComparison.OrdinalIgnoreCase)
@@ -188,7 +189,7 @@ public sealed class PluginsWindow : Window
 			buttons.Children.Add(flag);
 		}
 		else
-			buttons.Children.Add(EditorUi.Caption("frame"));
+			buttons.Children.Add(EditorUi.Caption(PluginPanelActions.FixedLabel(row)));
 		if (row.CanRemove && row.Installed is { } installed)
 		{
 			buttons.Children.Add(EditorUi.ActAsync(PluginPanelActions.UpdateFromFileButton, () => UpdateFromFileAsync(installed), line => EditorUi.Say(status, line)));
