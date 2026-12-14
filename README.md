@@ -1,5 +1,7 @@
 # IS2L Dev Kit
 
+> **Work in progress.** This is an early snapshot ahead of the 0.0.1 beta. Parts are unfinished and untested, and anything here may change.
+
 IS2L Dev Kit is a bare application frame that hosts plug-ins. It is the frame of the application
 *isleep2late Files* with everything except the frame taken out: a window, a row of panels, the panel and plug-in
 management, and one built-in tool, a Hex Editor. Every other feature is a plug-in: a `.is2lplug` file that a user adds,
