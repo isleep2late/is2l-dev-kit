@@ -119,6 +119,14 @@ public sealed class HomePage : ContentPage
 			return Navigation.PushAsync(PanelPage(added));
 		if (string.Equals(panel.Key, FrameBuiltins.HexPanel, StringComparison.OrdinalIgnoreCase))
 			return Navigation.PushAsync(new HexEditorPage());
+		if (string.Equals(panel.Key, FrameBuiltins.FilesPanel, StringComparison.OrdinalIgnoreCase))
+			return Navigation.PushAsync(new FilesPage());
+		if (string.Equals(panel.Key, FrameBuiltins.RePanel, StringComparison.OrdinalIgnoreCase))
+			return Navigation.PushAsync(new RePage());
+		if (string.Equals(panel.Key, FrameBuiltins.MemoryPanel, StringComparison.OrdinalIgnoreCase))
+			return Navigation.PushAsync(new MemoryToolsPage());
+		if (string.Equals(panel.Key, FrameBuiltins.ScriptsPanel, StringComparison.OrdinalIgnoreCase))
+			return Navigation.PushAsync(new ScriptConsolePage());
 		Say($"{panel.Title}: this build has no such tool.");
 		return Task.CompletedTask;
 	}

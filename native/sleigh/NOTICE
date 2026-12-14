@@ -1,0 +1,8 @@
+IS2L Dev Kit Decompiler (powered by Ghidra's SLEIGH/decompiler)
+
+The files under ghidra/ are C++ sources of the SLEIGH engine and the decompiler taken from Ghidra 12.1.2
+(ghidra_12.1.2_PUBLIC_20260605), Ghidra/Features/Decompiler/src/decompile/cpp. src/is2l_sleigh.cc, the build
+scripts and is2l_sleigh.def are IS2L Dev Kit's own code under the MIT licence. The compiled processor
+descriptions are in plugins/samples/sleigh-languages, with their own NOTICE.
+Ghidra is developed by the National Security Agency and is licensed under the Apache License,
+Version 2.0; the full text is in ghidra/LICENSE.

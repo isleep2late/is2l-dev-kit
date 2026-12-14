@@ -11,7 +11,9 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Isleep2late.Files.Services;
+using Isleep2late.Files.Services.Documents;
 using Isleep2late.Files.Services.HexTool;
+using Isleep2late.Files.Services.MemoryTools;
 using Isleep2late.Files.Services.Plugins;
 using Isleep2late.Plugins;
 
@@ -33,6 +35,10 @@ public sealed class ShellWindow : Window, IFrameShell
 	private readonly TextBox search = EditorUi.Box("", SearchHint);
 	private readonly Dictionary<string, TabItem> tabOf = new(StringComparer.OrdinalIgnoreCase);
 	private readonly HexEditorPanel hexEditor;
+	private readonly DocumentService documents;
+	private readonly FilesWorkbench filesBench;
+	private FilesPanel? filesPanel;
+	private MemoryPanel? memoryPanel;
 	private PluginLoader? loader;
 
 	public ShellWindow()
@@ -52,6 +58,14 @@ public sealed class ShellWindow : Window, IFrameShell
 		}
 		hexEditor = new HexEditorPanel(Path.Combine(AppPaths.AppDataDirectory, "hexeditor", "work"));
 		Closed += (_, _) => hexEditor.Session.Dispose();
+		var docRoot = Path.Combine(AppPaths.AppDataDirectory, "documents");
+		documents = new DocumentService(docRoot);
+		filesBench = new FilesWorkbench(documents, Path.Combine(docRoot, "work"));
+		Closed += (_, _) =>
+		{
+			filesBench.CloseAll();
+			memoryPanel?.Close();
+		};
 		LoadPlugins();
 		Content = Layout();
 		Apply();
@@ -65,6 +79,11 @@ public sealed class ShellWindow : Window, IFrameShell
 		Dispatcher.UIThread.UnhandledException += OnPanelFailure;
 		Closed += (_, _) => Dispatcher.UIThread.UnhandledException -= OnPanelFailure;
 		Opened += (_, _) => PluginParts.Confirm();
+		Opened += async (_, _) =>
+		{
+			if (loader is { } l && await PluginConsentWindow.AskPendingAsync(this, registry, l.Consent) is { } said)
+				Say(said.Replace(Environment.NewLine, " "));
+		};
 		if (PluginCommand.OpenedFileMessage is { } openedLine)
 			Dispatcher.UIThread.Post(() => PluginsWindow.Open(this, openedLine), DispatcherPriority.Background);
 	}
@@ -82,8 +101,17 @@ public sealed class ShellWindow : Window, IFrameShell
 	{
 		try
 		{
-			loader = new PluginLoader(registry, new PluginHostServices { Subject = OpenedFile, ReadMemory = ReadOpenedFile });
+			loader = new PluginLoader(registry, new PluginHostServices
+			{
+				Subject = OpenedFile,
+				ReadMemory = ReadOpenedFile,
+				Core = KitCores.For,
+				Documents = () => documents,
+				Consent = new PluginConsent(registry.Store.Root),
+				ConfirmLaunch = (question, _) => PluginConsentWindow.ConfirmLaunchAsync(this, question),
+			});
 			loader.LoadAll();
+			PluginScripts.Wire(registry);
 		}
 		catch (Exception ex)
 		{
@@ -110,6 +138,70 @@ public sealed class ShellWindow : Window, IFrameShell
 			}
 		}
 		return Task.FromResult(Dispatcher.UIThread.CheckAccess() ? Read() : Dispatcher.UIThread.Invoke(Read));
+	}
+
+	private ILiveMemory OpenFileMemory() => new DelegateMemory(
+		KitCores.OpenFile,
+		() => hexEditor.Session.Document is not null,
+		() => hexEditor.Session.Document is { } doc ? [new MemoryRegion("File", 0, (ulong) doc.Length)] : [],
+		(address, length, _) => ReadOpenedFile(address, length),
+		(address, data, _) => Task.FromResult(WriteOpenedFile(address, data)));
+
+	private bool WriteOpenedFile(ulong address, byte[] data)
+	{
+		bool Write()
+		{
+			if (hexEditor.Session.Document is not { } doc || address + (ulong) data.Length > (ulong) doc.Length)
+				return false;
+			try
+			{
+				doc.Overwrite((long) address, data);
+				return true;
+			}
+			catch (Exception ex) when (HexSession.Expected(ex))
+			{
+				return false;
+			}
+		}
+		return Dispatcher.UIThread.CheckAccess() ? Write() : Dispatcher.UIThread.Invoke(Write);
+	}
+
+	private async Task SendToHexAsync(string path)
+	{
+		if (tabOf.TryGetValue(FrameBuiltins.HexPanel, out var hex) && tabs.Items.Contains(hex))
+			tabs.SelectedItem = hex;
+		await hexEditor.OpenPathAsync(path);
+	}
+
+	public bool OpenInFiles(string path)
+	{
+		if (!tabOf.TryGetValue(FrameBuiltins.FilesPanel, out var tab) || !tabs.Items.Contains(tab) || filesPanel is null)
+			return false;
+		tabs.SelectedItem = tab;
+		_ = filesPanel.OpenAsync(path);
+		return true;
+	}
+
+	private Control BuiltinContent(FramePanel panel)
+	{
+		if (string.Equals(panel.Key, FrameBuiltins.HexPanel, StringComparison.OrdinalIgnoreCase))
+			return hexEditor;
+		if (string.Equals(panel.Key, FrameBuiltins.FilesPanel, StringComparison.OrdinalIgnoreCase))
+			return filesPanel ??= new FilesPanel(filesBench, SendToHexAsync);
+		if (string.Equals(panel.Key, FrameBuiltins.RePanel, StringComparison.OrdinalIgnoreCase))
+			return new RePanel(Path.Combine(AppPaths.AppDataDirectory, "re", "notes"));
+		if (string.Equals(panel.Key, FrameBuiltins.MemoryPanel, StringComparison.OrdinalIgnoreCase))
+			return memoryPanel ??= new MemoryPanel(OpenFileMemory, SendToHexAsync);
+		if (string.Equals(panel.Key, FrameBuiltins.ScriptsPanel, StringComparison.OrdinalIgnoreCase))
+		{
+			var box = EditorUi.Stack(8);
+			box.Margin = new Thickness(16);
+			box.Children.Add(EditorUi.Heading(FrameBuiltins.ScriptsTitle));
+			box.Children.Add(EditorUi.Caption("Runs the script/1 scripts that installed plug-ins contribute under contributes.scripts, and takes typed commands (type help)."));
+			box.Children.Add(EditorUi.Act("Open the script console", () => ScriptConsoleWindow.Open(this)));
+			return box;
+		}
+		return Problem($"{panel.Title}: this build has no such tool.");
 	}
 
 	private Control Layout()
@@ -163,9 +255,7 @@ public sealed class ShellWindow : Window, IFrameShell
 		else
 		{
 			tab.Header = panel.Title;
-			tab.Content = string.Equals(panel.Key, FrameBuiltins.HexPanel, StringComparison.OrdinalIgnoreCase)
-				? hexEditor
-				: Problem($"{panel.Title}: this build has no such tool.");
+			tab.Content = BuiltinContent(panel);
 		}
 		tabOf[panel.Key] = tab;
 		return tab;

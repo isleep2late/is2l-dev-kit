@@ -48,6 +48,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="10.0.100" />
+		<PackageReference Include="SharpCompress" Version="[0.50.8]" />
+		<PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
 	</ItemGroup>
 
 	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Isleep2late.Plugins.Sdk.props" />

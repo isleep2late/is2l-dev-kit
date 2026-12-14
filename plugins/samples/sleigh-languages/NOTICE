@@ -1,0 +1,9 @@
+IS2L Dev Kit Decompiler (powered by Ghidra's SLEIGH/decompiler)
+
+The files under languages/ are compiled SLEIGH processor descriptions copied unchanged from
+Ghidra 12.1.2 (ghidra_12.1.2_PUBLIC_20260605), Ghidra/Processors/*/data/languages.
+Ghidra is developed by the National Security Agency and is licensed under the Apache License,
+Version 2.0; the full text is in LICENSE next to this file.
+
+languages/ARMthumb.pspec is ARMt.pspec with the TMode context default changed from 0 to 1, so the
+ARM:LE:32:v8T entry decodes THUMB code from its first instruction.

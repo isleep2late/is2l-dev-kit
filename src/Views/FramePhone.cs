@@ -1,4 +1,6 @@
+using Isleep2late.Files.Services.Documents;
 using Isleep2late.Files.Services.HexTool;
+using Isleep2late.Files.Services.MemoryTools;
 using Isleep2late.Files.Services.Plugins;
 using Isleep2late.Plugins;
 
@@ -36,8 +38,16 @@ public static class FramePhone
 	{
 		try
 		{
-			var made = new PluginLoader(PluginRegistry.Shared, new PluginHostServices { Subject = OpenedFile, ReadMemory = ReadOpenedFile });
+			var made = new PluginLoader(PluginRegistry.Shared, new PluginHostServices
+			{
+				Subject = OpenedFile,
+				ReadMemory = ReadOpenedFile,
+				Core = KitCores.For,
+				Documents = () => FilesPage.Shared.Service,
+				Consent = new PluginConsent(PluginRegistry.Shared.Store.Root),
+			});
 			made.LoadAll();
+			PluginScripts.Wire(PluginRegistry.Shared);
 			loader = made;
 		}
 		catch (Exception ex)
@@ -45,6 +55,32 @@ public static class FramePhone
 			loader = null;
 			startProblem = $"Plug-ins did not load: {ex.GetType().Name}: {ex.Message}";
 		}
+	}
+
+	public static ILiveMemory OpenFileMemory() => new DelegateMemory(
+		KitCores.OpenFile,
+		() => HexEditorPage.OpenSession?.Document is not null,
+		() => HexEditorPage.OpenSession?.Document is { } doc ? [new MemoryRegion("File", 0, (ulong) doc.Length)] : [],
+		(address, length, _) => ReadOpenedFile(address, length),
+		(address, data, _) => WriteOpenedFile(address, data));
+
+	private static Task<bool> WriteOpenedFile(ulong address, byte[] data)
+	{
+		bool Write()
+		{
+			if (HexEditorPage.OpenSession?.Document is not { } doc || address + (ulong) data.Length > (ulong) doc.Length)
+				return false;
+			try
+			{
+				doc.Overwrite((long) address, data);
+				return true;
+			}
+			catch (Exception ex) when (HexSession.Expected(ex))
+			{
+				return false;
+			}
+		}
+		return MainThread.IsMainThread ? Task.FromResult(Write()) : MainThread.InvokeOnMainThreadAsync(Write);
 	}
 
 	private static PluginGame? OpenedFile() =>

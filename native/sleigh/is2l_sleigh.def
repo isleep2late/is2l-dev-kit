@@ -1,0 +1,13 @@
+LIBRARY is2l_sleigh.dll
+EXPORTS
+	is2l_sleigh_api_version
+	is2l_sleigh_caps
+	is2l_sleigh_open_language
+	is2l_sleigh_close_language
+	is2l_sleigh_cancel_new
+	is2l_sleigh_cancel_set
+	is2l_sleigh_cancel_free
+	is2l_sleigh_disasm
+	is2l_sleigh_pcode
+	is2l_sleigh_decompile
+	is2l_sleigh_free

@@ -76,6 +76,13 @@ public sealed class PluginsPage : ContentPage
 		base.OnAppearing();
 		registry.Changed += OnChanged;
 		Render();
+		_ = AskOnAppearAsync();
+	}
+
+	private async Task AskOnAppearAsync()
+	{
+		if (await AskPendingAsync(registry) is { } line)
+			Say(line);
 	}
 
 	protected override void OnDisappearing()
@@ -197,8 +204,37 @@ public sealed class PluginsPage : ContentPage
 			var result = await Task.Run(() => registry.Store.InstallFile(path));
 			if (result.Ok)
 				registry.Reload();
-			return result.Message;
+			var asked = await AskPendingAsync(registry);
+			return asked is null ? result.Message : result.Message + Environment.NewLine + asked;
 		}, busy);
+
+	public static async Task<string?> AskPendingAsync(PluginRegistry registry)
+	{
+		var page = Shell.Current?.CurrentPage ?? Application.Current?.Windows.FirstOrDefault()?.Page;
+		if (page is null)
+			return null;
+		var consent = new PluginConsent(registry.Store.Root);
+		var lines = new List<string>();
+		foreach (var p in consent.Pending(registry.Store.Installed()))
+		{
+			var request = PluginConsent.Request(p.Manifest, p.Signature, registry.Head);
+			var allowed = await MainThread.InvokeOnMainThreadAsync(() => page.DisplayAlert("Plug-in permissions", string.Join(Environment.NewLine, PluginConsent.Lines(request)), PluginConsent.ApproveButton, PluginConsent.DeclineButton));
+			var withheld = new HashSet<string>(StringComparer.Ordinal);
+			if (allowed)
+			{
+				foreach (var item in request.Items.Where(i => i.CanWithhold && request.Items.Count > 1))
+				{
+					if (!await MainThread.InvokeOnMainThreadAsync(() => page.DisplayAlert(p.Manifest.Name, $"Allow {item.Text}?", "Yes", "No")))
+						withheld.Add(item.Permission);
+				}
+			}
+			var answer = allowed ? new ConsentAnswer(true, withheld) : ConsentAnswer.No;
+			if (consent.Record(p.Manifest, answer) is { } failed)
+				lines.Add(failed);
+			lines.Add(allowed ? $"{p.Manifest.Name}: permissions allowed.{PluginStore.RestartSentence}" : $"{p.Manifest.Name}: permissions not allowed; it runs without them.");
+		}
+		return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+	}
 
 	private async Task AddAsync()
 	{

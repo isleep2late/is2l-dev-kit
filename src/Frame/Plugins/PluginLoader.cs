@@ -35,6 +35,8 @@ public sealed class PluginHostServices
 
 	public Func<string, JsonElement, CancellationToken, Task<VerbReply>> SendVerb { get; init; } = (_, _, _) => Task.FromResult(VerbReply.NotSupported);
 
+	public PluginConsent? Consent { get; init; }
+
 	public IReadOnlySet<string> Revoked { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
 	public string Rid { get; init; } = Isleep2late.Files.Services.Platform.HostPlatform.Rid;
@@ -53,7 +55,16 @@ public sealed class PluginLoader
 	{
 		this.registry = registry;
 		this.host = host;
+		Isleep2late.Files.Services.Scripting.ScriptConsole.Shared.Attach(ui => new Isleep2late.Files.Services.Scripting.ScriptHost(
+			ui,
+			host.Documents,
+			() => host.Subject() is { } subject ? host.Core(subject.System) : null,
+			host.SendVerb));
 	}
+
+	private PluginConsent? consent;
+
+	public PluginConsent Consent => host.Consent ?? (consent ??= new PluginConsent(registry.Store.Root));
 
 	public IReadOnlyList<LoadedPanel> Panels => panels;
 
@@ -247,7 +258,7 @@ public sealed class PluginLoader
 			DataFolder = dataFolder;
 			store = new JsonSettingsStore(Path.Combine(dataFolder, "settings.json"));
 			Storage = new FolderStorage(Path.Combine(dataFolder, "storage"));
-			GrantedPermissions = PluginHost2.Granted(plugin.Manifest, owner.host.Revoked);
+			GrantedPermissions = owner.Consent.Granted(plugin.Manifest, owner.host.Revoked);
 			Capabilities = PluginHost2.Capabilities(owner.registry.Head, PluginHost2.CoreNativeBuild);
 			Process = GrantedPermissions.Contains(Permissions.ProcessExternal) && owner.registry.Head == PluginApi.HeadDesktop
 				? new ConfirmedProcessLauncher(plugin.Manifest.Name, owner.host.ConfirmLaunch) : null;

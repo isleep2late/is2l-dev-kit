@@ -1,0 +1,17 @@
+{
+  "format": "is2l-script", "version": 1, "id": "example.find-text", "title": "Find text",
+  "permissions": ["documents.read"],
+  "main": [
+    { "prompt": "Text to find", "default": "MZ", "into": "needle" },
+    { "set": "at", "value": 0 },
+    { "set": "hits", "value": 0 },
+    { "while": "$at >= 0", "do": [
+      { "doc.find": { "text": "{needle}" }, "from": "$at", "into": "at" },
+      { "if": "$at >= 0", "then": [
+        { "log": "hit at {at:x}" }, { "add": "hits", "value": 1 }, { "add": "at", "value": 1 },
+        { "if": "$hits >= 50", "then": [ { "stop": "first 50 hits shown" } ] }
+      ] }
+    ] },
+    { "log": "{hits} hits" }
+  ]
+}

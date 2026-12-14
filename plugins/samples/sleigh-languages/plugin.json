@@ -1,0 +1,127 @@
+{
+  "schema": "is2l-plugin/2",
+  "id": "org.isleep2late.sleigh-languages",
+  "name": "IS2L Dev Kit processor descriptions (from Ghidra 12.1.2)",
+  "version": "1.2.0",
+  "kind": "data",
+  "api": 2,
+  "frame": "1.0.6",
+  "heads": [
+    "desktop",
+    "android",
+    "ios"
+  ],
+  "data": {
+    "type": "sleigh-language"
+  },
+  "requires": {
+    "capabilities": [
+      "sdk/2",
+      "re/1"
+    ]
+  },
+  "files": {
+    "any": [
+      "languages/",
+      "LICENSE",
+      "NOTICE"
+    ]
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "x86:LE:64:default",
+        "sla": "languages/x86-64.sla",
+        "pspec": "languages/x86-64.pspec",
+        "cspec": "languages/x86-64-gcc.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "AARCH64:LE:64:v8A",
+        "sla": "languages/AARCH64.sla",
+        "pspec": "languages/AARCH64.pspec",
+        "cspec": "languages/AARCH64.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "ARM:LE:32:v8",
+        "sla": "languages/ARM8_le.sla",
+        "pspec": "languages/ARMt.pspec",
+        "cspec": "languages/ARM.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "ARM:LE:32:v8T",
+        "sla": "languages/ARM8_le.sla",
+        "pspec": "languages/ARMthumb.pspec",
+        "cspec": "languages/ARM.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "MIPS:LE:32:default",
+        "sla": "languages/mips32le.sla",
+        "pspec": "languages/mips32.pspec",
+        "cspec": "languages/mips32le.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "z80:LE:16:default",
+        "sla": "languages/z80.sla",
+        "pspec": "languages/z80.pspec",
+        "cspec": "languages/z80.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "6502:LE:16:default",
+        "sla": "languages/6502.sla",
+        "pspec": "languages/6502.pspec",
+        "cspec": "languages/6502.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "x86:LE:32:default",
+        "sla": "languages/x86.sla",
+        "pspec": "languages/x86.pspec",
+        "cspec": "languages/x86gcc.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "MIPS:BE:32:default",
+        "sla": "languages/mips32be.sla",
+        "pspec": "languages/mips32.pspec",
+        "cspec": "languages/mips32be.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "PowerPC:BE:32:default",
+        "sla": "languages/ppc_32_be.sla",
+        "pspec": "languages/ppc_32.pspec",
+        "cspec": "languages/ppc_32.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "68000:BE:32:default",
+        "sla": "languages/68040.sla",
+        "pspec": "languages/68000.pspec",
+        "cspec": "languages/68000.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "RISCV:LE:64:default",
+        "sla": "languages/riscv.lp64d.sla",
+        "pspec": "languages/RV64.pspec",
+        "cspec": "languages/riscv64-fp.cspec",
+        "ldefs": ""
+      },
+      {
+        "id": "RISCV:LE:32:default",
+        "sla": "languages/riscv.ilp32d.sla",
+        "pspec": "languages/RV32.pspec",
+        "cspec": "languages/riscv32-fp.cspec",
+        "ldefs": ""
+      }
+    ]
+  },
+  "permissions": [],
+  "extensions": {}
+}

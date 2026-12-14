@@ -1,0 +1,38 @@
+{
+  "schema": "is2l-plugin/2",
+  "id": "example.hello-scripts",
+  "name": "Hello scripts (example)",
+  "version": "1.0.0",
+  "kind": "data",
+  "api": 2,
+  "frame": "1.0.6",
+  "heads": [
+    "desktop",
+    "android"
+  ],
+  "requires": {
+    "capabilities": [
+      "script/1",
+      "doc/1"
+    ]
+  },
+  "permissions": [
+    "documents.read"
+  ],
+  "contributes": {
+    "scripts": [
+      {
+        "id": "example.header-peek",
+        "title": "Header peek",
+        "path": "scripts/header-peek.json"
+      },
+      {
+        "id": "example.find-text",
+        "title": "Find text",
+        "path": "scripts/find-text.json"
+      }
+    ]
+  },
+  "author": "isleep2late",
+  "summary": "Example script/1 scripts: read the header of the open document and search it for text."
+}

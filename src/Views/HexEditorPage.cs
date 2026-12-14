@@ -337,6 +337,15 @@ public sealed class HexEditorPage : ContentPage
 		await BusyAsync(() => Task.Run(() => session.Open(() => files.OpenRead(file), file.Name, file)));
 	}
 
+	public async Task OpenPathAsync(string path)
+	{
+		if (busy || !await ConfirmDiscardAsync("open another file"))
+			return;
+		DropPlan();
+		ClearHits();
+		await BusyAsync(() => Task.Run(() => session.Open(path)));
+	}
+
 	async Task CloseAsync()
 	{
 		if (busy || !await ConfirmDiscardAsync("close it"))

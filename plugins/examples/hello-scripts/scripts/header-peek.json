@@ -1,0 +1,12 @@
+{
+  "format": "is2l-script", "version": 1, "id": "example.header-peek", "title": "Header peek",
+  "permissions": ["documents.read"],
+  "main": [
+    { "doc.info": 1 },
+    { "doc.read": { "offset": 0, "length": 64 } },
+    { "doc.read": { "offset": 0, "length": 4 }, "as": "u32be", "into": "magic" },
+    { "if": "$magic == 0x7F454C46", "then": [ { "log": "ELF image" } ] },
+    { "if": "$magic == 0x504B0304", "then": [ { "log": "zip container (APK, IPA, JAR...)" } ] }
+  ],
+  "on": { "document.opened": [ { "log": "opened {doc.name}, {doc.length} bytes" } ] }
+}

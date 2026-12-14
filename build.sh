@@ -11,7 +11,9 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh proof [-- <FrameProof options>]  build and run tools/FrameProof with the packed example (exit 0 only when every check holds)
        ./build.sh android                          build the Android frame to artifacts/android (debug-signed APK; needs the .NET maui-android
                                                    workload, a JDK and the Android SDK: set ANDROID_HOME, or have it at ~/Android/Sdk)
-       ./build.sh example                          build the hello-panel example and pack it to artifacts/plugins
+       ./build.sh example                          build the hello-panel example, pack it and the hello-scripts example to artifacts/plugins
+       ./build.sh sleigh [<target>]                build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
+                                                   default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
        ./build.sh plugin-pack --trust-line <p256 key.pem> <name>
        ./build.sh icon                             regenerate src/Desktop/Assets/icon.png and icon.ico
@@ -43,6 +45,16 @@ pack_example() {
 	cp "$ROOT/plugins/examples/hello-panel/bin/Release/net10.0/HelloPanel.dll" "$stage/"
 	cp "$ROOT/plugins/examples/hello-panel/plugin.json" "$stage/"
 	python3 "$ROOT/tools/plugins/pack.py" "$stage" "$ROOT/artifacts/plugins/"
+	python3 "$ROOT/tools/plugins/pack.py" "$ROOT/plugins/examples/hello-scripts" "$ROOT/artifacts/plugins/"
+}
+
+sleigh_target() {
+	case "$1" in
+		linux-*) echo linux ;;
+		win-*) echo windows ;;
+		osx-*) echo macos ;;
+		*) echo "" ;;
+	esac
 }
 
 cmd="${1:-}"
@@ -54,6 +66,19 @@ case "$cmd" in
 		out="$ROOT/artifacts/desktop/$rid"
 		rm -rf "$out"
 		dotnet publish "$ROOT/src/Desktop/Desktop.csproj" -c Release -r "$rid" --self-contained true -o "$out"
+		cp -r "$ROOT/plugins/samples/sleigh-languages" "$out/sleigh-languages"
+		target="$(sleigh_target "$rid")"
+		lib=""
+		[ -n "$target" ] && for f in "$ROOT/native/sleigh/out/$target"/libis2l_sleigh.so "$ROOT/native/sleigh/out/$target"/is2l_sleigh.dll "$ROOT/native/sleigh/out/$target"/libis2l_sleigh.dylib; do
+			[ -f "$f" ] && lib="$f"
+		done
+		if [ -n "$lib" ]; then
+			cp "$lib" "$ROOT/native/sleigh/ghidra/LICENSE" "$out/"
+			mv "$out/LICENSE" "$out/LICENSE.ghidra"
+			echo "desktop: decompiler library $(basename "$lib") included"
+		else
+			echo "desktop: no decompiler library in native/sleigh/out/${target:-?}; run ./build.sh sleigh ${target:-<target>} first to include it (the Decompiler panel says it is missing otherwise)"
+		fi
 		echo "desktop: $out"
 		;;
 	proof)
@@ -69,6 +94,9 @@ case "$cmd" in
 	example)
 		pack_example
 		;;
+	sleigh)
+		IS2L_SLEIGH_TARGET="${1:-linux}" bash "$ROOT/native/sleigh/build.sh"
+		;;
 	plugin-pack)
 		(cd "$CALLER_PWD" && python3 "$ROOT/tools/plugins/pack.py" "$@")
 		;;
@@ -80,7 +108,11 @@ case "$cmd" in
 		out="$ROOT/artifacts/android"
 		rm -rf "$out"
 		mkdir -p "$out"
-		dotnet build "$ROOT/src/Android/Android.csproj" -c Release -f net10.0-android -p:AndroidSdkDirectory="$sdk"
+		if ! dotnet build "$ROOT/src/Android/Android.csproj" -c Release -f net10.0-android -p:AndroidSdkDirectory="$sdk"; then
+			echo "build.sh android: the build failed. If it says Build FAILED with 0 errors right after the C# compile, the per-ABI inner build could not write" >&2
+			echo "  its state (the Android tooling writes under \$HOME/.local/share and the temp folder); run it where \$HOME and \$TMPDIR are writable." >&2
+			exit 1
+		fi
 		cp "$ROOT/src/Android/bin/Release/net10.0-android/com.isleep2late.devkit-Signed.apk" "$out/is2l-dev-kit.apk"
 		echo "android: $out/is2l-dev-kit.apk (signed with this machine's Android debug key, not a release key)"
 		;;
