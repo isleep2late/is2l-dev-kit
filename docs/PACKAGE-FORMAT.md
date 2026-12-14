@@ -98,8 +98,8 @@ whose two paths fall on one file on a system that ignores letter case.
 |---|---|---|---|
 | `panel` | a .NET assembly with a class implementing `IIs2lPlugin` | `assembly`, listed in `files` | loaded at the next start; its panels become tabs |
 | `part` | a newer copy of an assembly the host is built on | `part`, `assembly`, `replaces` | always refused: the Dev Kit declares no parts, so there is nothing to replace |
-| `autopilot` | script files for a host with a script runner | at least one file | installs, is listed under "Scripts"; nothing runs it |
-| `data` | content files for a host feature | at least one file | installs, is listed under "Content"; nothing in the Dev Kit reads it, although the install answer still ends with "Restart the app to use it." |
+| `autopilot` | script files | at least one file | installs, is listed under "Scripts"; the entries of `contributes.scripts` are run from the Script console |
+| `data` | content files for a host feature | at least one file | installs, is listed under "Content"; the Dev Kit reads `contributes.scripts` (Script console) and nothing else in it; a `sleigh-language` pack is read by the Decompiler only from the folders listed in BUILDING.md |
 
 ## Versions
 

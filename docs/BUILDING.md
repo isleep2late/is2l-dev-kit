@@ -8,10 +8,12 @@
 | `bash` | `build.sh` |
 | `python3` (standard library only) | `./build.sh plugin-pack`, `./build.sh example`, `./build.sh proof`, `./build.sh icon` |
 | the `openssl` command | only for `plugin-pack --sign` and `plugin-pack --trust-line` |
+| a C++17 compiler (`g++` or `clang++`) and zlib | only for `./build.sh sleigh`, the Dev Kit Decompiler library |
 
 The first build restores NuGet packages: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent` and
-`Avalonia.Fonts.Inter` 12.1.6 and what they depend on (listed in `THIRD_PARTY_NOTICES.md`), plus the .NET runtime pack
-for the system you publish for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
+`Avalonia.Fonts.Inter` 12.1.6 and what they depend on (listed in `THIRD_PARTY_NOTICES.md`), `SharpCompress` 0.50.8 and
+`ZstdSharp.Port` 0.8.8 (xz and zstd members of `.deb` packages), plus the .NET runtime pack for the system you publish
+for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 
 ## The build script
 
@@ -95,14 +97,20 @@ The build prints three `CA1416` warnings about `AssemblyDependencyResolver` in `
 (that class is not supported on Android). They are expected: the loader catches the failure and goes on without a
 `.deps.json`.
 
-**Status: the Android head has been compiled into an APK on Linux. It has never been installed or started on a
-device, real or virtual.** Nothing a user would do in it has been tried: not the panel list, not adding a
+If the build ends with `Build FAILED` and `0 Error(s)` right after the C# compile, the per-ABI inner build could not
+write its state: the Android tooling writes under `$HOME/.local/share` and the temporary folder. Run it where both are
+writable (a read-only home or a sandbox causes exactly this). `./build.sh android` prints this hint when it fails.
+
+**Status: the Android head has been compiled into an APK on Linux for 0.0.2-beta. It has never been installed or
+started on a device, real or virtual.** Nothing a user would do in it has been tried: not the panel list, not adding a
 package, not a plug-in's panel, not the Hex Editor. Treat it as untested code.
 
 What the Android sources are written to do (`src/Views`, `src/Android`):
 
-- a home page with a panel search, the Hex Editor and the panels of loaded plug-ins in the arranged order,
-  **+ Add panel**, **Arrange panels** and **Plug-ins**;
+- a home page with a panel search, the built-in tools (Hex Editor, Files, Dev Kit Decompiler, Memory, Script
+  console) and the panels of loaded plug-ins in the arranged order, **+ Add panel**, **Arrange panels** and
+  **Plug-ins**;
+- the permissions dialog when the Plug-ins page opens and after an install;
 - the same store, checks, signatures, favourites and order as the desktop, in the application's private data folder
   (not `~/.is2l-dev-kit`);
 - the application offers itself for files named `*.is2lplug`, and for files handed over as
@@ -119,6 +127,27 @@ For a plug-in author the head changes three things:
   is not read on Android).
 
 No Android plug-in has been written, packed or loaded; the repository has no Android example.
+
+## The Dev Kit Decompiler library
+
+```bash
+./build.sh sleigh            # linux (default)
+./build.sh sleigh windows    # cross-compile with CXX=x86_64-w64-mingw32-g++ and IS2L_SLEIGH_ZLIB_INC/_LIB
+./build.sh sleigh macos
+```
+
+runs `native/sleigh/build.sh`, which compiles the vendored Ghidra 12.1.2 decompiler sources in `native/sleigh/ghidra`
+(Apache-2.0, `native/sleigh/ghidra/LICENSE`) and the Dev Kit's C interface `native/sleigh/src/is2l_sleigh.cc` into
+`native/sleigh/out/<target>/libis2l_sleigh.so` (`is2l_sleigh.dll`, `libis2l_sleigh.dylib`; a static
+`libis2l_sleigh.a` for `ios` and `ios-sim`). Set `CXX`, `AR`, `IS2L_SLEIGH_CXXFLAGS`, `IS2L_SLEIGH_ZLIB_INC` and
+`IS2L_SLEIGH_ZLIB_LIB` to cross-compile. The Windows link exports only the entry points in `is2l_sleigh.def`.
+
+`./build.sh desktop` then copies the library (when it is there for that system), Ghidra's licence and the processor
+descriptions (`plugins/samples/sleigh-languages`) next to the executable. The Decompiler looks for the processor
+descriptions in `$IS2L_SLEIGH_PACK`, then `plugins/sleigh-languages` and `sleigh-languages` next to the executable,
+then `<data folder>/plugins/org.isleep2late.sleigh-languages`.
+
+Status: the library was not built for 0.0.2-beta. No Android build of it is set up in the kit.
 
 ## The frame's own checks
 

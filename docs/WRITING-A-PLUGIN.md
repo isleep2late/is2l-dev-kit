@@ -121,7 +121,7 @@ answers:
 | `DataFolder` | `string` | a folder for your own data: `<data folder>/plugins/data/<id>`. It exists before `Register` is called. It is kept when the plug-in is updated and when it is removed |
 | `Game` | `PluginGame?` | what the host has open. In the Dev Kit that is the file open in the Hex Editor: `System` is `"file"`, `Title` is the file's full path (its display name when it has no path), `Sha1` is the empty string (the Dev Kit does not compute it). `null` when no file is open, and always `null` under `--plugins-report` and `--plugin-move`. It is read fresh each time you ask |
 | `AddPanel(PanelSpec)` | `void` | adds a tab; see above |
-| `AddAutoMode(AutoModeSpec)` | `void` | registers a script (an id, a title and the script text). The Dev Kit accepts it and lists it as a `script` line in `--plugins-report`. It has no script runner, so nothing runs it. Like `AddPanel`, it works only inside `Register` |
+| `AddAutoMode(AutoModeSpec)` | `void` | registers a script (an id, a title and the script text). The Dev Kit accepts it and lists it as a `script` line in `--plugins-report`; the Script console does not run it (it runs `contributes.scripts` entries instead, see `plugins/examples/hello-scripts`). Like `AddPanel`, it works only inside `Register` |
 | `ReadMemoryAsync(ulong address, int length)` | `Task<byte[]?>` | reads from what the host has open. In the Dev Kit: `length` bytes of the file open in the Hex Editor starting at byte offset `address`, as the editor holds it (unsaved edits included). Fewer bytes come back when the file ends first. `null` when no file is open, when `length` is 0 or less or more than 16 MiB, when `address` is at or past the end, or when the read fails. It may be called from any thread |
 | `Log(string)` | `void` | adds the line, with your plug-in's name in front, to the loader log: the lines at the bottom of the Plug-ins window and the `loader` lines of `--plugins-report` |
 | `Settings` | `IReadOnlyDictionary<string, string>` | always empty in the Dev Kit |
@@ -273,9 +273,8 @@ What is not possible:
   compiles to machine code cannot be a plug-in by itself: the loader needs a .NET class. A managed plug-in can call
   into a native library it brings (P/Invoke); that has not been tried in the Dev Kit, and the frame finds such a
   library only through a `.deps.json` packed beside your assembly, or through the system's usual library search.
-- **Script languages.** The Dev Kit hosts no interpreter (no Python, Lua or JavaScript panels). The package kind
-  `autopilot` and `AddAutoMode` carry script text for a host that has a script runner; the Dev Kit stores and lists
-  them and runs nothing.
+- **Script languages.** The Dev Kit hosts no general interpreter (no Python, Lua or JavaScript panels). Its only
+  script language is `script/1` JSON ([plugin-api/script-1.md](plugin-api/script-1.md)), run by the Script console.
 - **Panels without Avalonia on the desktop.** The tab's content must be an Avalonia `Control`. A plug-in that only
   wants to run code at start can add no panel at all; it still loads and `Register` still runs.
 - **Unloading.** A loaded plug-in stays in the process until the Dev Kit closes.

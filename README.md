@@ -1,16 +1,19 @@
-# IS2L Dev Kit 0.0.1-beta
+# IS2L Dev Kit 0.0.2-beta
 
 > **WORK IN PROGRESS. THIS IS A BETA.**
-> Version 0.0.1-beta is the first public snapshot of the IS2L Dev Kit. Much of it is unfinished and much of what is
-> here has only been compiled, never run. Interfaces marked frozen will not break, but everything else, including the
+> Version 0.0.2-beta is the second public snapshot of the IS2L Dev Kit. Much of it is unfinished and almost all of
+> what is here has only been compiled, never run. Interfaces marked frozen will not break, but everything else, including the
 > user interface, the documents and the build scripts, may change without notice. Do not rely on it for anything you
 > cannot afford to lose, and keep backups of any file you open in the Hex Editor. See [Beta status](#beta-status).
 
 ## What it is
 
 IS2L Dev Kit is a small, all-purpose application frame for developers and reverse engineers. It opens files of any
-kind (programs, packages, archives, data files), shows them as bytes in a built-in Hex Editor, and hosts plug-ins that
-add everything else: viewers, analysers, containers, exporters, panels, scripts, data and cores. It is the frame of the
+kind (programs, packages, archives, data files), shows them as bytes in a built-in Hex Editor, takes packages and
+programs apart in the Files panel, disassembles and decompiles them in the Dev Kit Decompiler, searches and watches
+values in memory, runs scripts, and hosts plug-ins that add everything else: viewers, analysers, containers,
+exporters, panels, scripts, data and cores. It is meant for people who want to learn reverse engineering, memory
+reading and modifying programs of any kind. It is the frame of the
 application *isleep2late Files* 1.0.6 with every feature that is not the frame taken out, so a `.is2lplug` built
 against this kit loads in both.
 
@@ -22,22 +25,37 @@ What is in the box:
 - a desktop head (Avalonia; Linux, Windows, macOS) and an Android head (.NET MAUI);
 - the panel row, the Plug-ins window (add, hide, star, update, remove, "Only signed plug-ins"), Arrange panels;
 - the built-in Hex Editor;
+- **Files**: open an APK, XAPK, AAB, IPA, DEB, EXE/DLL, ELF, JAR, DEX or archive, browse its members, edit a member
+  in the Hex Editor and take the edit back, repack, keep notes per file; on the phone also read and edit
+  `AndroidManifest.xml` values and `Info.plist` keys, zipalign an APK, compare two files and make an IPS, UPS or BPS
+  patch, and apply a patch (signing is left to your own `apksigner` or `codesign`);
+- **Dev Kit Decompiler** ("IS2L Dev Kit Decompiler, powered by Ghidra's SLEIGH/decompiler"): loaders for ELF, PE
+  (EXE/DLL), Mach-O, DEX and APK; disassembly, decompiled C, references, strings, classes, search, renames and notes,
+  byte writes saved as an IPS or BPS patch, an annotated listing; the native library is built from vendored Ghidra 12.1.2 C++ sources (`native/sleigh`, Apache-2.0) and
+  the processor descriptions ship in `plugins/samples/sleigh-languages` (x86, x86-64, ARM, AArch64, MIPS, PowerPC,
+  68000, RISC-V, Z80, 6502);
+- **Memory**: search (exact, changed, unchanged, greater, less, unknown), watch, freeze, pointer scan and soft
+  watchpoints on the file open in the Hex Editor, or on the memory of a core plug-in you install;
+- **Script console**: runs the `script/1` scripts plug-ins contribute and takes typed commands;
+- a permissions dialog: a plug-in that asks for permissions is held until you allow them, and each permission that
+  can be withheld can be switched off;
 - a document layer: byte sources, a piece-table buffer with undo, annotations, a file-type registry, containers;
 - the plug-in SDK (`build/Isleep2late.Plugins.Sdk`), the native headers (`native/include`), the frozen specs
   (`docs/plugin-api`), the package and signing tool (`tools/plugins/pack.py`);
-- two example plug-ins: C# (`plugins/examples/hello-panel`) and Visual Basic (`docs/examples/hello-vb`).
+- three example plug-ins: C# (`plugins/examples/hello-panel`), Visual Basic (`docs/examples/hello-vb`) and a
+  code-free script package (`plugins/examples/hello-scripts`).
 
 What it is not: it is not a sandbox (a plug-in runs with the app's own rights, read
 [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md)); it has no store and contacts nothing unless you set an index
-address; it carries no content of any kind. The decompiler interface (`re/1`, "IS2L Dev Kit Decompiler, powered by
-Ghidra's SLEIGH/decompiler") is specified and has a header, but the native library is not part of this beta.
+address or press **Install** in the Decompiler's Ghidra offer; it carries no content of any kind: no games, no BIOS or firmware files, no emulator cores, no tables for
+any particular program. Cores are plug-ins you bring yourself.
 
 ## Install and build
 
-There are no prebuilt binaries for 0.0.1-beta. Build from source.
+There are no prebuilt binaries for 0.0.2-beta. Build from source.
 
 You need the .NET SDK 10.0.302 or a later 10.0 feature band (see `global.json`), `bash`, `python3` and `openssl`
-(for signing). Android also needs the .NET `android` workload and a JDK 17.
+(for signing). The decompiler library also needs a C++17 compiler and zlib (`./build.sh sleigh`). Android also needs the .NET `android` workload and a JDK 17.
 
 | Platform | Command | Output | Status |
 |---|---|---|---|
@@ -50,6 +68,8 @@ You need the .NET SDK 10.0.302 or a later 10.0 feature band (see `global.json`),
 Then:
 
 ```bash
+./build.sh sleigh
+./build.sh desktop
 ./build.sh example
 artifacts/desktop/linux-x64/is2l-dev-kit --add-plugin artifacts/plugins/example.hello-panel-1.0.0.is2lplug
 artifacts/desktop/linux-x64/is2l-dev-kit
@@ -66,7 +86,7 @@ artifacts/desktop/linux-x64/is2l-dev-kit
 | UI inside a panel | Avalonia controls on desktop, .NET MAUI views on Android | the object a `PanelSpec` creates |
 | Native cores, view hooks, video taps, decompiler bridge | C (or anything with a C ABI: C++, Rust, Zig) | `native/include/is2l_core.h`, `is2l_view.h`, `is2l_video.h`, `is2l_sleigh.h` |
 | Package description, data, file formats, view profiles | JSON | `plugin.json` (`is2l-plugin/1` or `/2`), data files |
-| Scripts | `script/1` JSON (autopilot scripts with `view.*` verbs and `on:` events) | `kind: autopilot`, `contributes.scripts` |
+| Scripts | `script/1` JSON (steps, `on:` events, `doc.*`, `mem.*` and `debug.*` verbs) | `contributes.scripts` in any package; run from the Script console |
 | Packing and signing | Python 3 | `./build.sh plugin-pack` |
 
 ## Writing plug-ins, step by step
@@ -125,16 +145,18 @@ every part; the manifest shape is:
   "kind": "part", "api": 1, "frame": "1.0.6", "assembly": "HexPart.dll", "part": "HexPart", "replaces": "hexeditor" }
 ```
 
-### Autopilot (script)
+### Script
 
 ```json
 { "schema": "is2l-plugin/2", "id": "org.example.tour", "name": "Tour", "version": "1.0.0",
-  "kind": "autopilot", "api": 2, "frame": "1.0.6",
-  "contributes": { "scripts": [{ "file": "tour.json", "on": ["document.opened"] }] } }
+  "kind": "data", "api": 2, "frame": "1.0.6", "permissions": ["documents.read"],
+  "contributes": { "scripts": [{ "id": "org.example.tour", "title": "Tour", "path": "tour.json" }] } }
 ```
 
-A plug-in can also register a script from code with `context.AddAutoMode(new AutoModeSpec("tour", "Tour", json))`.
-The kit stores and lists scripts; it does not run them.
+The Script console lists every `contributes.scripts` entry of an active `data`, `part`, `panel` or `autopilot`
+package and runs it with the permissions the package was allowed. `plugins/examples/hello-scripts` is a complete
+example; the language is in [docs/plugin-api/script-1.md](docs/plugin-api/script-1.md). A script registered from code
+with `context.AddAutoMode(...)` is listed in the Plug-ins window but not run by the console.
 
 ### Data
 
@@ -145,7 +167,7 @@ The kit stores and lists scripts; it does not run them.
                                  "magic": [{ "offset": 0, "hex": "4D594631" }], "priority": 50 }] } }
 ```
 
-Known `data.type` values: `view-profile`, `patch`, `cheats`, `format`, `sleigh-language`. The type is an open string.
+Known `data.type` values: `view-profile`, `patch`, `format`, `sleigh-language`. The type is an open string.
 
 ### Core
 
@@ -178,8 +200,9 @@ IS2L_EXPORT const is2l_core_api *is2l_core_get_api(uint32_t version)
                    "cores": [{ "system": "x", "bridge": "is2l-core/1" }] } }
 ```
 
-Native code needs a trusted signature and is refused on iOS. The bare kit has no core runner; cores are run by a full
-host such as isleep2late Files.
+Native code needs a trusted signature and is refused on iOS. The kit has no core runner of its own: it ships no
+cores and does not start one. The Memory panel and scripts reach a core through `KitCores.Register(system, ...)`
+(`src/Frame/MemoryTools/KitMemory.cs`), which a core host plug-in calls; until one does, they work on the open file.
 
 The whole context API, what the bare frame answers for each member, and the Visual Basic example are in
 [docs/WRITING-A-PLUGIN.md](docs/WRITING-A-PLUGIN.md); the exact package rules in
@@ -225,6 +248,36 @@ The Hex Editor is the built-in panel (`hexeditor`).
 
 On Android the same editor is a page reached from the home list, using the system file picker.
 
+## Files
+
+1. Open **Files** and press **Pick a file…**.
+2. The list shows what is inside; **Up** and **Open selected** move through folders and nested packages.
+3. **Edit in Hex Editor** sends the selected member to the Hex Editor; after saving there, **Take back Hex Editor
+   edits** puts it back.
+4. **Save / Repack** writes the package with the changes; **Save as…** writes a copy. Programs and packages ask for
+   **Confirm editing** first. A repacked APK or IPA must be signed again with your own tools.
+5. Notes are kept by the file's hash.
+
+## Dev Kit Decompiler
+
+1. `./build.sh sleigh` once, then `./build.sh desktop` copies the library and the processor descriptions next to
+   the executable. Without the library the panel says so and only the loaders work.
+2. Open **Dev Kit Decompiler**, type or pick a path (ELF, EXE/DLL, Mach-O, DEX/APK) and press Enter. The loader picks
+   the processor; you can change it in the language box.
+3. Pick a function (or filter the list), then switch between **Disassembly**, **Decompile**, **References**,
+   **Strings**, **Classes** and **Search**. **Rename** and **Save note** are kept per file.
+4. **Write bytes** changes the loaded copy; **Save patch** writes the changes as IPS or BPS against the original.
+5. **Install Ghidra…** offers to download Ghidra 12.1.2 and a Java runtime from their GitHub releases into the Dev
+   Kit's data folder, checking each file's SHA-256. It shows the sizes and addresses and downloads nothing until you
+   press **Install**.
+
+## Memory
+
+The Memory panel reads the file open in the Hex Editor (addresses are file offsets) or a core plug-in's memory
+(pick it under Source). Choose a value size, search, narrow the matches with Changed/Unchanged/Greater/Less, add
+watches, tick **Freeze** to hold a value, run a pointer scan for an address, or set a soft watchpoint that is
+checked on every refresh. Attaching to other programs' memory is not offered.
+
 ## Signing
 
 - A package's integrity always comes from the SHA-256 of every file in `plugin.json`; a mismatch refuses the install
@@ -239,22 +292,26 @@ On Android the same editor is a page reached from the home list, using the syste
 
 ## Beta status
 
-Done and compiled for 0.0.1-beta: the desktop head, the Android head's C# code, the frame console proof project, the
-SDK with the frozen `/2` interfaces, both examples.
+Done and compiled for 0.0.2-beta: the desktop head, the Android head (APK built), the frame console proof project,
+the SDK with the frozen `/2` interfaces, the C# and Visual Basic examples, the Files screens and tools, the Dev Kit
+Decompiler panel and loaders, the Memory panel, the Script console and the permissions dialog.
 
 Unfinished or untested:
 
-- Nothing in this beta has been run: no window was opened, the console proof was compiled but not run, and no device
-  was used. Expect bugs.
-- Windows and macOS builds have not been made. The Android APK packaging step was not confirmed.
+- Nothing in this beta has been run: no window was opened, the console proof was compiled but not run, the decompiler
+  library was not built for this snapshot, and no device was used. Expect bugs.
+- Windows and macOS builds have not been made. The Android APK was built but never installed.
 - The `/2` host surface (`IPluginContext2`: documents, file types, containers, analysers, exporters, storage,
   permissions) is newly wired into the bare frame and untested.
-- The decompiler (`re/1`) native library is not included; `IRe` reports itself unavailable.
-- Parts are always refused, scripts are stored but never run, data is stored but not read, and cores are not run by
-  the bare kit.
+- The decompiler library is source only: build it with `./build.sh sleigh`. There is no Android or iOS build of it in
+  the kit, so the phone Decompiler page can load files but not disassemble. `IRe` for plug-ins is not wired to it yet.
+- Parts are always refused. Cores are not run by the kit: the Memory panel's core list stays empty until a core host
+  registers one, and `debug.*` verbs reach nothing until a core gives a debug backend.
+- The Script console's `doc.*` verbs act on documents opened through Files, not on the Hex Editor's file.
+- The phone Memory page reads only the file open in the Hex Editor.
 - `view/1`, `video/1` and `debug/1` are specified for full hosts; the kit has no renderer to hook.
 - There is no iOS head.
-- The documents in `docs/` were written for the earlier snapshot and may lag behind this README.
+- The documents in `docs/` were updated for this snapshot but not proof-read against a running build.
 
 ## Documents
 

@@ -31,6 +31,8 @@ licence column is the licence expression each package states in its own `.nuspec
 | MicroCom.Runtime | 0.11.6 | MIT |
 | Tmds.DBus.Protocol | 0.94.1 | MIT |
 | .NET runtime (self-contained builds) | 10.0 | MIT; its own third-party notices ship with the runtime |
+| SharpCompress | 0.50.8 | MIT |
+| ZstdSharp.Port | 0.8.8 | MIT |
 
 Not checked file by file: the licence texts inside the native libraries (Skia, HarfBuzz, ANGLE) and inside the font
 package are named above from the upstream projects' published licences, not from a reading of each binary.
@@ -112,3 +114,14 @@ on your machine. Nothing of OpenSSL is redistributed.
 The example plug-in references Avalonia at build time and ships none of it: the frame supplies it.
 
 The application icon (`src/Desktop/Assets/icon.png`, `icon.ico`; the Android icon and splash use the same picture) is original, drawn by `tools/icon/make_icon.py`.
+
+## Vendored sources and data
+
+| What | Where | Licence |
+|---|---|---|
+| Ghidra 12.1.2 decompiler and SLEIGH C++ sources | `native/sleigh/ghidra` | Apache License 2.0, `native/sleigh/ghidra/LICENSE`; see `native/sleigh/NOTICE` |
+| Ghidra 12.1.2 compiled processor descriptions (`.sla`, `.pspec`, `.cspec`) | `plugins/samples/sleigh-languages/languages` | Apache License 2.0, `plugins/samples/sleigh-languages/LICENSE`; see its `NOTICE` |
+
+Ghidra is developed by the National Security Agency. A desktop build made with `./build.sh desktop` after
+`./build.sh sleigh` carries the compiled library and `LICENSE.ghidra` next to the executable. The Android build also
+carries SharpCompress and ZstdSharp.Port.

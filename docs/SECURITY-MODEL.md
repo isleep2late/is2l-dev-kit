@@ -22,8 +22,19 @@ Plug-in code runs:
 A hidden plug-in is not loaded. Removing a plug-in deletes its files; a plug-in that is already loaded keeps running
 until the Dev Kit closes.
 
-Packages of the kinds `autopilot` and `data` carry files, not code the Dev Kit runs: it stores them and nothing reads
-them.
+Packages of the kinds `autopilot` and `data` carry files, not .NET code. The Script console runs the `script/1`
+scripts they list under `contributes.scripts`; a script gets only the permissions its package was allowed, and only
+from the list `documents.read`, `documents.write`, `memory.read`, `memory.write`, `input.inject`, `view.control`,
+`debug`.
+
+## The permissions dialog
+
+A `/2` package that lists `permissions` is held until you answer the permissions dialog. It opens when the Dev Kit
+starts and right after an install (on Android: when the Plug-ins page opens and after an install). **Allow** grants
+the permissions; each one that can be withheld has its own box, so you can allow the package and switch single
+permissions off. **Not now** keeps it running without any of them. The answers are kept in `consent.json` in the
+plug-in folder. `native` cannot be withheld: a package that brings native code is allowed whole or not at all.
+A plug-in that asks to start a program gets a separate question each time (**Run it** / **Do not run**).
 
 ## What the install checks prove
 

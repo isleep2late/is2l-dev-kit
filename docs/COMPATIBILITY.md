@@ -28,12 +28,12 @@ So one package, signed or not, is valid for both, and a key line in `trusted-key
 |---|---|---|
 | Executable | `is2l-dev-kit` | `isleep2late-Files` |
 | Data folder (desktop) | `~/.is2l-dev-kit` | `~/.isleep2late` |
-| Built-in plug-ins | `frame.plugins` and `hexeditor` | its own, larger list, which also has `hexeditor` |
+| Built-in plug-ins | `frame.plugins`, `hexeditor`, `files`, `re` (Dev Kit Decompiler), `memory` and `scripts` | its own, larger list |
 | `replaces` | only `hexeditor` can be replaced | any of its built-ins that is not the frame |
 | `part` packages | always refused (no parts) | accepted for the parts it declares |
 | `IPluginContext.Game` and `ReadMemoryAsync` | the file open in the Hex Editor and its bytes | what that application has open |
-| Scripts (`AddAutoMode`, kind `autopilot`) | stored and listed, never run | run by that application |
-| `data` packages | stored and listed, not read | read by the feature they replace |
+| Scripts | `contributes.scripts` run from the Script console on the open documents or a registered core; `AddAutoMode` scripts listed, not run | run by that application |
+| `data` packages | stored and listed; only `contributes.scripts` is read | read by the feature they replace |
 | Assemblies a plug-in can share with the host | the SDK, Avalonia, the .NET libraries | those, and the further libraries that application carries |
 | Command line | adds `--plugin-hide`, `--plugin-show`, `--plugin-show-all`, `--plugin-star`, `--plugin-unstar`, `--plugin-update`, `--plugin-only-signed`, `--version`, `--help` | `--add-plugin`, `--remove-plugin`, `--plugins-report`, `--plugin-move`, `--plugin-reset-order` |
 

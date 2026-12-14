@@ -5,14 +5,24 @@ and the command line.
 
 ## The main window
 
-- **Tabs.** One tab per shown panel: the Hex Editor first, then the panels of added plug-ins (marked with a
-  puzzle-piece) in the order the plug-ins load, unless you starred or moved something.
+- **Tabs.** One tab per shown panel: the built-in tools first (Hex Editor, Files, Dev Kit Decompiler, Memory, Script
+  console), then the panels of added plug-ins (marked with a puzzle-piece) in the order the plug-ins load, unless
+  you starred or moved something. Each built-in can be hidden in the Plug-ins window like any other panel.
 - **Find a panel.** Typing in the box at the top leaves only the tabs whose title, panel id or plug-in id contains
   the text. Enter selects the first one left. Clearing the box brings every tab back.
 - **+ Add panel (.is2lplug)** opens a file chooser and installs the chosen packages.
 - **Arrange panels** opens the window that moves panels.
 - **Plug-ins** opens the plug-in list.
 - The line at the bottom says what the last action did.
+
+## The built-in tools
+
+- **Hex Editor**: any file as bytes (see the README).
+- **Files**: packages and programs; open, browse members, edit a member in the Hex Editor and take it back, repack.
+- **Dev Kit Decompiler**: load a program, disassemble, decompile, follow references, write bytes, save a patch. Needs
+  the library from `./build.sh sleigh`.
+- **Memory**: search, watch and freeze values in the file open in the Hex Editor or in a core plug-in's memory.
+- **Script console**: a button that opens the console window; pick a script and press Run, or type `help`.
 
 ## Add
 
