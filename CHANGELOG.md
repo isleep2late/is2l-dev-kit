@@ -9,7 +9,7 @@ do not change with the kit's version.
 - `./build.sh plugin-pack` keeps `"schema": "is2l-plugin/2"` when the manifest says it. Before, it wrote
   `is2l-plugin/1` into every package, so `/2` packages skipped the host's `/2` install checks.
 - Install Ghidra now downloads into the Dev Kit's own data folder (`~/.is2l-dev-kit/tools`) instead of the data
-  folder of isleep2late Files, and looks for it there.
+  folder of isleep2late Files, and looks for it there. Its confirmation no longer says it installs a Java runtime.
 - The About text names every built-in tool; the Files summary no longer says it re-signs packages.
 - Documents: API 2 and schema `/2` throughout, the six built-in rows, the script language in
   `docs/plugin-api/script-1.md`, a table of what this frame implements of the frozen specs, the permissions dialog,
