@@ -8,10 +8,12 @@ the limits listed under What differs.
 
 | Thing | Value in both |
 |---|---|
-| Plug-in SDK | `Isleep2late.Plugins.Sdk` 1.0.0: the same `PluginApi.cs`, byte for byte |
-| Plug-in API version | 1 |
+| Plug-in SDK | `Isleep2late.Plugins.Sdk` 1.0.0: the same six source files, byte for byte |
+| Plug-in API version | 2 (packages that say `"api": 1` are accepted too) |
 | Frame version | 1.0.6 |
-| Package | zip with `plugin.json`, schema `is2l-plugin/1`, extension `.is2lplug`, the same field rules, path rules and size caps |
+| Frozen specs | `docs/plugin-api` (manifest `/2`, `sdk/2`, `core/1`, `view/1`, `video/1`, `script/1`, `re/1`, `doc/1`, `files/1`, `debug/1`) |
+| Permissions and the permissions dialog | the same list, the same rules (`native` needs a trusted signature, `process.external` is desktop only and confirmed per launch) |
+| Package | zip with `plugin.json`, schema `is2l-plugin/1` or `is2l-plugin/2`, extension `.is2lplug`, the same field rules, path rules and size caps |
 | Signature | `plugin.sig`, schema `is2l-plugin-sig/1`, ECDSA P-256 with SHA-256 over `plugin.json` |
 | Built-in trusted key | `isleep2late`, key id `bc266c0b45a65c83` |
 | Update index | schema `is2l-plugin-index/1` |
@@ -29,13 +31,14 @@ So one package, signed or not, is valid for both, and a key line in `trusted-key
 | Executable | `is2l-dev-kit` | `isleep2late-Files` |
 | Data folder (desktop) | `~/.is2l-dev-kit` | `~/.isleep2late` |
 | Built-in plug-ins | `frame.plugins`, `hexeditor`, `files`, `re` (Dev Kit Decompiler), `memory` and `scripts` | its own, larger list |
-| `replaces` | only `hexeditor` can be replaced | any of its built-ins that is not the frame |
+| `replaces` | `hexeditor`, `files`, `re`, `memory` or `scripts` | any of its built-ins that is not the frame |
 | `part` packages | always refused (no parts) | accepted for the parts it declares |
 | `IPluginContext.Game` and `ReadMemoryAsync` | the file open in the Hex Editor and its bytes | what that application has open |
+| `IPluginContext2` surfaces | `Documents` (the documents opened through Files), `Core` (cores a core host plug-in registered), `Process`; `Re` and `SendVerbAsync` are not wired | what that application wires; see the list in [plugin-api/README.md](plugin-api/README.md#what-this-frame-implements) |
 | Scripts | `contributes.scripts` run from the Script console on the open documents or a registered core; `AddAutoMode` scripts listed, not run | run by that application |
-| `data` packages | stored and listed; only `contributes.scripts` is read | read by the feature they replace |
+| `data` packages | stored and listed; `contributes.scripts`, `systems` and `cores` are read | read by the feature they replace |
 | Assemblies a plug-in can share with the host | the SDK, Avalonia, the .NET libraries | those, and the further libraries that application carries |
-| Command line | adds `--plugin-hide`, `--plugin-show`, `--plugin-show-all`, `--plugin-star`, `--plugin-unstar`, `--plugin-update`, `--plugin-only-signed`, `--version`, `--help` | `--add-plugin`, `--remove-plugin`, `--plugins-report`, `--plugin-move`, `--plugin-reset-order` |
+| Command line | adds `--plugin-hide`, `--plugin-show`, `--plugin-show-all`, `--plugin-star`, `--plugin-unstar`, `--plugin-update`, `--plugin-only-signed`, `--version`, `--help`; has no `--plugin-allow` or `--plugin-withdraw` (permissions are answered in the dialog only) | `--add-plugin`, `--remove-plugin`, `--plugins-report`, `--plugin-move`, `--plugin-reset-order`, `--plugin-allow`, `--plugin-withdraw` |
 
 The two keep separate data folders, so a plug-in installed in one is not installed in the other.
 
@@ -43,11 +46,13 @@ The two keep separate data folders, so a plug-in installed in one is not install
 
 - Use only the SDK and Avalonia 12.1.6, both as compile-only references, and bring every other assembly you need
   inside the package.
-- Do not use `replaces`, unless you replace `hexeditor`.
+- Do not use `replaces`, unless you replace `hexeditor`, `re` or `memory`, the built-in tools both applications have.
 - Treat `context.Game` as "whatever the host has open, or `null`", and `ReadMemoryAsync` as "its bytes, or `null`".
   Do not depend on what `System`, `Title` and `Sha1` hold.
 - Treat `context.Settings` as possibly empty.
-- Say `"api": 1` and `"frame": "1.0.6"`.
+- Say `"frame": "1.0.6"`, and `"api": 1` with `is2l-plugin/1` or `"api": 2` with `is2l-plugin/2`.
+- Expect `NotSupportedException` or `null` from `IPluginContext2` members the host has not wired, even when
+  `context.Has(...)` says the capability is offered.
 
 ## Names kept for compatibility
 
@@ -59,5 +64,5 @@ the `.is2lplug` extension. In the Dev Kit read `Game` as "what the host has open
 ## When this stops being true
 
 A later plug-in API version, a later frame version or a new package schema in either application ends the
-two-way promise for packages that use it: a package that says `"api": 2` or a `frame` above 1.0.6 is refused by a
-frame that is still at API 1 and 1.0.6.
+two-way promise for packages that use it: a package that says `"api": 3` or a `frame` above 1.0.6 is refused by a
+1.0.6 frame, which offers API 2. 1.0.6 is meant to be the last frame version; later features come as plug-ins.

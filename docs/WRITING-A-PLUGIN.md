@@ -4,8 +4,9 @@ A panel plug-in is a .NET assembly with one public class that implements `IIs2lP
 at start, calls `Register`, and shows every panel the class adds as a tab. This guide walks through
 `plugins/examples/hello-panel`, then lists the whole context API, then the languages.
 
-Everything here describes the desktop head, which is the one that has been run. The Android head has only been
-compiled; what it changes for a plug-in is in [BUILDING.md](BUILDING.md).
+Everything here describes the desktop head. The desktop head of 0.0.1-beta was run on a virtual X display; the
+0.0.2-beta snapshot has only been compiled. The Android head has only been compiled; what it changes for a plug-in is
+in [BUILDING.md](BUILDING.md).
 
 ## 1. The project file
 
@@ -37,8 +38,9 @@ compiled; what it changes for a plug-in is in [BUILDING.md](BUILDING.md).
 What matters in it:
 
 - **`net10.0`.** The frame runs on .NET 10, and a plug-in targets the same runtime.
-- **The SDK reference.** `Isleep2late.Plugins.Sdk` (in `build/Isleep2late.Plugins.Sdk`, one source file,
-  `PluginApi.cs`) holds the interfaces. Reference it as a compile-only reference: `Private="false"` and
+- **The SDK reference.** `Isleep2late.Plugins.Sdk` (in `build/Isleep2late.Plugins.Sdk`) holds the interfaces:
+  `PluginApi.cs` has the API 1 types this guide uses, and `Capabilities.cs`, `PluginContext2.cs`, `Documents.cs`,
+  `Re.cs` and `Video.cs` have the frozen `/2` surface described in [plugin-api](plugin-api/README.md). Reference it as a compile-only reference: `Private="false"` and
   `ExcludeAssets="runtime"`. The frame always gives a plug-in its own copy of the SDK, whatever the package carries.
 - **Avalonia 12.1.6, compile-only.** The desktop frame's window is Avalonia 12.1.6, and a desktop panel is an Avalonia
   control. `ExcludeAssets="runtime"` keeps Avalonia's files out of your output; the frame's loaded copy is used.
@@ -116,7 +118,7 @@ answers:
 | `PluginId` | `string` | the `id` from your `plugin.json` |
 | `Head` | `string` | `"desktop"` in the desktop frame (`PluginApi.HeadDesktop`); an Android head answers `"android"` (`PluginApi.HeadAndroid`) |
 | `FrameVersion` | `string` | `"1.0.6"` |
-| `ApiVersion` | `int` | `1` (`PluginApi.Version`) |
+| `ApiVersion` | `int` | `2` (`PluginApi.Version`, which is `PluginApi.Frozen`) |
 | `PluginFolder` | `string` | the folder your package was unpacked to: `<data folder>/plugins/installed/<id>/<version>`. Read the files you packed from here. Do not write here |
 | `DataFolder` | `string` | a folder for your own data: `<data folder>/plugins/data/<id>`. It exists before `Register` is called. It is kept when the plug-in is updated and when it is removed |
 | `Game` | `PluginGame?` | what the host has open. In the Dev Kit that is the file open in the Hex Editor: `System` is `"file"`, `Title` is the file's full path (its display name when it has no path), `Sha1` is the empty string (the Dev Kit does not compute it). `null` when no file is open, and always `null` under `--plugins-report` and `--plugin-move`. It is read fresh each time you ask |
@@ -124,17 +126,24 @@ answers:
 | `AddAutoMode(AutoModeSpec)` | `void` | registers a script (an id, a title and the script text). The Dev Kit accepts it and lists it as a `script` line in `--plugins-report`; the Script console does not run it (it runs `contributes.scripts` entries instead, see `plugins/examples/hello-scripts`). Like `AddPanel`, it works only inside `Register` |
 | `ReadMemoryAsync(ulong address, int length)` | `Task<byte[]?>` | reads from what the host has open. In the Dev Kit: `length` bytes of the file open in the Hex Editor starting at byte offset `address`, as the editor holds it (unsaved edits included). Fewer bytes come back when the file ends first. `null` when no file is open, when `length` is 0 or less or more than 16 MiB, when `address` is at or past the end, or when the read fails. It may be called from any thread |
 | `Log(string)` | `void` | adds the line, with your plug-in's name in front, to the loader log: the lines at the bottom of the Plug-ins window and the `loader` lines of `--plugins-report` |
-| `Settings` | `IReadOnlyDictionary<string, string>` | always empty in the Dev Kit |
+| `Settings` | `IReadOnlyDictionary<string, string>` | a read-only copy of the settings the plug-in saved through `IPluginContext2.SettingsStore` (kept in `settings.json` in its data folder); empty until it saves one |
 
 The example's button uses `Game` and `ReadMemoryAsync` together: it shows the path of the file open in the Hex Editor
 and its first four bytes.
+
+The object the frame passes also implements `IPluginContext2` (`sdk/2`): `context.V2()` returns it, and
+`context.Has("doc/1")` asks for a capability. Its members (permissions, settings store, storage, documents, the
+decompiler, cores, external programs) are in [plugin-api/sdk-2.md](plugin-api/sdk-2.md); what this bare frame answers
+for each one is in [plugin-api/README.md](plugin-api/README.md#what-this-frame-implements). In short: documents work
+with the `documents.read` permission, `Re` and `SendVerbAsync` are not wired in the kit, and `Has` reports every
+frozen capability, so also be ready for `NotSupportedException` and `null`.
 
 The other types of the SDK:
 
 | Type | What it is |
 |---|---|
 | `IIs2lPlugin` | the interface your class implements: `void Register(IPluginContext context)` |
-| `PluginApi` | constants: `Version` (1), `HeadDesktop` (`"desktop"`), `HeadAndroid` (`"android"`) |
+| `PluginApi` | constants: `Version` and `Frozen` (2), `FrozenFrame` (`"1.0.6"`), `HeadDesktop` (`"desktop"`), `HeadAndroid` (`"android"`), `HeadIos` (`"ios"`; this kit has no iOS head), `SchemaV1`, `SchemaV2`, `ExtVerbPrefix`, `Unsupported`, `NeedsNewerHost` |
 | `PanelSpec` | a panel: `Id`, `Title`, `Create`, optional `Group` and `System` |
 | `AutoModeSpec` | a script: `Id`, `Title`, `Script` |
 | `PluginGame` | a record with `System`, `Title`, `Sha1`; see `Game` above |
@@ -217,13 +226,14 @@ A new, updated or removed panel plug-in takes effect at the next start of the De
 `version` in `plugin.json` for each package you want to install over the last one: the same version is refused as
 already installed, and a lower one is refused because it would never be used. Or remove the plug-in and add it again.
 
-`--plugins-report` is the quickest check that a package loads:
+`--plugins-report` is the quickest check that a package loads (these are its lines for the example; the five built-in
+tools take places 1 to 5):
 
 ```
 plugin example.hello-panel | Panel | 1.0.0 | installed | shown | Not signed: who made it is not checked.
 panel example.hello-panel hello "Hello plug-in"
-place 2 | example.hello-panel:hello | shown | Hello plug-in
-loader Hello panel (example): registered on desktop, frame 1.0.6, API 1
+place 6 | example.hello-panel:hello | shown | Hello plug-in
+loader Hello panel (example): registered on desktop, frame 1.0.6, API 2
 loader Hello panel (example) 1.0.0: loaded
 ```
 

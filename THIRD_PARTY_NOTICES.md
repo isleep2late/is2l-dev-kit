@@ -40,8 +40,9 @@ package are named above from the upstream projects' published licences, not from
 ## Android build
 
 An APK built by `./build.sh android` carries the packages below instead of the desktop set. The list is every package
-in `src/Android/obj/project.assets.json` after a build (113 packages: `Microsoft.Maui.Controls` 10.0.100 and what it
-pulls in); the licence is the licence expression each package states in its own `.nuspec`.
+in `src/Android/obj/project.assets.json` after a build (115 packages: `Microsoft.Maui.Controls` 10.0.100 and the 112
+it pulls in, listed below, plus `SharpCompress` 0.50.8 and `ZstdSharp.Port` 0.8.8, both MIT); the licence is the
+licence expression each package states in its own `.nuspec`.
 
 **MIT** (20 packages): Microsoft.Extensions.Configuration.Abstractions 10.0.0, Microsoft.Extensions.Configuration
 10.0.0, Microsoft.Extensions.DependencyInjection.Abstractions 10.0.0, Microsoft.Extensions.DependencyInjection 10.0.0,
@@ -123,5 +124,7 @@ The application icon (`src/Desktop/Assets/icon.png`, `icon.ico`; the Android ico
 | Ghidra 12.1.2 compiled processor descriptions (`.sla`, `.pspec`, `.cspec`) | `plugins/samples/sleigh-languages/languages` | Apache License 2.0, `plugins/samples/sleigh-languages/LICENSE`; see its `NOTICE` |
 
 Ghidra is developed by the National Security Agency. A desktop build made with `./build.sh desktop` after
-`./build.sh sleigh` carries the compiled library and `LICENSE.ghidra` next to the executable. The Android build also
-carries SharpCompress and ZstdSharp.Port.
+`./build.sh sleigh` carries the compiled library and `LICENSE.ghidra` next to the executable.
+
+The decompiler library links zlib (zlib licence) from the system it is built on; the Windows build links zlib, the
+GCC runtime and libstdc++ (GCC Runtime Library Exception) statically. None of their sources are in this repository.

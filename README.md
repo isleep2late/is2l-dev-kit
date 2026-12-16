@@ -167,7 +167,9 @@ with `context.AddAutoMode(...)` is listed in the Plug-ins window but not run by 
                                  "magic": [{ "offset": 0, "hex": "4D594631" }], "priority": 50 }] } }
 ```
 
-Known `data.type` values: `view-profile`, `patch`, `format`, `sleigh-language`. The type is an open string.
+Known `data.type` values: `view-profile`, `patch`, `format`, `sleigh-language`. The type is an open string. This
+frame reads a package's type from `extensions.data.type` (for `IPluginContext2.DataFiles`); a top-level `data` object
+as written above is accepted and not read. Which of the two places is the frozen one is still open.
 
 ### Core
 
@@ -195,35 +197,42 @@ IS2L_EXPORT const is2l_core_api *is2l_core_get_api(uint32_t version)
 ```json
 { "schema": "is2l-plugin/2", "id": "org.example.core", "name": "Example core", "version": "1.0.0",
   "kind": "core", "api": 2, "frame": "1.0.6", "permissions": ["native"],
-  "files": { "linux-x64": ["libexample.so"] },
+  "files": { "linux-x64": [{ "path": "libexample.so", "sha256": "<64 hex digits>" }] },
   "contributes": { "systems": [{ "id": "x", "name": "Example", "extensions": [".x"], "screens": 1 }],
                    "cores": [{ "system": "x", "bridge": "is2l-core/1" }] } }
 ```
 
-Native code needs a trusted signature and is refused on iOS. The kit has no core runner of its own: it ships no
-cores and does not start one. The Memory panel and scripts reach a core through `KitCores.Register(system, ...)`
-(`src/Frame/MemoryTools/KitMemory.cs`), which a core host plug-in calls; until one does, they work on the open file.
+Native code needs a trusted signature and is refused on iOS. The per-platform `files` object above has to be written
+by hand: `./build.sh plugin-pack` always writes `files` as one plain list, so it cannot make this package yet. The kit
+has no core runner of its own: it ships no cores and does not start one. The Memory panel and scripts reach a core
+through `KitCores.Register(system, ...)` (`src/Frame/MemoryTools/KitMemory.cs`), which a core host plug-in calls;
+until one does, they work on the open file.
 
 The whole context API, what the bare frame answers for each member, and the Visual Basic example are in
 [docs/WRITING-A-PLUGIN.md](docs/WRITING-A-PLUGIN.md); the exact package rules in
-[docs/PACKAGE-FORMAT.md](docs/PACKAGE-FORMAT.md); the frozen `/2` contract in [docs/plugin-api](docs/plugin-api/README.md).
-Feature-detect with `context.Has("doc/1")`, never by comparing versions. Some API names are inherited from the
-application the frame was cut from: `IPluginContext.Game` means "what the host has open", `AddAutoMode` means "add a
-script", and `autopilot` is the kind for script packages.
+[docs/PACKAGE-FORMAT.md](docs/PACKAGE-FORMAT.md); the frozen `/2` contract in
+[docs/plugin-api](docs/plugin-api/README.md). Feature-detect with `context.Has("doc/1")`, never by comparing versions.
+In this frame `Has` reports every frozen capability, also those whose surface is not wired yet (`re/1`, the app
+control server), so be ready for `NotSupportedException` and `null` too ([what this frame
+implements](docs/plugin-api/README.md#what-this-frame-implements)). Some API names are inherited from the application
+the frame was cut from: `IPluginContext.Game` means "what the host has open", `AddAutoMode` means "add a script", and
+`autopilot` is the kind for script packages.
 
 ## Adding and importing file types
 
 - **Open anything.** The Hex Editor opens any file as bytes, whatever its extension (`.exe`, `.deb`, `.apk`, `.ipa`,
   `.elf`, `.so`, `.dylib`, `.zip`, images, saves of your own, anything). Programs and app packages open read-only until
   you confirm editing; files over 256 MiB open read-only on phones until you confirm.
-- **Teach the frame a format.** Declare it under `contributes.formats` in any plug-in (see the data example): an `id`,
-  `extensions` (each starts with `.`, or `""` for none), optional `mime`, `magic` (hex at an offset, at most 64 bytes,
-  offset under 64 KiB) and a `priority` from 0 to 100. The registry picks the best match by magic first, then
-  extension.
-- **Attach behaviour to it.** In a `/2` panel plug-in add `openers` (viewer, analyser, loader, exporter),
-  `analyzers` (produce annotations: structure, symbols, sections), `containers` (list and open members of archives and
-  packages, optionally repack), `exporters` (write a diff as a patch) and `views`. Each names an `entry` class in your
-  assembly that implements `IDocumentView`, `IAnalyzer`, `IContainer` or `IExporter` from the SDK.
+- **Declare a format.** The frozen manifest lets any plug-in declare formats under `contributes.formats` (see the
+  data example): an `id`, `extensions` (each starts with `.`, or `""` for none), optional `mime`, `magic` (hex at an
+  offset, at most 64 bytes, offset under 64 KiB) and a `priority` from 0 to 100. The install checks these rules.
+  **This frame does not add declared formats to its file-type registry yet**; the registry knows only its built-in
+  formats, matched by magic first, then extension.
+- **Declare behaviour for it.** The manifest also has `openers` (viewer, analyser, loader, exporter), `analyzers`
+  (annotations: structure, symbols, sections), `containers` (list and open members, optionally repack), `exporters`
+  (write a diff as a patch) and `views`, each naming an `entry` class that implements `IDocumentView`, `IAnalyzer`,
+  `IContainer` or `IExporter` from the SDK. **This frame does not create those classes yet.** Until it does, a plug-in
+  that handles a format does it from its own panel, through `IPluginContext2.Documents` (below).
 - **Members of containers** are addressed as `outer.zip!/inner/file.bin`, and edits to a member are written back with
   a repack.
 - **From code**, `IPluginContext2.Documents` opens, picks and sends documents; reading needs the `documents.read`
@@ -286,8 +295,10 @@ checked on every refresh. Attaching to other programs' memory is not offered.
   `openssl ecparam -name prime256v1 -genkey -noout -out mykey.pem`, sign with `--sign mykey.pem`, and give users the
   public line from `./build.sh plugin-pack --trust-line mykey.pem "Your name"` to add to their trusted keys.
 - Keep your private key out of every repository and every package. This repository contains public material only.
-- "Only signed plug-ins" makes the app refuse anything not signed by a trusted key. Native code (`permission: native`)
-  always needs a trusted signature.
+- "Only signed plug-ins" makes the app refuse anything not signed by a trusted key. In an `is2l-plugin/2` package,
+  native code (`permission: native`) always needs a trusted signature.
+- The private key behind the built-in `isleep2late` key is not in this repository or its history; only its public
+  half is (`src/Frame/Plugins/PluginSignature.cs`).
 - An update must come from the same signer as the installed copy.
 
 ## Beta status
@@ -312,6 +323,11 @@ Unfinished or untested:
 - `view/1`, `video/1` and `debug/1` are specified for full hosts; the kit has no renderer to hook.
 - There is no iOS head.
 - The documents in `docs/` were updated for this snapshot but not proof-read against a running build.
+- `tools/FrameProof` still expects the 0.0.1 frame (two built-in rows, API 1) and is expected to fail until it is
+  updated; see [docs/BUILDING.md](docs/BUILDING.md#the-frames-own-checks).
+- Manifest parts that are declared and checked but not acted on yet (formats, openers, analyzers, containers,
+  exporters, views, sendTo, languages, view profiles, tools) are listed in
+  [docs/plugin-api/README.md](docs/plugin-api/README.md#what-this-frame-implements).
 
 ## Documents
 

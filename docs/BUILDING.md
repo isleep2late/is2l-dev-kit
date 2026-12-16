@@ -23,7 +23,7 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 |---|---|
 | `./build.sh desktop [<rid>]` | publishes the desktop frame, self-contained, to `artifacts/desktop/<rid>`. Without `<rid>` it picks this machine's: `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64` or `win-arm64` |
 | `./build.sh proof` | builds `tools/FrameProof`, packs the example and runs the frame's checks against it; exit code 0 only when every check holds |
-| `./build.sh example` | builds `plugins/examples/hello-panel` and packs it to `artifacts/plugins/example.hello-panel-1.0.0.is2lplug` |
+| `./build.sh example` | builds `plugins/examples/hello-panel` and packs it to `artifacts/plugins/example.hello-panel-1.0.0.is2lplug`; also packs `plugins/examples/hello-scripts` to `artifacts/plugins/example.hello-scripts-1.0.0.is2lplug` |
 | `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
 | `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
 | `./build.sh icon` | redraws `src/Desktop/Assets/icon.png` and `icon.ico` with `tools/icon/make_icon.py` |
@@ -37,9 +37,9 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 artifacts/desktop/linux-x64/is2l-dev-kit
 ```
 
-This is the one system the Dev Kit has been built and run on: `linux-x64`, with the window on a virtual X display
-(Xvfb). The window needs an X display. It has not been looked at on a physical screen, under Wayland without
-XWayland, or on `linux-arm64`.
+This is the one system the Dev Kit has been built on: `linux-x64`. The 0.0.1-beta window was run on a virtual X
+display (Xvfb); the 0.0.2-beta build has not been started. The window needs an X display. It has not been looked at on
+a physical screen, under Wayland without XWayland, or on `linux-arm64`.
 
 The published folder is self-contained (it carries the .NET runtime), so the machine that runs it needs no .NET
 installed. There is no installer, no desktop entry and no file association in this repository: to open a
@@ -145,7 +145,8 @@ runs `native/sleigh/build.sh`, which compiles the vendored Ghidra 12.1.2 decompi
 `./build.sh desktop` then copies the library (when it is there for that system), Ghidra's licence and the processor
 descriptions (`plugins/samples/sleigh-languages`) next to the executable. The Decompiler looks for the processor
 descriptions in `$IS2L_SLEIGH_PACK`, then `plugins/sleigh-languages` and `sleigh-languages` next to the executable,
-then `<data folder>/plugins/org.isleep2late.sleigh-languages`.
+then `<data folder>/plugins/org.isleep2late.sleigh-languages`. A copy of that package added through the Plug-ins
+window is unpacked to `<data folder>/plugins/installed/<id>/<version>`, where the Decompiler does not look yet.
 
 Status: the library was not built for 0.0.2-beta. No Android build of it is set up in the kit.
 
@@ -157,6 +158,10 @@ Status: the library was not built for 0.0.2-beta. No Android build of it is set 
 FrameProof: 97 checks, 97 passed, 0 failed
 ```
 
+That line is from 0.0.1-beta. The proof was written for a frame with two built-in rows and plug-in API 1, and it has
+not been updated for 0.0.2-beta (six built-in rows, API 2): it is expected to fail F1 and F3 and to stop at F5. It
+was compiled, not run, for this snapshot.
+
 The checks cover the package rules (hashes, paths, caps, versions, API and frame versions, `replaces`), signatures
 and trusted keys, "Only signed plug-ins", the update index (with a stand-in for the download), `state.json`, hide and
 show, favourites, the panel order and the Hex Editor's engine. They run without a window.
@@ -166,7 +171,7 @@ show, favourites, the panel order and the Hex Editor's engine. They run without 
 `Directory.Build.props` sets `FrameVersion` (1.0.6) and `src/Frame/AppVersion.cs` holds the same number; the desktop
 project refuses to compile when the two differ. The frame version is what a package's `"frame"` field is compared
 with, so it stays equal to the isleep2late Files version the frame was cut from. The plug-in API version is
-`PluginApi.Version` in the SDK (1).
+`PluginApi.Version` in the SDK (2).
 
 ## Running beside isleep2late Files
 

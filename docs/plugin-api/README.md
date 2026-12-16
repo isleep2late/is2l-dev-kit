@@ -3,6 +3,11 @@
 1.0.6 is the last framework update. Everything after it is a `.is2lplug`. This folder is the frozen contract the
 1.0.6 host implements and every later plug-in builds against.
 
+These files are the same specs isleep2late Files 1.0.6 carries. Paths such as `src/Services/...` in them name that
+application's source; in this kit the frame is under `src/Frame`, the SDK under `build/Isleep2late.Plugins.Sdk` and
+the C headers under `native/include`. What the bare frame of this kit really does with each part is listed under
+[What this frame implements](#what-this-frame-implements) at the end of this page.
+
 | spec | file | SDK / header |
 |---|---|---|
 | manifest `is2l-plugin/2` + contributes + permissions | manifest-2.md | `Caps`, `Kinds`, `DataTypes`, `Contributes`, `Permissions`, `PluginApi.SchemaV2` |
@@ -32,5 +37,27 @@
 - File-map platform keys are an open set; an unknown RID is ignored.
 - Every plug-in kind, `core` included, takes effect at the next start (owner D7).
 - `IPluginContext` (API 1) is unchanged. A 1.0.6 host passes an object that also implements `IPluginContext2`; an
-  API 1 plug-in never sees the difference. `PluginApi.Version` stays 1 until the L1 host implements `/2`, then becomes
-  `PluginApi.Frozen` (2) in the same commit; that one-line change is the only SDK edit L1 makes.
+  API 1 plug-in never sees the difference. `PluginApi.Version` is `PluginApi.Frozen` (2): a 1.0.6 host reports API 2
+  and accepts packages that say `"api": 1` or `"api": 2`.
+
+## What this frame implements
+
+The SDK types, the manifest checks and the install rules are complete. Several frozen parts are declared and checked
+but not acted on by this frame (nor, at the time of writing, by isleep2late Files 1.0.6). Write plug-ins with this in
+mind:
+
+| Part | What the frame does today |
+|---|---|
+| `contributes.scripts` | listed in the Script console and run there (see script-1.md) |
+| `contributes.systems`, `contributes.cores` | read into the list of systems; the kit runs no core itself |
+| `contributes.formats`, `openers`, `analyzers`, `containers`, `exporters`, `views`, `sendTo`, `languages`, `viewProfiles`, `tools` | checked at install (shape, and `tools` needs `process.external`), stored, and otherwise not used: no format is added to the file-type registry and no `entry` class is created |
+| unknown `contributes` keys and unknown top-level keys | ignored; no warning is shown |
+| an unknown `kind` | refused with "the kind must be panel, part, autopilot, data or core" |
+| `Capabilities` / `context.Has(...)` | reports every capability in `Caps.Frozen` (`core/1.native` only where the build allows native code, `process/1` only on the desktop), whether or not the surface behind it is wired |
+| `IPluginContext2.Documents` | the documents opened through **Files**; throws `NotSupportedException` without the `documents.read` permission |
+| `IPluginContext2.Re` | throws `NotSupportedException` in this kit: the Decompiler panel uses the library itself, plug-ins cannot reach it yet |
+| `IPluginContext2.Core(system)` | `null` until a core host plug-in registers that system with `KitCores.Register` |
+| `IPluginContext2.SendVerbAsync` | always answers `unsupported`: the kit has no app control server |
+| `IPluginContext2.DataFiles(type)` | the calling plug-in's own unpacked files, not other plug-ins'. The type is read from `extensions.data.type`; without it a `data` package gets all its files for any type except `patch`, and other kinds get none |
+| `IPluginContext2.Process` | desktop only, with `process.external` granted; every launch is shown and confirmed |
+| install checks of `/2` (`requires`, native code needs a trusted signature, `process.external` only on desktop) | applied to `is2l-plugin/2` manifests only; an `is2l-plugin/1` manifest skips them |

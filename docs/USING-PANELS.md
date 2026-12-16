@@ -109,6 +109,13 @@ the built-in order. With stars, the question says how many favourites will still
 **Reset order** keeps the stars, **Reset order and un-star all** takes them away too. Hidden panels stay hidden
 either way.
 
+## Permissions
+
+A package that asks for permissions (for example `documents.read`) is held until you answer the permissions dialog,
+which opens when the Dev Kit starts and right after an install. **Allow** grants them, each permission that can be
+withheld has its own box, and **Not now** keeps the package without any. A plug-in that asks to start another
+program is asked about each time. The details are in [SECURITY-MODEL.md](SECURITY-MODEL.md).
+
 ## Only signed plug-ins
 
 The box **Only signed plug-ins** in the Plug-ins window makes the frame refuse every package that is not signed by a
@@ -135,7 +142,7 @@ Every option does one thing, prints one answer and exits. None of them opens a w
 | `is2l-dev-kit --plugin-reset-order unstar` | puts the built-in order back and takes the stars away | 0 |
 | `is2l-dev-kit --plugin-only-signed on\|off` | switches "Only signed plug-ins" | 0 when the setting is as asked afterwards, else 1 |
 | `is2l-dev-kit --plugins-report` | prints the state of everything (below) | 0 |
-| `is2l-dev-kit --version` | prints `IS2L Dev Kit: frame 1.0.6, plug-in API 1` | 0 |
+| `is2l-dev-kit --version` | prints `IS2L Dev Kit: frame 1.0.6, plug-in API 2` | 0 |
 | `is2l-dev-kit --help` | prints the usage | 0 |
 | any other option, a wrong number of arguments, or any other argument (a file that is not a `.is2lplug`, two files) | prints the usage, opens no window | 2 |
 
@@ -179,4 +186,8 @@ loader Hello panel in Visual Basic (example) 1.0.2: loaded
 | `script` | one per script a plug-in registered |
 | `loader` | what each plug-in logged, and whether it loaded |
 
-The example above is a report from a test run of this repository (only the folder on its first line is changed). It had the two example panels, a script package and a content package installed; "Docs test" was a throwaway key made for that run.
+The example above is a report from a 0.0.1-beta test run of this repository (only the folder on its first line is
+changed). It had the two example panels, a script package and a content package installed; "Docs test" was a
+throwaway key made for that run. That frame had two built-in rows and plug-in API 1. A 0.0.2-beta frame says
+`plug-in API 2` on the first line, lists six built-in rows (`frame.plugins`, `hexeditor`, `files`, `re`, `memory`,
+`scripts`), and gives the five built-in tools the first five places when nothing was moved.

@@ -29,15 +29,18 @@ known ones are `view-profile`, `patch`, `cheats`, `format`, `sleigh-language` (`
     "cores":     [{ "system": "x", "bridge": "libretro|is2l-core/1" }],
     "viewProfiles": [{ "programId": "...", "buildId": "...", "file": "profiles/x.json" }],
     "languages": [{ "id": "ARM:LE:32:v5t", "sla": "...", "pspec": "...", "cspec": "...", "ldefs": "..." }],
-    "scripts":   [{ "file": "orbit.json", "on": ["game.loaded", "state.loaded", "frame"] }],
+    "scripts":   [{ "id": "org.example.orbit", "title": "Orbit", "path": "orbit.json" }],
     "tools":     [{ "id": "ghidra", "name": "Open in Ghidra", "accepts": ["elf", "pe"], "entry": "GhidraBridge" }]
   },
-  "permissions": ["documents.read"],
+  "permissions": ["documents.read", "process.external"],
   "extensions": {}
 }
 ```
 
-The `contributes` keys are frozen in `Contributes.Frozen`. `tools` declares `IExternalTool` entries (external-program
+The example shows every key at once; it is not an installable package (it names no assembly and lists no files).
+
+The `contributes` keys are frozen in `Contributes.Frozen`. A `scripts` entry is `{"id", "title", "path"}` or a path
+string; the events a script answers are in the `on` object of the script file itself (script-1.md). `tools` declares `IExternalTool` entries (external-program
 bridges such as Ghidra); running one needs `process.external`.
 
 ## Validation

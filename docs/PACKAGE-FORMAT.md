@@ -60,20 +60,22 @@ A JSON object, UTF-8. The example's, after packing:
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `schema` | string | yes | exactly `is2l-plugin/1`. (The pack tool writes it for you.) |
+| `schema` | string | yes | `is2l-plugin/1` or `is2l-plugin/2`. The pack tool keeps `is2l-plugin/2` when your manifest says it and writes `is2l-plugin/1` otherwise. The `/2` fields and rules are in [plugin-api/manifest-2.md](plugin-api/manifest-2.md) |
 | `id` | string | yes | 1 to 80 characters of `a-z`, `0-9`, `-`, `.`, `_`; starts and ends with a letter or digit; not a Windows device name (`con`, `prn`, `aux`, `nul`, `conin$`, `conout$`, `com0`..`com9`, `lpt0`..`lpt9`, also when followed by a dot and more); not one of `tab`, `paneltab`, `section`, `fold`, which the frame keeps for its panel order. The id of a built-in plug-in can be used only together with `replaces` |
 | `name` | string | yes | not blank. Shown in the Plug-ins window |
 | `version` | string | yes | two to four groups of 1 to 9 digits joined by dots: `1.0`, `1.2.3`, `1.2.3.4`. Digits and dots only, at most 40 characters. `1.2` and `1.2.0` are the same version |
-| `kind` | string | yes | `panel`, `part`, `autopilot` or `data` (see Kinds). Letter case and hyphens are ignored, so `auto-pilot` is read as `autopilot` |
-| `api` | whole number | no, default 1 | the plug-in API version the plug-in needs; 1 or higher. A package that needs a higher API than the frame offers (1) is refused |
+| `kind` | string | yes | `panel`, `part`, `autopilot`, `data` or `core` (see Kinds); `core` needs `is2l-plugin/2`. Letter case and hyphens are ignored, so `auto-pilot` is read as `autopilot` |
+| `api` | whole number | no, default 1 (2 for `is2l-plugin/2`) | the plug-in API version the plug-in needs; 1 or higher, and 2 or higher for `is2l-plugin/2`. A package that needs a higher API than the frame offers (2) is refused |
 | `frame` | string | no, default `"1.0.6"` | the oldest frame version the plug-in runs on, a number like `1.0.6`. A package that needs a newer frame than the running one is refused |
 | `heads` | array of strings | no | `"desktop"`, `"android"` or both. Empty or missing means every head. A package that does not name the running head still installs (the install answer is the usual one) and is not loaded: the Plug-ins window lists it as "not for this device", and its `plugin` line in `--plugins-report` ends with `not for this device` and has no `panel` line |
 | `assembly` | string | for `panel` and `part` | the path, as listed in `files`, of the assembly to load |
+| `assemblies` | object | no; `panel` only | one assembly per head instead of `assembly`, such as `{"desktop": "MyPanel.dll", "android": "MyPanelPhone.dll"}`; each must be listed in `files`, and every head the package names needs one |
 | `part` | string | for `part` | the name of the assembly the part replaces |
 | `replaces` | string | for `part`; optional otherwise | the id of the built-in plug-in this one takes the place of (see `replaces`) |
 | `author` | string | no | free text |
 | `summary` | string | no | free text, shown under the name |
-| `files` | array of objects | see Kinds | each entry is `{ "path": "...", "sha256": "..." }`. `sha256` is the file's SHA-256 as 64 hex digits (either case). No path twice, compared without case. At most 4000 entries |
+| `files` | array of objects | see Kinds | each entry is `{ "path": "...", "sha256": "..." }`. `sha256` is the file's SHA-256 as 64 hex digits (either case). No path twice, compared without case. At most 4000 entries. In `is2l-plugin/2` it may instead be an object of such lists keyed by platform: `"any"` or a runtime id such as `linux-x64`; files under a runtime id are native files and need the `native` permission. The pack tool writes only the plain list (see The pack tool) |
+| `requires`, `permissions`, `contributes`, `extensions` | | no | the `/2` fields: see [plugin-api/manifest-2.md](plugin-api/manifest-2.md). The frame reads them in either schema, but the `/2` install checks (below) run only for `is2l-plugin/2` |
 
 Fields the frame does not know are ignored. A field of the wrong JSON type is treated as missing, except `api`, which
 is refused when it is not a whole number.
@@ -99,7 +101,8 @@ whose two paths fall on one file on a system that ignores letter case.
 | `panel` | a .NET assembly with a class implementing `IIs2lPlugin` | `assembly`, listed in `files` | loaded at the next start; its panels become tabs |
 | `part` | a newer copy of an assembly the host is built on | `part`, `assembly`, `replaces` | always refused: the Dev Kit declares no parts, so there is nothing to replace |
 | `autopilot` | script files | at least one file | installs, is listed under "Scripts"; the entries of `contributes.scripts` are run from the Script console |
-| `data` | content files for a host feature | at least one file | installs, is listed under "Content"; the Dev Kit reads `contributes.scripts` (Script console) and nothing else in it; a `sleigh-language` pack is read by the Decompiler only from the folders listed in BUILDING.md |
+| `data` | content files for a host feature | at least one file | installs, is listed under "Content"; the Dev Kit reads `contributes.scripts` (Script console), `contributes.systems` and `contributes.cores`, and nothing else in it; a `sleigh-language` pack is read by the Decompiler only from the folders listed in BUILDING.md |
+| `core` | a native core: platform files, `contributes.systems` and `contributes.cores` | `is2l-plugin/2`, at least one file, one `contributes.cores` entry, the `native` permission when it ships native files, a trusted signature | installs and its systems are listed; the kit runs no core itself, so nothing starts it until a core host plug-in registers it |
 
 ## Versions
 
@@ -108,7 +111,7 @@ whose two paths fall on one file on a system that ignores letter case.
   package.
 - A newer version is unpacked beside the old one (`installed/<id>/<version>/`) and becomes the one in use. The older
   folders stay on disk until the plug-in is removed.
-- `api` and `frame` are checked as described in the table. The Dev Kit's frame version is 1.0.6 and its API is 1.
+- `api` and `frame` are checked as described in the table. The Dev Kit's frame version is 1.0.6 and its API is 2.
 
 ## `replaces`
 
@@ -119,11 +122,13 @@ whose two paths fall on one file on a system that ignores letter case.
 - when two installed plug-ins replace the same built-in, one signed by a trusted key wins over one that is not, then
   the newer version; the other is listed as "Not used".
 
-The Dev Kit has two built-ins: `frame.plugins` (the frame, cannot be replaced) and `hexeditor` (kind `panel`). So in
-the Dev Kit the only possible replacement is a `panel` package with `"replaces": "hexeditor"`: once it has loaded,
-after a restart, the built-in Hex Editor tab leaves and the plug-in's panels are shown; **Back to built-in** removes
-the replacement. A package that replaces any other id is refused with "which is not a built-in plug-in". That
-includes replacements made for built-ins of isleep2late Files that the Dev Kit does not have.
+The Dev Kit has six built-ins: `frame.plugins` (the frame, cannot be replaced) and five tools of kind `panel`:
+`hexeditor`, `files`, `re` (Dev Kit Decompiler), `memory` and `scripts` (Script console). So in the Dev Kit a
+replacement is a `panel` package that names one of those five in `replaces`: once it has loaded, after a restart, the
+built-in tab leaves and the plug-in's panels are shown; **Back to built-in** removes the replacement. Only the
+replacement of `hexeditor` has been tried at run time (0.0.1-beta). A package that replaces any other id is refused
+with "which is not a built-in plug-in". That includes replacements made for built-ins of isleep2late Files that the
+Dev Kit does not have.
 
 ## What the frame checks on install, and when it refuses
 
@@ -136,16 +141,19 @@ The frame writes nothing until every check has passed, and it says why it refuse
 4. If a version of this plug-in is installed signed by a trusted key: the new one is signed by the same key. The same
    holds for another plug-in that replaces the same built-in as an installed, trusted-signed one.
 5. No newer version of the plug-in is installed.
-6. The `api` and `frame` the package needs are offered.
-7. The rules for built-in ids and `replaces`.
-8. No unlisted entry; no file over a cap.
-9. This exact version is not installed yet.
-10. Each file is unpacked into a hidden staging folder, capped as it is written, and its SHA-256 is compared with the
+6. For an `is2l-plugin/2` manifest: every capability in `requires` is offered; a package that ships native code is
+   signed by a trusted key and this build allows native code; `process.external` is asked for on the desktop only.
+7. The `api` and `frame` the package needs are offered.
+8. The rules for built-in ids and `replaces`.
+9. No unlisted entry; no file over a cap.
+10. This exact version is not installed yet.
+11. Each file is unpacked into a hidden staging folder, capped as it is written, and its SHA-256 is compared with the
     manifest.
-11. The files on disk are exactly the files listed.
+12. The files on disk are exactly the files listed.
 
 Only then the staging folder is renamed to `installed/<id>/<version>/`, with the package's `plugin.json` and
-`plugin.sig` copied in unchanged.
+`plugin.sig` copied in unchanged. A package that lists `permissions` is then held until the user answers the
+permissions dialog (see [SECURITY-MODEL.md](SECURITY-MODEL.md)).
 
 The hashes are checked when the package is installed. They are not checked again each time the plug-in loads.
 
@@ -164,6 +172,8 @@ The hashes are checked when the package is installed. They are not checked again
 - Without `<out>` the package is written to the folder you called the tool from, as `<id>-<version>.is2lplug`. When
   `<out>` is a folder, the package goes there under that name. The output cannot be inside the folder being packed.
 - Paths are taken from the folder you call it from.
+- The tool always writes `files` as one plain list. It cannot yet write the per-platform `files` object of
+  `is2l-plugin/2`, so a package whose native files must be keyed by platform cannot be made with it.
 - The tool does not check `kind`, `assembly` or the other fields; the frame does, at install. It also packs the four
   ids the frame keeps for itself (`tab`, `paneltab`, `section`, `fold`) without complaint; the frame refuses them at
   install.
@@ -305,12 +315,20 @@ On the desktop the data folder is `.is2l-dev-kit` in your home folder (your user
   plugins/
     installed/<id>/<version>/     one folder per installed version: the files, plugin.json, plugin.sig
     data/<id>/                    the plug-in's own data folder (IPluginContext.DataFolder)
+      settings.json               what it saved through IPluginContext2.SettingsStore
+      storage/                    IPluginContext2.Storage
     state.json                    hidden plug-ins, favourites, panel order
+    consent.json                  your answers in the permissions dialog
     trusted-keys.txt              the keys you trust (you create it)
     index.url                     the update index address (when set)
     only-signed                   present while "Only signed plug-ins" is on
     loading                       present only while a plug-in is being loaded (the start guard)
   hexeditor/work/                 the Hex Editor's working copies
+  hexeditor/backups/              the Hex Editor's backups
+  documents/                      Files: working copies (work/) and notes (annotations/)
+  files/exports/                  what Files exports
+  re/notes/, re/listings/, re/patches/   the Decompiler's notes, listings and patches
+  memory/exports/, memory/snapshots/     the Memory panel's exports and snapshots
   start-failure.log               written when the window fails to start
 ```
 

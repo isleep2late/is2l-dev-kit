@@ -1,6 +1,6 @@
 # `core/1` and `core/1.native`
 
-Header: `isleep2late-Files/native/include/is2l_core.h`, `IS2L_CORE_API_VERSION 1`.
+Header: `native/include/is2l_core.h`, `IS2L_CORE_API_VERSION 1`.
 
 - `core` manifests carry `contributes.systems[]` and `contributes.cores[]` (`bridge: libretro | is2l-core/1`), a
   per-RID `files` map with SHA-256, the `native` permission and a trusted signature.
