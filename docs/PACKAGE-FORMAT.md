@@ -329,7 +329,7 @@ On the desktop the data folder is `.is2l-dev-kit` in your home folder (your user
   files/exports/                  what Files exports
   re/notes/, re/listings/, re/patches/   the Decompiler's notes, listings and patches
   memory/exports/, memory/snapshots/     the Memory panel's exports and snapshots
-  tools/                          Ghidra and its Java runtime, after **Install Ghidra…** in the Decompiler
+  tools/                          Ghidra, after **Install Ghidra…** in the Decompiler
   start-failure.log               written when the window fails to start
 ```
 

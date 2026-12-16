@@ -276,9 +276,9 @@ On Android the same editor is a page reached from the home list, using the syste
 3. Pick a function (or filter the list), then switch between **Disassembly**, **Decompile**, **References**,
    **Strings**, **Classes** and **Search**. **Rename** and **Save note** are kept per file.
 4. **Write bytes** changes the loaded copy; **Save patch** writes the changes as IPS or BPS against the original.
-5. **Install Ghidra…** offers to download Ghidra 12.1.2 and a Java runtime from their GitHub releases into the Dev
-   Kit's data folder, checking each file's SHA-256. It shows the sizes and addresses and downloads nothing until you
-   press **Install**.
+5. **Install Ghidra…** offers to download Ghidra 12.1.2 from its GitHub release into `tools/` in the Dev Kit's data
+   folder, checking the file's SHA-256. It shows the size and address and downloads nothing until you press
+   **Install**. It does not download a Java runtime: Ghidra needs a JDK (21 or newer) that you install yourself.
 
 ## Memory
 
