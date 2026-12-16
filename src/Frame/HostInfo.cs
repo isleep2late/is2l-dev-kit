@@ -14,5 +14,5 @@ public static class HostInfo
 		ProductName + " is a bare frame that hosts plug-ins. Every feature beyond the frame is a plug-in you add as a "
 		+ ".is2lplug file: hide what you do not use, star what you use most, move panels into the order you like, "
 		+ "update an added plug-in from a newer file or from a plug-in index, and remove it again. "
-		+ "The Hex Editor is the one tool built into the frame.";
+		+ "The Hex Editor, Files, the Dev Kit Decompiler, Memory and the Script console are built into the frame.";
 }

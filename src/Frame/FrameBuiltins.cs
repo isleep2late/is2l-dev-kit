@@ -35,7 +35,7 @@ public static class FrameBuiltins
 		BuiltinPlugins.Tool(HexId, HexTitle, [HexTitle], [HexPanel],
 			"Any file as bytes: edit, search and replace in a file or a folder, decode values and table text."),
 		BuiltinPlugins.Tool(FilesId, FilesTitle, [FilesTitle], [FilesPanel],
-			"Packages and programs (APK, IPA, DEB, EXE, ELF, archives): browse, extract, edit inside, repack, re-sign, compare and make patches."),
+			"Packages and programs (APK, IPA, DEB, EXE, ELF, archives): browse, extract, edit inside, repack (you sign it again with your own tools), compare and make patches."),
 		BuiltinPlugins.Tool(ReId, ReTitle, [ReTitle], [RePanel],
 			"IS2L Dev Kit Decompiler (powered by Ghidra's SLEIGH/decompiler): load ELF, PE, Mach-O and DEX, disassemble, decompile, cross-reference, patch."),
 		BuiltinPlugins.Tool(MemoryId, MemoryTitle, [MemoryTitle], [MemoryPanel],

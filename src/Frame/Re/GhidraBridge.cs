@@ -35,7 +35,7 @@ public static class GhidraBridge
 	public static IEnumerable<string> SearchFolders(string home)
 	{
 		if (Environment.GetEnvironmentVariable("GHIDRA_INSTALL_DIR") is { Length: > 0 } env) yield return env;
-		yield return Path.Combine(home, ".isleep2late", "tools", "ghidra");
+		yield return Path.Combine(home, HostInfo.DataFolderName, "tools", "ghidra");
 		yield return Path.Combine(home, "ghidra");
 		yield return Path.Combine(home, "Applications");
 		yield return "/opt";
@@ -72,7 +72,7 @@ public static class GhidraBridge
 	}
 
 	public static GhidraInstallPlan Plan(string home, GhidraDownload? jdk) =>
-		new(jdk is null ? [Ghidra] : [Ghidra, jdk], Path.Combine(home, ".isleep2late", "tools"));
+		new(jdk is null ? [Ghidra] : [Ghidra, jdk], Path.Combine(home, HostInfo.DataFolderName, "tools"));
 
 	public static async Task<string> InstallAsync(GhidraInstallPlan plan, bool userConfirmed, Func<Uri, CancellationToken, Task<Stream>> fetch, IProgress<double>? progress, CancellationToken ct)
 	{
