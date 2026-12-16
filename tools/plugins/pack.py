@@ -100,7 +100,8 @@ def main(argv):
         fail(f"{manifest_path} is missing")
     with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
-    manifest["schema"] = "is2l-plugin/1"
+    if manifest.get("schema") != "is2l-plugin/2":
+        manifest["schema"] = "is2l-plugin/1"
     pid = manifest.get("id", "")
     if not re.fullmatch(r"[a-z0-9]([a-z0-9._-]{0,78}[a-z0-9])?", pid) or device_name(pid):
         fail(f"id {pid!r} is not 1-80 characters of a-z, 0-9, '-', '.', '_' that start and end with a letter or digit and are not a device name such as con or nul")
