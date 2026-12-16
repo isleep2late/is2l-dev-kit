@@ -37,8 +37,8 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 artifacts/desktop/linux-x64/is2l-dev-kit
 ```
 
-This is the one system the Dev Kit has been built on: `linux-x64`. The 0.0.1-beta window was run on a virtual X
-display (Xvfb); the 0.0.2-beta build has not been started. The window needs an X display. It has not been looked at on
+This is the one system the Dev Kit has been built on: `linux-x64`. The window of the first snapshot (2026-12-12,
+before 0.0.1-beta) was run on a virtual X display (Xvfb); 0.0.1-beta and 0.0.2-beta have only been compiled. The window needs an X display. It has not been looked at on
 a physical screen, under Wayland without XWayland, or on `linux-arm64`.
 
 The published folder is self-contained (it carries the .NET runtime), so the machine that runs it needs no .NET
@@ -158,9 +158,9 @@ Status: the library was not built for 0.0.2-beta. No Android build of it is set 
 FrameProof: 97 checks, 97 passed, 0 failed
 ```
 
-That line is from 0.0.1-beta. The proof was written for a frame with two built-in rows and plug-in API 1, and it has
-not been updated for 0.0.2-beta (six built-in rows, API 2): it is expected to fail F1 and F3 and to stop at F5. It
-was compiled, not run, for this snapshot.
+That line is from the first snapshot (2026-12-12). The proof was written for a frame with two built-in rows and
+plug-in API 1, and it has not been updated since (0.0.2-beta has six built-in rows and API 2): it is expected to fail
+F1 and F3 and to stop at F5. It was compiled, not run, for 0.0.1-beta and 0.0.2-beta.
 
 The checks cover the package rules (hashes, paths, caps, versions, API and frame versions, `replaces`), signatures
 and trusted keys, "Only signed plug-ins", the update index (with a stand-in for the download), `state.json`, hide and

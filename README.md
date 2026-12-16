@@ -323,8 +323,8 @@ Unfinished or untested:
 - `view/1`, `video/1` and `debug/1` are specified for full hosts; the kit has no renderer to hook.
 - There is no iOS head.
 - The documents in `docs/` were updated for this snapshot but not proof-read against a running build.
-- `tools/FrameProof` still expects the 0.0.1 frame (two built-in rows, API 1) and is expected to fail until it is
-  updated; see [docs/BUILDING.md](docs/BUILDING.md#the-frames-own-checks).
+- `tools/FrameProof` still expects the frame of the first snapshot (two built-in rows, API 1) and is expected to fail
+  until it is updated; see [docs/BUILDING.md](docs/BUILDING.md#the-frames-own-checks).
 - Manifest parts that are declared and checked but not acted on yet (formats, openers, analyzers, containers,
   exporters, views, sendTo, languages, view profiles, tools) are listed in
   [docs/plugin-api/README.md](docs/plugin-api/README.md#what-this-frame-implements).

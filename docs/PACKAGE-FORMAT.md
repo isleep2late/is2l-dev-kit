@@ -126,7 +126,7 @@ The Dev Kit has six built-ins: `frame.plugins` (the frame, cannot be replaced) a
 `hexeditor`, `files`, `re` (Dev Kit Decompiler), `memory` and `scripts` (Script console). So in the Dev Kit a
 replacement is a `panel` package that names one of those five in `replaces`: once it has loaded, after a restart, the
 built-in tab leaves and the plug-in's panels are shown; **Back to built-in** removes the replacement. Only the
-replacement of `hexeditor` has been tried at run time (0.0.1-beta). A package that replaces any other id is refused
+replacement of `hexeditor` has been tried at run time (first snapshot). A package that replaces any other id is refused
 with "which is not a built-in plug-in". That includes replacements made for built-ins of isleep2late Files that the
 Dev Kit does not have.
 

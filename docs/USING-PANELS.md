@@ -186,8 +186,8 @@ loader Hello panel in Visual Basic (example) 1.0.2: loaded
 | `script` | one per script a plug-in registered |
 | `loader` | what each plug-in logged, and whether it loaded |
 
-The example above is a report from a 0.0.1-beta test run of this repository (only the folder on its first line is
-changed). It had the two example panels, a script package and a content package installed; "Docs test" was a
+The example above is a report from a test run of the first snapshot of this repository, 2026-12-12 (only the folder
+on its first line is changed). It had the two example panels, a script package and a content package installed; "Docs test" was a
 throwaway key made for that run. That frame had two built-in rows and plug-in API 1. A 0.0.2-beta frame says
 `plug-in API 2` on the first line, lists six built-in rows (`frame.plugins`, `hexeditor`, `files`, `re`, `memory`,
 `scripts`), and gives the five built-in tools the first five places when nothing was moved.
