@@ -13,7 +13,7 @@ public sealed record GhidraInstallPlan(IReadOnlyList<GhidraDownload> Downloads, 
 	public long TotalBytes => Downloads.Sum(d => d.Bytes);
 
 	public string Question =>
-		$"Download and install Ghidra and a Java runtime? {TotalBytes / 1048576.0:N0} MB from {string.Join(" and ", Downloads.Select(d => d.Url.Host).Distinct())} into {Folder}. Nothing is downloaded until you press Install.";
+		$"Download and install {(Downloads.Count > 1 ? "Ghidra and a Java runtime" : "Ghidra")}? {TotalBytes / 1048576.0:N0} MB from {string.Join(" and ", Downloads.Select(d => d.Url.Host).Distinct())} into {Folder}. Nothing is downloaded until you press Install.";
 }
 
 public static class GhidraBridge
