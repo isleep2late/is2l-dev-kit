@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
     <FrameVersion>1.0.6</FrameVersion>
+    <KitVersion>1.0.0</KitVersion>
   </PropertyGroup>
 </Project>

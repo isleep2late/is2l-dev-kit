@@ -16,3 +16,4 @@ artifacts/
 *.aab
 .env
 __pycache__/
+native/sleigh/out/

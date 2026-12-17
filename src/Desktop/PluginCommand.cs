@@ -181,7 +181,7 @@ public static class PluginCommand
 				return registry.Store.OnlySigned == want ? 0 : 1;
 			}
 			case VersionFlag when args.Length == 1:
-				output.WriteLine($"{Services.HostInfo.ProductName}: frame {Services.AppVersion.Value}, plug-in API {Isleep2late.Plugins.PluginApi.Version}");
+				output.WriteLine($"{Services.HostInfo.ProductName} {Services.HostInfo.KitVersion}: frame {Services.AppVersion.Value}, plug-in API {Isleep2late.Plugins.PluginApi.Version}");
 				return 0;
 			case HelpFlag when args.Length == 1:
 				Usage(output);
@@ -223,7 +223,7 @@ public static class PluginCommand
 
 	private static int Report(PluginRegistry registry, TextWriter output)
 	{
-		output.WriteLine($"{Services.HostInfo.ProductName}: frame {Services.AppVersion.Value}, plug-in API {Isleep2late.Plugins.PluginApi.Version}, head {registry.Head}, store {registry.Store.RootPath}");
+		output.WriteLine($"{Services.HostInfo.ProductName} {Services.HostInfo.KitVersion}: frame {Services.AppVersion.Value}, plug-in API {Isleep2late.Plugins.PluginApi.Version}, head {registry.Head}, store {registry.Store.RootPath}");
 		foreach (var row in registry.Rows())
 			output.WriteLine($"plugin {row.Id} | {row.Kind} | {row.Version} | {row.Source} | {(row.Shown ? "shown" : "hidden")}{(registry.IsFavourite(row.Id) ? " | favourite " + (PluginFavourites.IndexOf(registry.Favourites, row.Id) + 1) : "")}{(row.Installed is { } inst ? " | " + inst.Signature.Text : "")}{(row.Installed is { } made && !made.Manifest.RunsOn(registry.Head) ? " | " + NotForThisHead : "")}");
 		foreach (var problem in registry.Problems)

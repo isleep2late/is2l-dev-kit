@@ -14,7 +14,7 @@
 
 		<ApplicationTitle>IS2L Dev Kit</ApplicationTitle>
 		<ApplicationId>com.isleep2late.devkit</ApplicationId>
-		<ApplicationDisplayVersion>$(FrameVersion)</ApplicationDisplayVersion>
+		<ApplicationDisplayVersion>$(KitVersion)</ApplicationDisplayVersion>
 		<Version>$(FrameVersion)</Version>
 		<ApplicationVersion>1</ApplicationVersion>
 		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
