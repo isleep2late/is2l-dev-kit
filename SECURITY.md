@@ -52,8 +52,3 @@ Please report a vulnerability privately to the repository owner (GitHub: "Report
 when the repository has it enabled) instead of opening a public issue. Say which version you ran (`is2l-dev-kit
 --version`), the operating system, and the smallest package or steps that show the problem. Do not attach private
 keys or personal files.
-
-## Reporting a security problem
-
-Report it privately with **Report a vulnerability** on the Security tab of the `isleep2late/is2l-dev-kit` repository on
-GitHub, not in a public issue. Say which version you used, what you did and what happened.
