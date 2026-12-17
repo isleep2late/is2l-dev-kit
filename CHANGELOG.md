@@ -4,17 +4,66 @@ The IS2L Dev Kit's own version is the one in the README title. The frame version
 `Directory.Build.props`, 1.0.6) and the plug-in API version (`PluginApi.Version`, 2) are the shared format's numbers and
 do not change with the kit's version.
 
-## Unreleased
+## 1.0.0 (2026-12-17)
 
-- `./build.sh plugin-pack` keeps `"schema": "is2l-plugin/2"` when the manifest says it. Before, it wrote
-  `is2l-plugin/1` into every package, so `/2` packages skipped the host's `/2` install checks.
-- Install Ghidra now downloads into the Dev Kit's own data folder (`~/.is2l-dev-kit/tools`) instead of the data
-  folder of isleep2late Files, and looks for it there. Its confirmation no longer says it installs a Java runtime.
+The first release of the IS2L Dev Kit: the frame of version 1.0.6 without any content, for building and testing
+plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still install).
+
+### In the box
+
+- Desktop program for Linux x64 (Windows and macOS build from source, untested) and an Android app.
+- Built-in tools: Hex Editor, Files (with a Dev tools window), Dev Kit Decompiler (powered by Ghidra's
+  SLEIGH/decompiler), Memory, Script console.
+- The plug-in SDK, the native headers, the frozen specs in `docs/plugin-api`, the pack and signing tool, C#, Visual
+  Basic and script examples.
+
+### Changes since 0.0.2-beta
+
+- Re-cut from the 1.0.6 sources: a Dev tools window in Files (manifest and plist values, zipalign, compare and make a
+  patch); repacking or zipaligning an APK takes out its stale v1 signature files; `.deb` control archives are repacked
+  in their own compression; Mach-O big-endian and PowerPC loading; memory snapshots with Write back on the phone;
+  `debug.watch` can clear a watch and says why a debug call is unsupported; scripts get only the permissions the user
+  allowed; the Decompiler finds the processor pack where the Plug-ins window installs it.
+- Install Ghidra downloads into the Dev Kit's own data folder (`~/.is2l-dev-kit/tools`), downloads Ghidra only, and
+  says which Java runtime it found or that a JDK 21 or newer is needed.
+- `./build.sh plugin-pack` keeps `"schema": "is2l-plugin/2"`. Before, every package came out as `/1` and so skipped
+  the `/2` install checks.
+- `tools/FrameProof` updated for six built-in rows, API 2 and the new panel order, with checks for the `/2` install
+  rules: 101 checks.
+- Version: the kit is 1.0.0 (window title, `--version`, Android display version); the frame stays 1.0.6.
 - The About text names every built-in tool; the Files summary no longer says it re-signs packages.
-- Documents: API 2 and schema `/2` throughout, the six built-in rows, the script language in
-  `docs/plugin-api/script-1.md`, a table of what this frame implements of the frozen specs, the permissions dialog,
-  key and signing wording, the data folder layout, third-party notices for the Android build and the decompiler
-  library.
+- Documents brought in line with the code: API 2, schema `/2`, the six built-in rows, the permissions dialog, the
+  data folder, the script language, what the frame implements of each frozen spec, key and signing wording. The
+  core, video and view specs and headers no longer name other programs; the external-tool example uses a neutral
+  name.
+- Third-party notices: Android package list, zlib and the GCC runtime in the Windows decompiler library.
+
+### Tested
+
+- Desktop (Linux x64): published, started on a virtual X display with an empty home folder; it opens straight into
+  the frame. The hello-panel and hello-scripts packages were handed to the running window, the permissions dialog
+  allowed, and after a restart the example's tab showed. The Decompiler, with the library from `./build.sh sleigh`,
+  loaded and decompiled a system program.
+- `./build.sh proof`: 101 of 101.
+- Android: APK built (debug-signed). Not installed or run on any device or emulator.
+- Not tested: Windows, macOS, a physical screen, Wayland, the Android app at run time, the decompiler library on any
+  platform but Linux.
+
+### Security
+
+- Plug-in packages are checked against their SHA-256 list. Signatures are ECDSA P-256. The built-in trusted key
+  (isleep2late, id `bc266c0b45a65c83`) is a public key; its private key is not in this repository or its history.
+- Permissions record what the user agreed to; they are not a sandbox.
+- Report security problems privately through the repository's GitHub security advisories (see SECURITY.md).
+
+### Known limits
+
+- The `contributes` parts formats, openers, analyzers, containers, exporters, views, sendTo, tools, languages and
+  viewProfiles are reserved: checked at install, not acted on.
+- `Has()` reports every frozen capability, wired or not. `/1` packages are not held to the `/2` install rules.
+- The pack tool cannot write the per-platform `files` object of a `core` package.
+- Some API names come from the application the frame was cut from (`Game`, `AddAutoMode`, kind `autopilot`). They are
+  frozen in API 2.
 
 ## 0.0.2-beta (2026-12-13)
 
