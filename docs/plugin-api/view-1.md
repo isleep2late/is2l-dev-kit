@@ -1,8 +1,8 @@
 # `view/1`
 
-Verbs on the ONE app control server (src/Services/Control), routed to a per-core C export of shape
-`int <core>_view_set(uint32_t op, const void *buf, size_t len)`: `mds_view_set`, `azahar_view_set`, `eden_view_set`,
-and the `view_set` slot of `is2l-core/1`. Header `native/include/is2l_view.h`; ops `is2l_view_op`; results
+Verbs on the host's control server, routed to a per-core C export of the shape
+`int <core>_view_set(uint32_t op, const void *buf, size_t len)` (the function type `is2l_view_set_fn`), or to the
+`view_set` slot of `is2l-core/1`. Header `native/include/is2l_view.h`; ops `is2l_view_op`; results
 `is2l_view_result`. SDK face `ICoreAccess.View` (`IViewHook`); verb names `ViewVerbs`.
 
 | verb | args / reply |
@@ -18,9 +18,10 @@ and the `view_set` slot of `is2l-core/1`. Header `native/include/is2l_view.h`; o
 | `view.reset` | |
 | `view.log` | `{on, maxDraws}` |
 
-Safety: all state starts off; nothing persisted natively; edits apply to a per-draw copy only, never game memory or
-save states; automatic reset on ROM load, reset, core stop, state load and gate mismatch; the host re-sends the
-plug-in's last config after `StateLoaded`; the gate is checked in the native hook every draw and a mismatch skips
-silently and counts in `caps.skipped`; matrices must be finite. 3DS aspect `auto` resolves to [1][1] only after a log
-confirms it. If the 3DS/Switch camera cuts fire, two-eye 3D plus patch-based wider views counts as their 3D (owner
-D12).
+Safety: all state starts off; nothing is persisted natively; edits apply to a per-draw copy only, never to the
+program's own memory or to snapshots; the view resets automatically when a program is loaded, on reset, when the core
+stops, when a snapshot is restored and when the gate does not match; the host re-sends the plug-in's last config after
+`StateLoaded`; the gate is checked in the native hook on every draw and a mismatch is skipped silently and counted in
+`caps.skipped`; matrices must be finite.
+
+The Dev Kit itself runs no core, so these verbs reply `unsupported` until a core host plug-in registers one.

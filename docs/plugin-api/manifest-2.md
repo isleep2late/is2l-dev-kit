@@ -3,7 +3,8 @@
 `plugin.json`, schema `is2l-plugin/2`, `api: 2`, `frame: "1.0.6"`. The host keeps reading `is2l-plugin/1` unchanged.
 
 Kinds (closed list, `Kinds.Frozen`): `panel`, `part`, `autopilot`, `data`, `core`. `data.type` is an open string; the
-known ones are `view-profile`, `patch`, `cheats`, `format`, `sleigh-language` (`DataTypes.Known`). `contributes` and
+known ones are `view-profile`, `patch`, `format`, `sleigh-language` and one more inherited from the application the
+frame was cut from (`DataTypes.Known`). `contributes` and
 `permissions` are valid on every kind.
 
 ```json
@@ -24,13 +25,12 @@ known ones are `view-profile`, `patch`, `cheats`, `format`, `sleigh-language` (`
     "exporters": [{ "id": "ips", "name": "IPS patch", "entry": "IpsWriter", "accepts": "diff" }],
     "views":     [{ "id": "disasm", "name": "Disassembly", "consumes": ["code-regions"], "entry": "DisasmPanel" }],
     "sendTo":    [{ "label": "Open in Hex Editor", "accepts": "*" }],
-    "systems":   [{ "id": "x", "name": "...", "extensions": [".x"], "bios": [], "screens": 1,
-                    "controls": {}, "saves": {}, "cheats": {} }],
-    "cores":     [{ "system": "x", "bridge": "libretro|is2l-core/1" }],
+    "systems":   [{ "id": "x", "name": "...", "extensions": [".x"], "screens": 1, "controls": {} }],
+    "cores":     [{ "system": "x", "bridge": "is2l-core/1" }],
     "viewProfiles": [{ "programId": "...", "buildId": "...", "file": "profiles/x.json" }],
     "languages": [{ "id": "ARM:LE:32:v5t", "sla": "...", "pspec": "...", "cspec": "...", "ldefs": "..." }],
     "scripts":   [{ "id": "org.example.orbit", "title": "Orbit", "path": "orbit.json" }],
-    "tools":     [{ "id": "ghidra", "name": "Open in Ghidra", "accepts": ["elf", "pe"], "entry": "GhidraBridge" }]
+    "tools":     [{ "id": "external-decompiler", "name": "Open in an external decompiler", "accepts": ["elf", "pe"], "entry": "ExternalTool" }]
   },
   "permissions": ["documents.read", "process.external"],
   "extensions": {}

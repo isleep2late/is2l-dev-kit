@@ -19,4 +19,3 @@ Feature name: **IS2L Dev Kit Decompiler (powered by Ghidra's SLEIGH/decompiler)*
 - A disassembly-only build reports `HasDecompiler=false`; plug-ins built against the full surface keep working.
 - Desktop: an "Install Ghidra" button (owner D3), user-initiated download with size shown and confirmation; the real
   Ghidra is reached through `IExternalTool` + `process/1`.
-- The Game Boy SM83 language comes after 1.0.6, once its license is checked (owner D10).

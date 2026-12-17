@@ -1,14 +1,13 @@
 # `video/1`
 
-Header `native/include/is2l_video.h`; SDK `IVideoTap` (needs `video.tap`). Each core fills per-screen buffers,
-optional depth or a second eye, and layout hints. Caps bits `IS2L_VIDEO_MONO|STEREO|DEPTH|COMPOSITE`.
+Header `native/include/is2l_video.h`; SDK `IVideoTap` (needs `video.tap`). A core fills per-screen buffers, an
+optional depth buffer or second eye, and layout hints. Caps bits `IS2L_VIDEO_MONO|STEREO|DEPTH|COMPOSITE`.
 
-| core | export | 1.0.6 |
-|---|---|---|
-| Azahar | `azahar_video_caps`, `azahar_video_read` (eye 0/1) | stereo |
-| Eden | `eden_video_caps`, `eden_video_depth` | depth export |
-| melonDS | `mds_video_caps` | mono + existing 3D |
-| libretro | none | mono only |
+A core library exposes the surface through the function types in the header (`is2l_video_caps_fn`,
+`is2l_video_read_fn`, `is2l_video_depth_fn`) or through the `screen` slot of `is2l-core/1`, which already carries the
+optional `second_eye` and `depth`. A core that exports nothing reports mono only.
 
-Plug-ins read buffers/depth and submit an overlay or a stereo composite. 3D display modes (SBS, anaglyph,
-depth-to-stereo) are plug-ins on `video/1`. Azahar stereo and Eden depth are never cut.
+Plug-ins read buffers and depth and submit an overlay or a stereo composite. Display modes such as side by side,
+anaglyph or depth-to-stereo are plug-ins on `video/1`.
+
+The Dev Kit itself runs no core, so `video/1` has nothing to read until a core host plug-in registers one.

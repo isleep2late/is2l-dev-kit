@@ -68,10 +68,6 @@ typedef struct is2l_view_stereo {
 
 typedef int (*is2l_view_set_fn)(uint32_t op, const void *buf, size_t len);
 
-int mds_view_set(uint32_t op, const void *buf, size_t len);
-int azahar_view_set(uint32_t op, const void *buf, size_t len);
-int eden_view_set(uint32_t op, const void *buf, size_t len);
-
 #ifdef __cplusplus
 }
 #endif

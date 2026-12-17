@@ -45,12 +45,6 @@ typedef uint32_t (*is2l_video_caps_fn)(void);
 typedef int (*is2l_video_read_fn)(uint32_t screen, uint32_t eye, is2l_video_buffer *out);
 typedef int (*is2l_video_depth_fn)(uint32_t screen, is2l_depth_buffer *out);
 
-uint32_t azahar_video_caps(void);
-int azahar_video_read(uint32_t screen, uint32_t eye, is2l_video_buffer *out);
-uint32_t eden_video_caps(void);
-int eden_video_depth(uint32_t screen, is2l_depth_buffer *out);
-uint32_t mds_video_caps(void);
-
 #ifdef __cplusplus
 }
 #endif
