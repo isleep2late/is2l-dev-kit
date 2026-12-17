@@ -124,7 +124,7 @@ answers:
 | `Game` | `PluginGame?` | what the host has open. In the Dev Kit that is the file open in the Hex Editor: `System` is `"file"`, `Title` is the file's full path (its display name when it has no path), `Sha1` is the empty string (the Dev Kit does not compute it). `null` when no file is open, and always `null` under `--plugins-report` and `--plugin-move`. It is read fresh each time you ask |
 | `AddPanel(PanelSpec)` | `void` | adds a tab; see above |
 | `AddAutoMode(AutoModeSpec)` | `void` | registers a script (an id, a title and the script text). The Dev Kit accepts it and lists it as a `script` line in `--plugins-report`; the Script console does not run it (it runs `contributes.scripts` entries instead, see `plugins/examples/hello-scripts`). Like `AddPanel`, it works only inside `Register` |
-| `ReadMemoryAsync(ulong address, int length)` | `Task<byte[]?>` | reads from what the host has open. In the Dev Kit: `length` bytes of the file open in the Hex Editor starting at byte offset `address`, as the editor holds it (unsaved edits included). Fewer bytes come back when the file ends first. `null` when no file is open, when `length` is 0 or less or more than 16 MiB, when `address` is at or past the end, or when the read fails. It may be called from any thread |
+| `ReadMemoryAsync(ulong address, int length)` | `Task<byte[]?>` | reads from what the host has open. In the Dev Kit: `length` bytes of the file open in the Hex Editor starting at byte offset `address`, as the editor holds it (unsaved edits included). Fewer bytes come back when the file ends first. `null` when an `is2l-plugin/2` package was not granted `memory.read`, when no file is open, when `length` is 0 or less or more than 16 MiB, when `address` is at or past the end, or when the read fails. It may be called from any thread |
 | `Log(string)` | `void` | adds the line, with your plug-in's name in front, to the loader log: the lines at the bottom of the Plug-ins window and the `loader` lines of `--plugins-report` |
 | `Settings` | `IReadOnlyDictionary<string, string>` | a read-only copy of the settings the plug-in saved through `IPluginContext2.SettingsStore` (kept in `settings.json` in its data folder); empty until it saves one |
 
@@ -135,7 +135,8 @@ The object the frame passes also implements `IPluginContext2` (`sdk/2`): `contex
 `context.Has("doc/1")` asks for a capability. Its members (permissions, settings store, storage, documents, the
 decompiler, cores, external programs) are in [plugin-api/sdk-2.md](plugin-api/sdk-2.md); what this bare frame answers
 for each one is in [plugin-api/README.md](plugin-api/README.md#what-this-frame-implements). In short: documents work
-with the `documents.read` permission, `Re` and `SendVerbAsync` are not wired in the kit, and `Has` reports every
+with the `documents.read` permission (editing, saving and patch export need `documents.write`), `Re` and
+`SendVerbAsync` are not wired in the kit, and `Has` reports every
 frozen capability, so also be ready for `NotSupportedException` and `null`.
 
 The other types of the SDK:

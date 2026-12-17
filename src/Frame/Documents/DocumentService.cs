@@ -30,7 +30,9 @@ public sealed class DocumentService : IDocuments
 
 	IDocumentSaver IDocuments.Saver => Saver;
 
-	public List<IExporter> Exporters { get; } = [];
+	public static bool ProofNoExporters;
+
+	public List<IExporter> Exporters { get; } = ProofNoExporters ? [] : [.. PatchExporter.BuiltIn];
 
 	public Func<CancellationToken, Task<IByteSource?>>? Picker { get; set; }
 

@@ -15,7 +15,9 @@ public sealed class FilesPage : ContentPage
 			if (shared is null)
 			{
 				var root = Path.Combine(AppPaths.AppDataDirectory, "documents");
-				shared = new FilesWorkbench(new DocumentService(root), Path.Combine(root, "work"));
+				var service = new DocumentService(root);
+				DocumentDialogs.Wire(service, PickPathAsync, SavePathAsync, ShareAsync);
+				shared = new FilesWorkbench(service, Path.Combine(root, "work"));
 			}
 			return shared;
 		}
@@ -155,17 +157,56 @@ public sealed class FilesPage : ContentPage
 		var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Open any file" });
 		if (picked is null)
 			return "Nothing picked.";
+		return await bench.OpenAsync(await LocalPathAsync(picked, bench.WorkFolder, ct), ct);
+	}
+
+	static async Task<string> LocalPathAsync(FileResult picked, string workFolder, CancellationToken ct)
+	{
 		var path = picked.FullPath;
 		if (string.IsNullOrEmpty(path) || !File.Exists(path))
 		{
-			Directory.CreateDirectory(bench.WorkFolder);
-			path = Path.Combine(bench.WorkFolder, FilesWorkbench.SafeName(picked.FileName));
+			Directory.CreateDirectory(workFolder);
+			path = Path.Combine(workFolder, FilesWorkbench.SafeName(picked.FileName));
 			await using var src = await picked.OpenReadAsync();
 			await using var dst = File.Create(path);
 			await src.CopyToAsync(dst, ct);
 		}
-		return await bench.OpenAsync(path, ct);
+		return path;
 	}
+
+	static string ExportPath(string name)
+	{
+		var folder = Path.Combine(AppPaths.UserFilesDirectory, "files", "exports");
+		Directory.CreateDirectory(folder);
+		return Path.Combine(folder, FilesWorkbench.SafeName(name.Trim()));
+	}
+
+	const string SaveAsQuestion = "File name for the copy (kept in the app's Files exports folder, then offered to share):";
+
+	static Task<string?> PickPathAsync(CancellationToken ct) => MainThread.InvokeOnMainThreadAsync(async () =>
+	{
+		var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Open a file for a plug-in" });
+		return picked is null ? null : await LocalPathAsync(picked, Shared.WorkFolder, ct);
+	});
+
+	static Task<string?> SavePathAsync(string suggested) => MainThread.InvokeOnMainThreadAsync(async () =>
+	{
+		if ((Shell.Current?.CurrentPage ?? Application.Current?.Windows.FirstOrDefault()?.Page) is not { } page)
+			return null;
+		var name = await page.DisplayPromptAsync("Save as", SaveAsQuestion, "Save", "Cancel", initialValue: suggested);
+		return string.IsNullOrWhiteSpace(name) ? null : ExportPath(name);
+	});
+
+	static Task ShareAsync(string path) => MainThread.InvokeOnMainThreadAsync(async () =>
+	{
+		try
+		{
+			await Share.Default.RequestAsync(new ShareFileRequest { Title = "Save as", File = new ShareFile(path) });
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or FeatureNotSupportedException)
+		{
+		}
+	});
 
 	async Task<string> SendToHexAsync(CancellationToken ct)
 	{
@@ -178,12 +219,10 @@ public sealed class FilesPage : ContentPage
 
 	async Task<string> SaveAsAsync(CancellationToken ct)
 	{
-		var name = await DisplayPromptAsync("Save as", "File name for the copy (kept in the app's Files exports folder, then offered to share):", "Save", "Cancel", initialValue: Path.GetFileName(bench.Current?.DisplayName ?? "file.bin"));
+		var name = await DisplayPromptAsync("Save as", SaveAsQuestion, "Save", "Cancel", initialValue: Path.GetFileName(bench.Current?.DisplayName ?? "file.bin"));
 		if (string.IsNullOrWhiteSpace(name))
 			return "Save as was cancelled. Nothing was written.";
-		var folder = Path.Combine(AppPaths.UserFilesDirectory, "files", "exports");
-		Directory.CreateDirectory(folder);
-		var path = Path.Combine(folder, FilesWorkbench.SafeName(name.Trim()));
+		var path = ExportPath(name);
 		var said = await bench.SaveAsAsync(path, ct);
 		if (File.Exists(path))
 			await Share.Default.RequestAsync(new ShareFileRequest { Title = "Save as", File = new ShareFile(path) });

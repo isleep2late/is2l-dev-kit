@@ -36,7 +36,8 @@ What is in the box:
   watchpoints on the file open in the Hex Editor, or on the memory of a core plug-in you install;
 - **Script console**: runs the `script/1` scripts plug-ins contribute and takes typed commands;
 - a permissions dialog: a plug-in that asks for permissions is held until you allow them, and each permission that
-  can be withheld can be switched off;
+  can be withheld can be switched off (this decides what the frame hands the plug-in; it does not contain the
+  plug-in's own code, see [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md));
 - a document layer: byte sources, a piece-table buffer with undo, annotations, a file-type registry, containers;
 - the plug-in SDK (`build/Isleep2late.Plugins.Sdk`), the native headers (`native/include`), the frozen specs
   (`docs/plugin-api`), the package and signing tool (`tools/plugins/pack.py`);
@@ -235,7 +236,11 @@ the frame was cut from: `IPluginContext.Game` means "what the host has open", `A
 - **Members of containers** are addressed as `outer.zip!/inner/file.bin`, and edits to a member are written back with
   a repack.
 - **From code**, `IPluginContext2.Documents` opens, picks and sends documents; reading needs the `documents.read`
-  permission and editing `documents.write`.
+  permission and editing, saving and patch export `documents.write` (without it the documents are read-only and the
+  saver refuses). `PickAsync` shows the system's file picker, `Saver.SaveAsAsync` asks where to save, and
+  `Saver.ExportPatchAsync(document, "ips" | "ups" | "bps")` asks where to write a patch from the document's original
+  bytes to its edited bytes. On the phone the picked file is a copy in the app's work folder, and saves and patches go
+  to the Files exports folder and are then offered to share.
 
 ## The Hex Editor
 

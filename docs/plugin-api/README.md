@@ -51,14 +51,15 @@ mind:
 |---|---|
 | `contributes.scripts` | listed in the Script console and run there (see script-1.md) |
 | `contributes.systems`, `contributes.cores` | read into the list of systems; the kit runs no core itself |
-| `contributes.formats`, `openers`, `analyzers`, `containers`, `exporters`, `views`, `sendTo`, `languages`, `viewProfiles`, `tools` | checked at install (shape, and `tools` needs `process.external`), stored, and otherwise not used: no format is added to the file-type registry and no `entry` class is created |
+| `contributes.formats`, `openers`, `analyzers`, `containers`, `exporters`, `views`, `sendTo`, `languages`, `viewProfiles`, `tools` | checked at install (shape, and `tools` needs `process.external`), stored, and otherwise not used: no format is added to the file-type registry and no `entry` class is created. The frame's own exporters are `ips`, `ups` and `bps` |
 | unknown `contributes` keys and unknown top-level keys | ignored; no warning is shown |
 | an unknown `kind` | refused with "the kind must be panel, part, autopilot, data or core" |
 | `Capabilities` / `context.Has(...)` | reports every capability in `Caps.Frozen` (`core/1.native` only where the build allows native code, `process/1` only on the desktop), whether or not the surface behind it is wired |
-| `IPluginContext2.Documents` | the documents opened through **Files**; throws `NotSupportedException` without the `documents.read` permission |
+| `IPluginContext2.Documents` | the documents opened through **Files**; throws `NotSupportedException` without the `documents.read` permission. Without `documents.write` it is a read-only view: documents report `ReadOnly`, buffer writes, undo and note export throw `UnauthorizedAccessException`, and `SaveAsync`, `SaveAsAsync`, `RepackAsync` and `ExportPatchAsync` answer `Refused`. `PickAsync` shows the system's file picker and opens the pick (`null` when nothing is picked); `SaveAsAsync` asks where to save; `ExportPatchAsync` takes `ips`, `ups` or `bps`, asks where to write the patch, and refuses the document's own file as the target |
 | `IPluginContext2.Re` | throws `NotSupportedException` in this kit: the Decompiler panel uses the library itself, plug-ins cannot reach it yet |
 | `IPluginContext2.Core(system)` | `null` until a core host plug-in registers that system with `KitCores.Register` |
-| `IPluginContext2.SendVerbAsync` | always answers `unsupported`: the kit has no app control server |
+| `IPluginContext2.SendVerbAsync` | the kit has no app control server, so every verb answers `unsupported`, except that a verb whose permission was not granted (for example `peek` without `memory.read`, `debug.*` without `debug`, `view.*` without `view.control`) is answered `permission <name> not granted` first |
+| `IPluginContext.ReadMemoryAsync` | for a `/2` package, `null` unless `memory.read` was granted; `/1` packages are not checked |
 | `IPluginContext2.DataFiles(type)` | the calling plug-in's own unpacked files, not other plug-ins'. The type is read from `extensions.data.type`; without it a `data` package gets all its files for any type except `patch`, and other kinds get none |
 | `IPluginContext2.Process` | desktop only, with `process.external` granted; every launch is shown and confirmed |
 | install checks of `/2` (`requires`, native code needs a trusted signature, `process.external` only on desktop) | applied to `is2l-plugin/2` manifests only; an `is2l-plugin/1` manifest skips them |

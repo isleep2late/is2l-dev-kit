@@ -12,6 +12,10 @@ public sealed class DocumentSaver(DocumentService service) : IDocumentSaver
 
 	public Func<IDocument, Task<string?>>? AskSavePath { get; set; }
 
+	public Func<IDocument, string, Task<string?>>? AskExportPath { get; set; }
+
+	public Func<string, Task>? Written { get; set; }
+
 	public string? LastBackup { get; private set; }
 
 	public bool LastRepackUnsigned { get; private set; }
@@ -32,7 +36,10 @@ public sealed class DocumentSaver(DocumentService service) : IDocumentSaver
 		var path = AskSavePath is null ? null : await AskSavePath(d);
 		if (string.IsNullOrEmpty(path))
 			return SaveOutcome.Cancelled;
-		return await WriteAsync(d, path, backup: File.Exists(path), cancellationToken);
+		var outcome = await WriteAsync(d, path, backup: File.Exists(path), cancellationToken);
+		if (outcome == SaveOutcome.Saved && Written is { } written)
+			await written(path);
+		return outcome;
 	}
 
 	public async Task<SaveOutcome> SaveToAsync(IDocument document, string path, CancellationToken ct) =>
@@ -118,13 +125,39 @@ public sealed class DocumentSaver(DocumentService service) : IDocumentSaver
 	public async Task<SaveOutcome> ExportPatchAsync(IDocument document, string exporterId, CancellationToken cancellationToken)
 	{
 		var exporter = service.Exporters.FirstOrDefault(e => e.Id == exporterId);
-		if (exporter is null)
+		if (exporter is null || (exporter.Accepts != PatchExporter.AnyFormat && exporter.Accepts != document.FormatId))
 			return SaveOutcome.Refused;
-		var path = AskSavePath is null ? null : await AskSavePath(document);
+		var suggested = Path.GetFileNameWithoutExtension(FilesWorkbench.SafeName(document.DisplayName)) + "." + exporterId;
+		var path = AskExportPath is not null ? await AskExportPath(document, suggested) : AskSavePath is not null ? await AskSavePath(document) : null;
 		if (string.IsNullOrEmpty(path))
 			return SaveOutcome.Cancelled;
-		await using var fs = File.Create(path);
-		await exporter.ExportAsync(ComputeDiff(document), document, fs, cancellationToken);
+		if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(document.Origin.Root), StringComparison.OrdinalIgnoreCase))
+			return SaveOutcome.Refused;
+		var tmp = path + ".is2l-tmp";
+		try
+		{
+			LastBackup = null;
+			await using (var fs = File.Create(tmp))
+				await exporter.ExportAsync(ComputeDiff(document), document, fs, cancellationToken);
+			if (File.Exists(path) && !ProofNoBackup)
+			{
+				var bak = HexDocument.FirstFreeBackup(path);
+				File.Copy(path, bak);
+				LastBackup = bak;
+			}
+			File.Move(tmp, path, true);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+		{
+			return SaveOutcome.Failed;
+		}
+		finally
+		{
+			if (File.Exists(tmp))
+				File.Delete(tmp);
+		}
+		if (Written is { } written)
+			await written(path);
 		return SaveOutcome.Saved;
 	}
 }

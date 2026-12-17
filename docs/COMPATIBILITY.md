@@ -34,7 +34,7 @@ So one package, signed or not, is valid for both, and a key line in `trusted-key
 | `replaces` | `hexeditor`, `files`, `re`, `memory` or `scripts` | any of its built-ins that is not the frame |
 | `part` packages | always refused (no parts) | accepted for the parts it declares |
 | `IPluginContext.Game` and `ReadMemoryAsync` | the file open in the Hex Editor and its bytes | what that application has open |
-| `IPluginContext2` surfaces | `Documents` (the documents opened through Files), `Core` (cores a core host plug-in registered), `Process`; `Re` and `SendVerbAsync` are not wired | what that application wires; see the list in [plugin-api/README.md](plugin-api/README.md#what-this-frame-implements) |
+| `IPluginContext2` surfaces | `Documents` (the documents opened through Files, read-only without `documents.write`; picking, Save as and IPS/UPS/BPS patch export ask the user), `Core` (cores a core host plug-in registered), `Process`; `Re` and `SendVerbAsync` are not wired (a verb without its permission is refused first) | what that application wires; see the list in [plugin-api/README.md](plugin-api/README.md#what-this-frame-implements) |
 | Scripts | `contributes.scripts` run from the Script console on the open documents or a registered core; `AddAutoMode` scripts listed, not run | run by that application |
 | `data` packages | stored and listed; `contributes.scripts`, `systems` and `cores` are read | read by the feature they replace |
 | Assemblies a plug-in can share with the host | the SDK, Avalonia, the .NET libraries | those, and the further libraries that application carries |

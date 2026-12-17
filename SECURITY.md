@@ -18,7 +18,8 @@ What the frame checks before it writes anything from a `.is2lplug` package:
 
 A package that asks for permissions is held until you answer the permissions dialog; a plug-in that wants to start
 another program is asked about on every launch. Permissions are consent, not a sandbox: a panel plug-in is .NET code
-with your account's rights and can load native libraries of its own whatever it was granted.
+with your account's rights and can load native libraries of its own whatever it was granted. The frame checks them on
+every call it serves, which keeps a well-behaved plug-in to what you allowed; it does not contain a hostile one.
 
 These checks prove that the package is intact and, for a signed package, which key signed it. They do not prove that
 the code is safe. Add plug-ins only from people you trust.

@@ -53,13 +53,13 @@ Plain-language errors, PluginManifest.cs style: extensions start with "." or are
 
 | permission | grants | rule |
 |---|---|---|
-| `documents.read` | bytes of documents the user opened with or sent to this plug-in | never arbitrary paths |
-| `documents.write` | edit the document buffer | save only through DocumentSaver; the user confirms the first save per document |
-| `files.pick` | OS picker; access limited to what is picked | |
+| `documents.read` | `IPluginContext2.Documents`: the documents opened through the frame, read-only | without `documents.write` every write, save and patch export through that object is refused |
+| `documents.write` | the same object with editing, saving and patch export | `SaveAsAsync` and `ExportPatchAsync` ask the user where to write |
+| `files.pick` | `IDocuments.PickAsync`: the OS picker, and the file the user picks is opened as a document | a consent label: `PickAsync` itself needs `documents.read` |
 | `files.workspace` | the plug-in's own folder and `Storage` | |
 | `process.external` | launch external tools (`process/1`) | desktop only; the full command is shown and confirmed on every launch (owner D2); no shell; off on iOS/Android |
 | `native` | ship and load native code | trusted signature REQUIRED (owner D6); refused on iOS; refused where `core/1.native` is off |
-| `memory.read` / `memory.write` | core memory | |
+| `memory.read` / `memory.write` | core memory; `memory.read` also gates `IPluginContext.ReadMemoryAsync` for `/2` packages | |
 | `input.inject` | inject input into the running core | |
 | `video.tap` | per-screen buffers/depth, composites | |
 | `view.control` | `view.*` verbs | |
@@ -70,4 +70,8 @@ Plain-language errors, PluginManifest.cs style: extensions start with "." or are
 Shown at install, revocable in plug-in settings. Unsigned plug-ins asking for `documents.write` or `process.external`
 get an extra warning (`Permissions.WarnUnsigned`); unsigned `native` is refused (`Permissions.NeedSignature`).
 Unsigned data plug-ins are allowed (owner D6). Managed plug-ins run in-process: this is consent and capability, not an
-OS sandbox. Plug-ins never get signing keys. The frame never executes opened content.
+OS sandbox. A permission decides what the frame hands a plug-in through the SDK; it does not stop the plug-in's own code.
+A panel plug-in that is not granted `documents.read` can still open any file with `System.IO`, and one that is not granted
+`memory.read` can still reach the frame's objects in the same process. The checks keep an honest plug-in to what the user
+allowed; they do not contain a hostile one. `script/1` scripts are different: they are data that the frame runs, so the
+permissions do bind them. Plug-ins never get signing keys. The frame never executes opened content.

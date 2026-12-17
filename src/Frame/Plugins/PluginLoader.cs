@@ -278,13 +278,27 @@ public sealed class PluginLoader
 
 		public ICoreAccess? Core(string system) => owner.host.Core(system) is { } core ? new GatedCore(core, GrantedPermissions) : null;
 
-		public IDocuments Documents => GrantedPermissions.Contains(Permissions.DocumentsRead) && owner.host.Documents() is { } d ? d : throw new NotSupportedException(PluginApi.Unsupported);
+		private ReadOnlyDocuments? readOnlyDocuments;
+
+		public IDocuments Documents
+		{
+			get
+			{
+				if (!GrantedPermissions.Contains(Permissions.DocumentsRead) || owner.host.Documents() is not { } d)
+					throw new NotSupportedException(PluginApi.Unsupported);
+				if (GrantedPermissions.Contains(Permissions.DocumentsWrite) || PluginHost2.ProofPlant == "dk-documents-writable")
+					return d;
+				lock (this)
+					return readOnlyDocuments = ReadOnlyDocuments.Reuse(readOnlyDocuments, d);
+			}
+		}
 
 		public IRe Re => owner.host.Re() ?? throw new NotSupportedException(PluginApi.Unsupported);
 
 		public IProcessLauncher? Process { get; }
 
-		public Task<VerbReply> SendVerbAsync(string verb, JsonElement args, CancellationToken cancellationToken) => owner.host.SendVerb(verb, args, cancellationToken);
+		public Task<VerbReply> SendVerbAsync(string verb, JsonElement args, CancellationToken cancellationToken) =>
+			PluginVerbs.Refusal(verb, GrantedPermissions) is { } refused && PluginHost2.ProofPlant != "dk-verb-ungated" ? Task.FromResult(refused) : owner.host.SendVerb(verb, args, cancellationToken);
 
 		public void RegisterSystem(SystemSpec system)
 		{
@@ -338,7 +352,8 @@ public sealed class PluginLoader
 			Scripts.Add(new LoadedScript(PluginId, mode));
 		}
 
-		public Task<byte[]?> ReadMemoryAsync(ulong address, int length) => owner.host.ReadMemory(address, length);
+		public Task<byte[]?> ReadMemoryAsync(ulong address, int length) =>
+			plugin.Manifest.SchemaVersion >= 2 && !GrantedPermissions.Contains(Permissions.MemoryRead) && PluginHost2.ProofPlant != "dk-memory-ungated" ? Task.FromResult<byte[]?>(null) : owner.host.ReadMemory(address, length);
 
 		public void Log(string message)
 		{

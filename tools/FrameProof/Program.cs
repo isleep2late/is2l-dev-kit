@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Isleep2late.Files.Services;
+using Isleep2late.Files.Services.Documents;
 using Isleep2late.Files.Services.HexTool;
+using Isleep2late.Files.Services.Patch;
 using Isleep2late.Files.Services.Plugins;
 using Isleep2late.Plugins;
 
@@ -49,6 +51,8 @@ public static class Program
 			Replacements(Path.Combine(root, "replacements"));
 			Loader(Path.Combine(root, "loader"), example);
 			Hex(Path.Combine(root, "hex"));
+			Documents(Path.Combine(root, "documents"));
+			Gates(Path.Combine(root, "gates"));
 		}
 		catch (Exception ex)
 		{
@@ -58,6 +62,7 @@ public static class Program
 		finally
 		{
 			BuiltinPlugins.UseForTests(null);
+			PluginHost2.ProofPlant = "";
 			try
 			{
 				Directory.Delete(root, true);
@@ -583,5 +588,242 @@ public static class Program
 		var now = File.ReadAllBytes(file);
 		Check(dirty && untouched && now[0] == 0xAA && now[1] == 0xBB && now.Skip(2).SequenceEqual(bytes.Skip(2)) && !session.Dirty, $"H2 an edit stays in the working copy until Save, and Save writes exactly the edit ({saved})");
 		Check(File.Exists(file + ".bak") && File.ReadAllBytes(file + ".bak").SequenceEqual(bytes), "H3 the first Save keeps the original beside the file as .bak");
+	}
+
+	private static bool Planted(Action on, Action off, Func<bool> check)
+	{
+		on();
+		try
+		{
+			return check();
+		}
+		finally
+		{
+			off();
+		}
+	}
+
+	private static bool Planted(string plant, Func<bool> check) =>
+		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
+
+	private sealed class Dialogs(string pick, string saveFolder)
+	{
+		public string? Pick { get; set; } = pick;
+
+		public string? SaveTo { get; set; }
+
+		public List<string> Suggested { get; } = [];
+
+		public List<string> Written { get; } = [];
+
+		public Task<string?> PickPathAsync(CancellationToken ct) => Task.FromResult(Pick);
+
+		public Task<string?> SavePathAsync(string suggested)
+		{
+			Suggested.Add(suggested);
+			return Task.FromResult<string?>(SaveTo ?? Path.Combine(saveFolder, suggested));
+		}
+
+		public Task WrittenAsync(string path)
+		{
+			Written.Add(path);
+			return Task.CompletedTask;
+		}
+
+		public DocumentService Wired(string root)
+		{
+			var service = new DocumentService(root);
+			DocumentDialogs.Wire(service, PickPathAsync, SavePathAsync, WrittenAsync);
+			return service;
+		}
+	}
+
+	private static void Documents(string root)
+	{
+		Directory.CreateDirectory(root);
+		var outFolder = Path.Combine(root, "out");
+		Directory.CreateDirectory(outFolder);
+		var file = Path.Combine(root, "sample.bin");
+		var original = Enumerable.Range(0, 300).Select(i => (byte) (i * 7)).ToArray();
+		File.WriteAllBytes(file, original);
+		var dialogs = new Dialogs(file, outFolder);
+		var service = dialogs.Wired(Path.Combine(root, "data"));
+
+		bool Exporters(DocumentService s) => s.Exporters.Select(e => e.Id).SequenceEqual(["ips", "ups", "bps"]) && s.Exporters.All(e => e.Accepts == PatchExporter.AnyFormat);
+		var exportersPlanted = Planted(() => DocumentService.ProofNoExporters = true, () => DocumentService.ProofNoExporters = false, () => Exporters(new DocumentService(Path.Combine(root, "plant"))));
+		Check(Exporters(service) && !exportersPlanted, "D1 every documents service carries the ips, ups and bps patch exporters (plant: no exporters, and the check fails)");
+
+		bool PickWorks(DocumentService s) => Wait(s.PickAsync(CancellationToken.None)) is Document d && d.DisplayName == "sample.bin" && d.ToArray().SequenceEqual(original) && s.Open.Contains(d);
+		var pickPlanted = Planted(() => DocumentDialogs.ProofUnwired = true, () => DocumentDialogs.ProofUnwired = false, () => PickWorks(dialogs.Wired(Path.Combine(root, "plant"))));
+		dialogs.Pick = null;
+		var cancelled = Wait(service.PickAsync(CancellationToken.None)) is null;
+		dialogs.Pick = file;
+		Check(PickWorks(service) && cancelled && !pickPlanted, "D2 IDocuments.PickAsync opens the file the user picks and returns null when nothing is picked (plant: dialogs not wired, and the check fails)");
+
+		var doc = (Document) Wait(service.OpenAsync(new FileByteSource(file), CancellationToken.None))!;
+		doc.Bytes.Write(10, [0xDE, 0xAD, 0xBE, 0xEF]);
+		doc.Bytes.Insert(100, [1, 2, 3]);
+		var edited = doc.ToArray();
+
+		bool SaveAsWorks(DocumentService s, Document d)
+		{
+			dialogs.Suggested.Clear();
+			dialogs.Written.Clear();
+			var target = Path.Combine(outFolder, "sample.bin");
+			File.Delete(target);
+			var outcome = Wait(s.Saver.SaveAsAsync(d, CancellationToken.None));
+			return outcome == SaveOutcome.Saved && dialogs.Suggested.SequenceEqual(["sample.bin"]) && File.ReadAllBytes(target).SequenceEqual(d.ToArray())
+				&& dialogs.Written.SequenceEqual([target]) && File.ReadAllBytes(file).SequenceEqual(original);
+		}
+		var saveAsPlanted = Planted(() => DocumentDialogs.ProofUnwired = true, () => DocumentDialogs.ProofUnwired = false, () =>
+		{
+			var s = dialogs.Wired(Path.Combine(root, "plant2"));
+			return SaveAsWorks(s, (Document) Wait(s.OpenAsync(new FileByteSource(file), CancellationToken.None))!);
+		});
+		Check(SaveAsWorks(service, doc) && !saveAsPlanted, "D3 IDocumentSaver.SaveAsAsync asks where, writes the edited bytes there, leaves the original alone and reports the path to the host (plant: dialogs not wired, and the check fails)");
+
+		bool ExportRoundTrips(string id)
+		{
+			dialogs.Suggested.Clear();
+			var target = Path.Combine(outFolder, "sample." + id);
+			File.Delete(target);
+			var outcome = Wait(service.Saver.ExportPatchAsync(doc, id, CancellationToken.None));
+			if (outcome != SaveOutcome.Saved || !dialogs.Suggested.SequenceEqual(["sample." + id]) || !File.Exists(target) || File.Exists(target + ".is2l-tmp"))
+				return false;
+			var patch = File.ReadAllBytes(target);
+			try
+			{
+				return RomPatch.Apply(original, patch).SequenceEqual(edited);
+			}
+			catch (Exception ex) when (ex is PatchException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+			{
+				return false;
+			}
+		}
+		var each = new[] { "ips", "ups", "bps" }.Select(id => (id, ok: ExportRoundTrips(id))).ToList();
+		var exportPlanted = Planted(() => PatchExporter.ProofTargetAsSource = true, () => PatchExporter.ProofTargetAsSource = false, () => ExportRoundTrips("bps"));
+		var unwiredExport = Planted(() => DocumentDialogs.ProofUnwired = true, () => DocumentDialogs.ProofUnwired = false, () =>
+		{
+			var s = dialogs.Wired(Path.Combine(root, "plant3"));
+			var d = Wait(s.OpenAsync(new FileByteSource(file), CancellationToken.None))!;
+			return Wait(s.Saver.ExportPatchAsync(d, "bps", CancellationToken.None)) == SaveOutcome.Saved;
+		});
+		Check(each.All(e => e.ok) && File.ReadAllBytes(file).SequenceEqual(original) && !exportPlanted && !unwiredExport,
+			$"D4 IDocumentSaver.ExportPatchAsync writes IPS, UPS and BPS patches that turn the original into the edited bytes ({string.Join(", ", each.Select(e => e.id + (e.ok ? " ok" : " FAILED")))}; plants: patch made from the wrong source, dialogs not wired, and the check fails)");
+
+		dialogs.SaveTo = file;
+		var onItself = Wait(service.Saver.ExportPatchAsync(doc, "ips", CancellationToken.None));
+		dialogs.SaveTo = null;
+		var unknown = Wait(service.Saver.ExportPatchAsync(doc, "xdelta", CancellationToken.None));
+		Check(onItself == SaveOutcome.Refused && unknown == SaveOutcome.Refused && File.ReadAllBytes(file).SequenceEqual(original),
+			$"D5 a patch is never written over the document's own file, and an exporter id the frame does not have is refused ({onItself}, {unknown})");
+	}
+
+	public sealed class GrabContext : IIs2lPlugin
+	{
+		public const string Key = "frameproof.context.";
+
+		public void Register(IPluginContext context) => AppDomain.CurrentDomain.SetData(Key + context.V2()!.PluginId, context);
+	}
+
+	private static void Gates(string root)
+	{
+		Directory.CreateDirectory(root);
+		var file = Path.Combine(root, "sample.bin");
+		var original = Enumerable.Range(0, 64).Select(i => (byte) i).ToArray();
+		File.WriteAllBytes(file, original);
+		var outFolder = Path.Combine(root, "out");
+		Directory.CreateDirectory(outFolder);
+		var dialogs = new Dialogs(file, outFolder);
+		var service = dialogs.Wired(Path.Combine(root, "data"));
+		var store = new PluginStore(Path.Combine(root, "store"));
+		var reg = new PluginRegistry(store, Desktop);
+		var self = File.ReadAllBytes(typeof(Program).Assembly.Location);
+		var files = new[] { ("FrameProof.dll", self) };
+		string M2(string id, string permissions) => Manifest(id, "1.0.0", "panel", files, ",\"assembly\":\"FrameProof.dll\",\"permissions\":[" + permissions + "]")
+			.Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal);
+		var narrow = Add(store, Package(M2("proof.narrow", "\"documents.read\""), files));
+		var wide = Add(store, Package(M2("proof.wide", "\"documents.read\",\"documents.write\",\"memory.read\",\"debug\""), files));
+		var consent = new PluginConsent(store.Root);
+		foreach (var p in new[] { narrow.Plugin, wide.Plugin })
+			if (p is not null)
+				consent.Record(p.Manifest, new ConsentAnswer(true, new HashSet<string>(StringComparer.Ordinal)));
+		reg.Reload();
+		var memoryAsked = 0;
+		var verbsAsked = new List<string>();
+		var loader = new PluginLoader(reg, new PluginHostServices
+		{
+			Documents = () => service,
+			ReadMemory = (_, _) =>
+			{
+				memoryAsked++;
+				return Task.FromResult<byte[]?>([9, 8, 7, 6]);
+			},
+			SendVerb = (verb, _, _) =>
+			{
+				verbsAsked.Add(verb);
+				return Task.FromResult(new VerbReply(true, "host", null));
+			},
+			Consent = consent,
+		});
+		loader.LoadAll();
+		var n = AppDomain.CurrentDomain.GetData(GrabContext.Key + "proof.narrow") as IPluginContext2;
+		var w = AppDomain.CurrentDomain.GetData(GrabContext.Key + "proof.wide") as IPluginContext2;
+		Check(narrow.Ok && wide.Ok && n is not null && w is not null && n.GrantedPermissions.SequenceEqual(["documents.read"]) && w.GrantedPermissions.Contains("memory.read"),
+			$"G0 two /2 test plug-ins load through the frame's loader with the permissions they were allowed ({narrow.Message} | {wide.Message} | {string.Join(" | ", loader.Log)})");
+		if (n is null || w is null)
+			return;
+
+		bool MemoryGated()
+		{
+			memoryAsked = 0;
+			var refused = Wait(n.ReadMemoryAsync(0, 4)) is null && memoryAsked == 0;
+			var allowed = Wait(w.ReadMemoryAsync(0, 4)) is [9, 8, 7, 6] && memoryAsked == 1;
+			return refused && allowed;
+		}
+		Check(MemoryGated() && !Planted("dk-memory-ungated", MemoryGated), "G1 ReadMemoryAsync gives a /2 plug-in nothing without memory.read and never asks the host; with memory.read it reads (plant: no memory.read check, and the check fails)");
+
+		var none = JsonDocument.Parse("{}").RootElement;
+		bool VerbsGated()
+		{
+			verbsAsked.Clear();
+			var peek = Wait(n.SendVerbAsync("peek", none, CancellationToken.None));
+			var regs = Wait(n.SendVerbAsync(DebugVerbs.Regs, none, CancellationToken.None));
+			var poke = Wait(w.SendVerbAsync("poke 0 1", none, CancellationToken.None));
+			var ping = Wait(n.SendVerbAsync("ping", none, CancellationToken.None));
+			var widePeek = Wait(w.SendVerbAsync("peek", none, CancellationToken.None));
+			var empty = Wait(n.SendVerbAsync(" ", none, CancellationToken.None));
+			return !peek.Ok && peek.Status == "permission memory.read not granted" && !regs.Ok && regs.Status == "permission debug not granted"
+				&& !poke.Ok && poke.Status == "permission memory.write not granted" && ping.Ok && widePeek.Ok && empty == VerbReply.NotSupported
+				&& verbsAsked.SequenceEqual(["ping", "peek"]);
+		}
+		Check(VerbsGated() && !Planted("dk-verb-ungated", VerbsGated), "G2 SendVerbAsync refuses a verb whose permission was not granted before the host sees it, and passes free and granted verbs on (plant: no verb check, and the check fails)");
+
+		bool DocumentsGated()
+		{
+			var nd = n.Documents;
+			var picked = Wait(nd.PickAsync(CancellationToken.None));
+			var opened = Wait(nd.OpenAsync(new FileByteSource(file), CancellationToken.None));
+			var refusedWrite = false;
+			try
+			{
+				opened!.Bytes.Write(0, [0xFF]);
+			}
+			catch (UnauthorizedAccessException)
+			{
+				refusedWrite = true;
+			}
+			var saveAs = Wait(nd.Saver.SaveAsAsync(opened!, CancellationToken.None));
+			var save = Wait(nd.Saver.SaveAsync(opened!, CancellationToken.None));
+			var export = Wait(nd.Saver.ExportPatchAsync(opened!, "bps", CancellationToken.None));
+			var diff = nd.Saver.ComputeDiff(opened!);
+			var wideDocs = w.Documents;
+			return !ReferenceEquals(nd, service) && picked is { ReadOnly: true } && opened is { ReadOnly: true } && refusedWrite
+				&& saveAs == SaveOutcome.Refused && save == SaveOutcome.Refused && export == SaveOutcome.Refused && diff.Ranges.Count == 0
+				&& ReferenceEquals(wideDocs, service) && File.ReadAllBytes(file).SequenceEqual(original);
+		}
+		Check(DocumentsGated() && !Planted("dk-documents-writable", DocumentsGated), "G3 with documents.read alone a plug-in gets read-only documents: it can pick, open and diff, and every write, save and patch export is refused; with documents.write it gets the documents service (plant: no documents.write check, and the check fails)");
 	}
 }

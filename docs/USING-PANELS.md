@@ -114,7 +114,9 @@ either way.
 A package that asks for permissions (for example `documents.read`) is held until you answer the permissions dialog,
 which opens when the Dev Kit starts and right after an install. **Allow** grants them, each permission that can be
 withheld has its own box, and **Not now** keeps the package without any. A plug-in that asks to start another
-program is asked about each time. The details are in [SECURITY-MODEL.md](SECURITY-MODEL.md).
+program is asked about each time. Permissions decide what the frame hands a plug-in; they do not hold back a plug-in
+that sets out to do harm, because its code runs inside the Dev Kit with your rights. The details are in
+[SECURITY-MODEL.md](SECURITY-MODEL.md).
 
 ## Only signed plug-ins
 

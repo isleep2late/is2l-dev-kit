@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -9,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Isleep2late.Files.Services;
 using Isleep2late.Files.Services.Documents;
@@ -60,6 +62,7 @@ public sealed class ShellWindow : Window, IFrameShell
 		Closed += (_, _) => hexEditor.Session.Dispose();
 		var docRoot = Path.Combine(AppPaths.AppDataDirectory, "documents");
 		documents = new DocumentService(docRoot);
+		DocumentDialogs.Wire(documents, PickPathAsync, SavePathAsync);
 		filesBench = new FilesWorkbench(documents, Path.Combine(docRoot, "work"));
 		Closed += (_, _) =>
 		{
@@ -118,6 +121,18 @@ public sealed class ShellWindow : Window, IFrameShell
 			Say($"Plug-ins did not load: {ex.GetType().Name}: {ex.Message}");
 		}
 	}
+
+	private Task<string?> PickPathAsync(CancellationToken ct) => OnUi(async () =>
+	{
+		var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Open a file for a plug-in", AllowMultiple = false });
+		return files.Count == 0 ? null : files[0].TryGetLocalPath();
+	});
+
+	private Task<string?> SavePathAsync(string suggested) => OnUi(async () =>
+		(await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save as", SuggestedFileName = suggested }))?.TryGetLocalPath());
+
+	private static Task<T> OnUi<T>(Func<Task<T>> act) =>
+		Dispatcher.UIThread.CheckAccess() ? act() : Dispatcher.UIThread.InvokeAsync(act);
 
 	private PluginGame? OpenedFile() =>
 		hexEditor.Session.Document is { } doc ? new PluginGame(OpenedFileKind, doc.SourcePath ?? doc.DisplayName, "") : null;

@@ -29,7 +29,18 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
 - `./build.sh plugin-pack` keeps `"schema": "is2l-plugin/2"`. Before, every package came out as `/1` and so skipped
   the `/2` install checks.
 - `tools/FrameProof` updated for six built-in rows, API 2 and the new panel order, with checks for the `/2` install
-  rules: 101 checks.
+  rules, the document dialogs and patch export, and the permission checks below: 110 checks. Each new check is run a
+  second time with its fix planted out and must fail then.
+- `IDocuments.PickAsync`, `IDocumentSaver.SaveAsAsync` and `IDocumentSaver.ExportPatchAsync` work in both heads. Before,
+  the frame never set a picker, a save location or an exporter, so `PickAsync` always returned `null`, `SaveAsAsync`
+  always answered `Cancelled` and `ExportPatchAsync` always `Refused`. The desktop uses the system's open and save
+  dialogs; the phone uses the system picker (the pick is copied into the app's work folder), asks for a file name in
+  the Files exports folder and then offers the file to share. The frame has three exporters, `ips`, `ups` and `bps`;
+  a patch goes from the document's original bytes to its edited bytes, is written through a temporary file, and is
+  never written over the document's own file. The SDK is unchanged.
+- Permission checks the loader was missing: `IPluginContext2.Documents` is read-only without `documents.write` (every
+  write, save, repack and patch export is refused), `ReadMemoryAsync` returns nothing to a `/2` package without
+  `memory.read`, and `SendVerbAsync` refuses a verb whose permission was not granted before it is sent.
 - Version: the kit is 1.0.0 (window title, `--version`, Android display version); the frame stays 1.0.6.
 - The About text names every built-in tool; the Files summary no longer says it re-signs packages.
 - Documents brought in line with the code: API 2, schema `/2`, the six built-in rows, the permissions dialog, the
@@ -44,7 +55,9 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
   the frame. The hello-panel and hello-scripts packages were handed to the running window, the permissions dialog
   allowed, and after a restart the example's tab showed. The Decompiler, with the library from `./build.sh sleigh`,
   loaded and decompiled a system program.
-- `./build.sh proof`: 101 of 101.
+- `./build.sh proof`: 110 of 110 after the document and permission fixes.
+- After those fixes the desktop was published again with `./build.sh desktop` and started on a virtual X display; the
+  open and save dialogs a plug-in now gets were not driven by hand.
 - Android: APK built (debug-signed). Not installed or run on any device or emulator.
 - Not tested: Windows, macOS, a physical screen, Wayland, the Android app at run time, the decompiler library on any
   platform but Linux.
@@ -53,7 +66,9 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
 
 - Plug-in packages are checked against their SHA-256 list. Signatures are ECDSA P-256. The built-in trusted key
   (isleep2late, id `bc266c0b45a65c83`) is a public key; its private key is not in this repository or its history.
-- Permissions record what the user agreed to; they are not a sandbox.
+- Permissions record what the user agreed to; they are not a sandbox. The frame checks them on every call it serves,
+  which keeps a well-behaved plug-in to what the user allowed; they do not contain a hostile in-process plug-in. The
+  documents now say so wherever they describe a permission.
 - Report security problems privately through the repository's GitHub security advisories (see SECURITY.md).
 
 ### Known limits

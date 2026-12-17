@@ -39,7 +39,13 @@ A plug-in that asks to start a program gets a separate question each time (**Run
 
 Permissions are consent, not a sandbox. They decide what the frame hands a plug-in through the API. A panel plug-in
 is still .NET code running with your rights: it can read files and load native libraries of its own (P/Invoke,
-`NativeLibrary`) whatever it was granted. The rule that native code needs a trusted signature covers the native
+`NativeLibrary`) whatever it was granted. The frame does check them on every call it serves: without `documents.write`
+the documents it hands out are read-only and every save and patch export is refused, without `memory.read` a `/2`
+plug-in's `ReadMemoryAsync` returns nothing, and a verb whose permission was not granted is refused before it is sent.
+Those checks keep a well-behaved plug-in to what you allowed. They do not contain a hostile one: code in the same
+process can open the files itself or reach the frame's objects by reflection, so a plug-in you would not trust with
+everything should not be installed at all. Scripts are the exception: a `script/1` script is data the frame runs, and
+it can do only what its permissions allow. The rule that native code needs a trusted signature covers the native
 files the frame itself loads for a package. The `/2` install checks (required capabilities, native code only when
 signed by a trusted key, `process.external` on the desktop only) run for `is2l-plugin/2` manifests only.
 
