@@ -1,10 +1,8 @@
-# IS2L Dev Kit 0.0.2-beta
+# IS2L Dev Kit 1.0.0
 
-> **WORK IN PROGRESS. THIS IS A BETA.**
-> Version 0.0.2-beta is the second public snapshot of the IS2L Dev Kit. Much of it is unfinished and almost all of
-> what is here has only been compiled, never run. Interfaces marked frozen will not break, but everything else, including the
-> user interface, the documents and the build scripts, may change without notice. Do not rely on it for anything you
-> cannot afford to lose, and keep backups of any file you open in the Hex Editor. See [Beta status](#beta-status).
+IS2L Dev Kit 1.0.0 is the first release of the kit. It is the frame of version 1.0.6 (plug-in API 2, package schema
+`is2l-plugin/2`; `/1` packages still install). What was run for this release and what was not is listed under
+[Platform status](#platform-status) and [Known limits](#known-limits). Keep backups of any file you edit.
 
 ## What it is
 
@@ -47,22 +45,23 @@ What is in the box:
 
 What it is not: it is not a sandbox (a plug-in runs with the app's own rights, read
 [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md)); it has no store and contacts nothing unless you set an index
-address or press **Install** in the Decompiler's Ghidra offer; it carries no content of any kind: no games, no BIOS or firmware files, no emulator cores, no tables for
-any particular program. Cores are plug-ins you bring yourself.
+address or press **Install** in the Decompiler's Ghidra offer; it carries no content of any kind: no third-party programs, no firmware, no data tables for any particular
+program. Cores are plug-ins you bring yourself.
 
 ## Install and build
 
-There are no prebuilt binaries for 0.0.2-beta. Build from source.
+Release 1.0.0 comes with a Linux x64 package and an Android APK when they are attached to the release; everything
+else is built from source.
 
 You need the .NET SDK 10.0.302 or a later 10.0 feature band (see `global.json`), `bash`, `python3` and `openssl`
 (for signing). The decompiler library also needs a C++17 compiler and zlib (`./build.sh sleigh`). Android also needs the .NET `android` workload and a JDK 17.
 
 | Platform | Command | Output | Status |
 |---|---|---|---|
-| Linux x64 | `./build.sh desktop` | `artifacts/desktop/linux-x64/is2l-dev-kit` | compiled for this beta |
+| Linux x64 | `./build.sh desktop` | `artifacts/desktop/linux-x64/is2l-dev-kit` | built and run (see Platform status) |
 | Windows x64 | `dotnet publish src/Desktop/Desktop.csproj -c Release -r win-x64 --self-contained` | `is2l-dev-kit.exe` | not built |
 | macOS (arm64/x64) | `dotnet publish src/Desktop/Desktop.csproj -c Release -r osx-arm64 --self-contained` | `is2l-dev-kit` | not built |
-| Android | `./build.sh android` | an `.apk` under `artifacts/android` | C# compiled; APK packaging not checked for this beta |
+| Android | `./build.sh android` | `artifacts/android/is2l-dev-kit.apk` | APK built; not installed on a device |
 | iOS | none | | no iOS head in the kit |
 
 Then:
@@ -221,7 +220,7 @@ the frame was cut from: `IPluginContext.Game` means "what the host has open", `A
 ## Adding and importing file types
 
 - **Open anything.** The Hex Editor opens any file as bytes, whatever its extension (`.exe`, `.deb`, `.apk`, `.ipa`,
-  `.elf`, `.so`, `.dylib`, `.zip`, images, saves of your own, anything). Programs and app packages open read-only until
+  `.elf`, `.so`, `.dylib`, `.zip`, images, anything). Programs and app packages open read-only until
   you confirm editing; files over 256 MiB open read-only on phones until you confirm.
 - **Declare a format.** The frozen manifest lets any plug-in declare formats under `contributes.formats` (see the
   data example): an `id`, `extensions` (each starts with `.`, or `""` for none), optional `mime`, `magic` (hex at an
@@ -266,6 +265,8 @@ On Android the same editor is a page reached from the home list, using the syste
 4. **Save / Repack** writes the package with the changes; **Save as…** writes a copy. Programs and packages ask for
    **Confirm editing** first. A repacked APK or IPA must be signed again with your own tools.
 5. Notes are kept by the file's hash.
+6. **Dev tools** opens a window on the open file: Android manifest and `Info.plist` values, zipalign (an APK's old v1
+   signature files are taken out, so sign it again), compare two files and make an IPS, UPS or BPS patch.
 
 ## Dev Kit Decompiler
 
@@ -285,7 +286,9 @@ On Android the same editor is a page reached from the home list, using the syste
 The Memory panel reads the file open in the Hex Editor (addresses are file offsets) or a core plug-in's memory
 (pick it under Source). Choose a value size, search, narrow the matches with Changed/Unchanged/Greater/Less, add
 watches, tick **Freeze** to hold a value, run a pointer scan for an address, or set a soft watchpoint that is
-checked on every refresh. Attaching to other programs' memory is not offered.
+checked on every refresh. **Snapshot to Hex Editor** opens a copy of the bytes at an address in the Hex Editor (edits change
+the copy, not the source). On the phone, **Hex** saves such a copy and **Write back** sends same-size edits back. Attaching to other programs' memory is not
+offered.
 
 ## Signing
 
@@ -301,33 +304,50 @@ checked on every refresh. Attaching to other programs' memory is not offered.
   half is (`src/Frame/Plugins/PluginSignature.cs`).
 - An update must come from the same signer as the installed copy.
 
-## Beta status
+## Managing panels and plug-ins
 
-Done and compiled for 0.0.2-beta: the desktop head, the Android head (APK built), the frame console proof project,
-the SDK with the frozen `/2` interfaces, the C# and Visual Basic examples, the Files screens and tools, the Dev Kit
-Decompiler panel and loaders, the Memory panel, the Script console and the permissions dialog.
+- **+ Add panel (.is2lplug)** in the main window, **+ Add plug-in** in the Plug-ins window, `is2l-dev-kit file.is2lplug`
+  (handed to a running window if one is open) or `is2l-dev-kit --add-plugin file.is2lplug`. A package that asks for
+  permissions shows a permissions dialog; each permission that can be withheld has its own box. New plug-ins load at
+  the next start.
+- **Plug-ins** window: tick **Shown** to hide or show a plug-in (built-in tools can be hidden, not removed), the star
+  puts a plug-in first, **Update from file** or an index address updates it, **Remove** takes it away, **Only signed
+  plug-ins** refuses anything without a trusted signature, **Open plug-in folder** shows where packages live.
+- **Arrange panels**: move panels up, down, to the top or bottom, or drag them; **Reset order** goes back to the
+  built-in order. **Find a panel** in the main window filters the tab row.
+- The same from the command line: `--plugins-report`, `--plugin-hide`, `--plugin-show`, `--plugin-show-all`,
+  `--plugin-star`, `--plugin-unstar`, `--plugin-move`, `--plugin-reset-order`, `--plugin-update`, `--remove-plugin`,
+  `--version`. Details in [docs/USING-PANELS.md](docs/USING-PANELS.md).
+- Data lives in `~/.is2l-dev-kit` (on Android in the app's own storage). Nothing is shared with any other program.
 
-Unfinished or untested:
+## Platform status
 
-- Nothing in this beta has been run: no window was opened, the console proof was compiled but not run, the decompiler
-  library was not built for this snapshot, and no device was used. Expect bugs.
-- Windows and macOS builds have not been made. The Android APK was built but never installed.
-- The `/2` host surface (`IPluginContext2`: documents, file types, containers, analysers, exporters, storage,
-  permissions) is newly wired into the bare frame and untested.
-- The decompiler library is source only: build it with `./build.sh sleigh`. There is no Android or iOS build of it in
-  the kit, so the phone Decompiler page can load files but not disassemble. `IRe` for plug-ins is not wired to it yet.
-- Parts are always refused. Cores are not run by the kit: the Memory panel's core list stays empty until a core host
-  registers one, and `debug.*` verbs reach nothing until a core gives a debug backend.
-- The Script console's `doc.*` verbs act on documents opened through Files, not on the Hex Editor's file.
-- The phone Memory page reads only the file open in the Hex Editor.
-- `view/1`, `video/1` and `debug/1` are specified for full hosts; the kit has no renderer to hook.
-- There is no iOS head.
-- The documents in `docs/` were updated for this snapshot but not proof-read against a running build.
-- `tools/FrameProof` still expects the frame of the first snapshot (two built-in rows, API 1) and is expected to fail
-  until it is updated; see [docs/BUILDING.md](docs/BUILDING.md#the-frames-own-checks).
-- Manifest parts that are declared and checked but not acted on yet (formats, openers, analyzers, containers,
-  exporters, views, sendTo, languages, view profiles, tools) are listed in
-  [docs/plugin-api/README.md](docs/plugin-api/README.md#what-this-frame-implements).
+| Platform | 1.0.0 |
+|---|---|
+| Linux x64 desktop | built and published; started on a virtual X display with an empty home folder; opens straight into the frame; the hello-panel and hello-scripts examples were added to the running window, the permissions dialog allowed, the example's tab shown after a restart; the Dev Kit Decompiler loaded and decompiled a system program with the library built by `./build.sh sleigh` |
+| Frame console proof | `./build.sh proof`: 101 of 101 checks pass |
+| Android | APK built (debug-signed); not installed or opened on any device or emulator |
+| Windows x64, macOS | not built for 1.0.0; the commands above are expected to work but are untested |
+| iOS | no iOS head |
+| Decompiler library | built for Linux only; no Android, iOS, Windows or macOS build was made for 1.0.0 |
+
+## Known limits
+
+- The manifest parts formats, openers, analyzers, containers, exporters, views, sendTo, languages, view profiles and
+  tools are reserved in 1.0.0: they are checked at install and stored, and nothing acts on them yet (see
+  [docs/plugin-api/README.md](docs/plugin-api/README.md#what-this-frame-implements)).
+- `context.Has(...)` reports every frozen capability, also those whose surface is not wired (`re/1`, the control
+  server). Be ready for `NotSupportedException` and `null`.
+- Parts are always refused. The kit runs no core itself: the Memory panel's core list stays empty and `debug.*`
+  verbs reach nothing until a core host plug-in registers a core.
+- The Script console's `doc.*` verbs act on documents opened through Files, not on the Hex Editor's file. The phone
+  Memory page reads only the file open in the Hex Editor.
+- `view/1`, `video/1` and `debug/1` are specified for hosts that run cores; the kit has no renderer to hook.
+- `./build.sh plugin-pack` writes `files` as one list, so it cannot yet pack a `core` package with per-platform files.
+- An `is2l-plugin/1` package is not held to the `/2` rules (`requires`, native code needs a trusted signature,
+  external programs on the desktop only). Use `/2` for new packages.
+- Some API names are inherited from the application the frame was cut from (`IPluginContext.Game`, `PluginGame`,
+  `AddAutoMode`, the kind `autopilot`, a few `SystemSpec` fields and script event names). They are frozen in API 2.
 
 ## Documents
 
