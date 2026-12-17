@@ -41,6 +41,7 @@ public static class Program
 		{
 			Frame(Path.Combine(root, "frame"));
 			Packages(Path.Combine(root, "packages"));
+			Schema2(Path.Combine(root, "schema2"));
 			Signatures(Path.Combine(root, "signatures"));
 			Index(Path.Combine(root, "index"));
 			Favourites(Path.Combine(root, "favourites"));
@@ -101,14 +102,33 @@ public static class Program
 	private static LoadedPanel Panel(string plugin, string id, string title) =>
 		new(plugin, "Test " + plugin, new PanelSpec(id, title, () => new object()));
 
+	private static void Schema2(string root)
+	{
+		string M2(string id, string extra) => Manifest(id, "1.0.0", "data", NoteFiles, extra).Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal);
+		var store = new PluginStore(root) { Head = PluginApi.HeadDesktop };
+		var plain = Add(store, Package(M2("my.two-plain", ""), NoteFiles));
+		Check(plain.Ok && plain.Plugin?.Manifest.SchemaVersion == 2, $"A1 a /2 data package installs and keeps schema 2 ({plain.Message})");
+		var newer = Add(store, Package(M2("my.two-newer", ",\"requires\":{\"capabilities\":[\"sdk/99\"]}"), NoteFiles));
+		Check(!newer.Ok && newer.Message.Contains(PluginApi.NeedsNewerHost, StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.two-newer")),
+			$"A2 a /2 package that requires a capability the frame does not offer is refused as needing a newer host ({newer.Message})");
+		var native = Add(store, Package(M2("my.two-native", ",\"permissions\":[\"native\"]"), NoteFiles));
+		Check(!native.Ok && native.Message.Contains("native code", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(store.InstalledRoot, "my.two-native")),
+			$"A3 an unsigned /2 package that asks for native code is refused ({native.Message})");
+		var extDesk = Add(store, Package(M2("my.two-ext", ",\"permissions\":[\"process.external\"]"), NoteFiles));
+		var phone = new PluginStore(Path.Combine(root, "phone")) { Head = PluginApi.HeadAndroid };
+		var extPhone = Add(phone, Package(M2("my.two-ext", ",\"permissions\":[\"process.external\"]"), NoteFiles));
+		Check(extDesk.Ok && !extPhone.Ok && extPhone.Message.Contains("process.external", StringComparison.Ordinal),
+			$"A4 asking to launch other programs installs on the desktop and is refused on a phone ({extDesk.Message} | {extPhone.Message})");
+	}
+
 	private static void Frame(string root)
 	{
 		var all = BuiltinPlugins.All;
 		var dupes = all.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
-		Check(dupes.Count == 0 && all.All(p => PluginManifest.IdOk(p.Id)) && all.Count == 2, $"F1 the frame has two built-in rows with unique, valid ids ({string.Join(", ", all.Select(p => p.Id))})");
-		Check(all.Count(p => p.Core) == 1 && BuiltinPlugins.Find(FrameBuiltins.PluginsId) is { Core: true } && BuiltinPlugins.Find(FrameBuiltins.HexId) is { Core: false, Kind: PluginKind.Panel },
-			"F2 the Plug-ins list is the frame itself; the Hex Editor is the one built-in tool and is not part of the frame core");
-		Check(AppVersion.Value == "1.0.6" && PluginApi.Version == 1 && PluginManifest.Schema == "is2l-plugin/1" && PluginSignature.Schema == "is2l-plugin-sig/1"
+		Check(dupes.Count == 0 && all.All(p => PluginManifest.IdOk(p.Id)) && all.Count == 6, $"F1 the frame has six built-in rows with unique, valid ids ({string.Join(", ", all.Select(p => p.Id))})");
+		Check(all.Count(p => p.Core) == 1 && BuiltinPlugins.Find(FrameBuiltins.PluginsId) is { Core: true } && new[] { FrameBuiltins.HexId, FrameBuiltins.FilesId, FrameBuiltins.ReId, FrameBuiltins.MemoryId, FrameBuiltins.ScriptsId }.All(id => BuiltinPlugins.Find(id) is { Core: false, Kind: PluginKind.Panel }),
+			"F2 the Plug-ins list is the frame itself; the five built-in tools are panels and not part of the frame core");
+		Check(AppVersion.Value == "1.0.6" && PluginApi.Version == 2 && PluginManifest.Schema == "is2l-plugin/1" && PluginManifest.Schema2 == "is2l-plugin/2" && PluginSignature.Schema == "is2l-plugin-sig/1"
 			&& PluginUpdates.Schema == "is2l-plugin-index/1" && PluginStore.Extension == ".is2lplug" && PluginSignature.Algorithm == "ecdsa-p256-sha256",
 			"F3 the frame version, API version, schema names, package extension and signature algorithm are the shared format's");
 		var store = new PluginStore(root);
@@ -117,7 +137,7 @@ public static class Program
 			"F4 a fresh frame lists every built-in, all shown, nothing installed, no problem");
 		var msg = reg.SetShown(FrameBuiltins.HexId, false);
 		var rows = FramePanelRows.Rows(reg, []);
-		Check(!reg.IsShown(FrameBuiltins.HexId) && !reg.IsPanelShown(FrameBuiltins.HexPanel) && !reg.IsDesktopTabShown(FrameBuiltins.HexTitle) && rows.Single().Shown == false,
+		Check(!reg.IsShown(FrameBuiltins.HexId) && !reg.IsPanelShown(FrameBuiltins.HexPanel) && !reg.IsDesktopTabShown(FrameBuiltins.HexTitle) && rows.Single(r => r.Key == FrameBuiltins.HexPanel).Shown == false,
 			$"F5 hiding the Hex Editor hides its panel and its tab ({msg})");
 		Check(!new PluginRegistry(store, Desktop).IsShown(FrameBuiltins.HexId), "F6 a hidden plug-in stays hidden after a restart (state.json)");
 		var coreMsg = reg.SetShown(FrameBuiltins.PluginsId, false);
@@ -127,7 +147,7 @@ public static class Program
 		Check(!removeCore.Ok && !removeTool.Ok && removeTool.Message.Contains("can be hidden, but not removed", StringComparison.Ordinal) && reg.Rows().Count == all.Count,
 			$"F8 a built-in cannot be removed ({removeTool.Message})");
 		reg.ShowAll();
-		Check(reg.IsShown(FrameBuiltins.HexId) && FramePanelRows.Rows(reg, []).Single().Shown, "F9 Show all brings every hidden plug-in back");
+		Check(reg.IsShown(FrameBuiltins.HexId) && FramePanelRows.Rows(reg, []).Single(r => r.Key == FrameBuiltins.HexPanel).Shown, "F9 Show all brings every hidden plug-in back");
 		var badState = Path.Combine(store.Root, PluginStore.StateFile);
 		File.WriteAllText(badState, "{ not json");
 		var reg3 = new PluginRegistry(store, Desktop);
@@ -204,7 +224,7 @@ public static class Program
 		Check(!reserved.Ok && !device.Ok && !upper.Ok, $"P19 an id the frame keeps for itself, a device name and an id with capitals are refused ({reserved.Message})");
 		var noAssembly = PluginManifest.Parse(Manifest("my.panel", "1.0.0", "panel", NoteFiles));
 		var badKind = PluginManifest.Parse(Manifest("my.kind", "1.0.0", "widget", NoteFiles));
-		var badSchema = PluginManifest.Parse(Manifest("my.schema", "1.0.0", "data", NoteFiles).Replace("is2l-plugin/1", "is2l-plugin/2", StringComparison.Ordinal));
+		var badSchema = PluginManifest.Parse(Manifest("my.schema", "1.0.0", "data", NoteFiles).Replace("is2l-plugin/1", "is2l-plugin/9", StringComparison.Ordinal));
 		Check(noAssembly.Manifest is null && badKind.Manifest is null && badSchema.Manifest is null && badSchema.Error!.Contains("schema", StringComparison.Ordinal),
 			$"P20 a panel plug-in without an assembly, an unknown kind and another schema are refused ({noAssembly.Error}; {badKind.Error}; {badSchema.Error})");
 		var otherHead = Add(store, Data("my.phone", "1.0.0", ",\"heads\":[\"android\"]"));
@@ -391,54 +411,56 @@ public static class Program
 		LoadedPanel[] panels = [Panel("my.one", "a", "One A"), Panel("my.one", "b", "One B"), Panel("my.two", "main", "Two"), Panel("my.three", "main", "Three")];
 		IReadOnlyList<OrderRow> Rows() => FramePanelRows.Rows(reg, panels);
 		List<string> Keys() => reg.ArrangedRows(Rows()).Select(r => r.Key).ToList();
-		string[] natural = [FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main", "my.three:main"];
-		Check(Keys().SequenceEqual(natural) && reg.Order.Count == 0, $"O1 with nothing saved the panels stand in the built-in order: the built-in tool, then the added panels as they load ({string.Join(",", Keys())})");
-		var down = reg.MoveRow(Rows(), FrameBuiltins.HexPanel, OrderStep.Down);
-		Check(Keys().SequenceEqual(["my.one:a", FrameBuiltins.HexPanel, "my.one:b", "my.two:main", "my.three:main"]), $"O2 Move down moves one panel one place ({down})");
-		var bottom = reg.MoveRow(Rows(), "my.one:a", OrderStep.Bottom);
-		Check(Keys().SequenceEqual([FrameBuiltins.HexPanel, "my.one:b", "my.two:main", "my.three:main", "my.one:a"]), $"O3 Move to bottom puts a panel last ({bottom})");
-		var top = reg.MoveRow(Rows(), "my.three:main", OrderStep.Top);
-		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:b", "my.two:main", "my.one:a"]), $"O4 Move to top puts a panel first ({top})");
+		const string H = FrameBuiltins.HexPanel, Fi = FrameBuiltins.FilesPanel, Re = FrameBuiltins.RePanel, Me = FrameBuiltins.MemoryPanel, Sc = FrameBuiltins.ScriptsPanel;
+		const string A = "my.one:a", B = "my.one:b", Two = "my.two:main", Three = "my.three:main";
+		string[] natural = [H, Fi, Re, Me, Sc, A, B, Two, Three];
+		Check(Keys().SequenceEqual(natural) && reg.Order.Count == 0, $"O1 with nothing saved the panels stand in the built-in order: the built-in tools, then the added panels as they load ({string.Join(",", Keys())})");
+		var down = reg.MoveRow(Rows(), Sc, OrderStep.Down);
+		Check(Keys().SequenceEqual([H, Fi, Re, Me, A, Sc, B, Two, Three]), $"O2 Move down moves one panel one place ({down})");
+		var bottom = reg.MoveRow(Rows(), A, OrderStep.Bottom);
+		Check(Keys().SequenceEqual([H, Fi, Re, Me, Sc, B, Two, Three, A]), $"O3 Move to bottom puts a panel last ({bottom})");
+		var top = reg.MoveRow(Rows(), Three, OrderStep.Top);
+		Check(Keys().SequenceEqual([Three, H, Fi, Re, Me, Sc, B, Two, A]), $"O4 Move to top puts a panel first ({top})");
 		var saved = Keys();
-		var edge = reg.MoveRow(Rows(), "my.three:main", OrderStep.Up);
+		var edge = reg.MoveRow(Rows(), Three, OrderStep.Up);
 		var absent = reg.MoveRow(Rows(), "my.nothing:main", OrderStep.Up);
 		Check(edge.Contains("already first", StringComparison.Ordinal) && absent.Contains("is not a panel", StringComparison.Ordinal) && Keys().SequenceEqual(saved), $"O5 moving the first panel up or an unknown panel changes nothing ({edge} | {absent})");
 		Check(new PluginRegistry(store, Desktop).ArrangedRows(Rows()).Select(r => r.Key).SequenceEqual(saved), "O6 the saved order survives a restart (state.json)");
 		var arrangedPanels = FramePanelRows.Arranged(reg, panels).Select(p => p.Key).ToList();
 		Check(arrangedPanels.SequenceEqual(saved), "O7 the tab row is built from the same order the rows report");
-		var drag = reg.MoveRowBefore(Rows(), "my.one:a", "my.one:b");
-		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main"]), $"O8 dragging a panel drops it before the panel it was dropped on ({drag})");
-		var dragEnd = reg.MoveRowBefore(Rows(), "my.three:main", null);
-		Check(Keys().SequenceEqual([FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main", "my.three:main"]) && reg.Order.Count == 0, $"O9 dragging back to the built-in order saves nothing ({dragEnd})");
-		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		var drag = reg.MoveRowBefore(Rows(), A, B);
+		Check(Keys().SequenceEqual([Three, H, Fi, Re, Me, Sc, A, B, Two]), $"O8 dragging a panel drops it before the panel it was dropped on ({drag})");
+		var dragEnd = reg.MoveRowBefore(Rows(), Three, null);
+		Check(Keys().SequenceEqual(natural) && reg.Order.Count == 0, $"O9 dragging back to the built-in order saves nothing ({dragEnd})");
+		reg.MoveRow(Rows(), Two, OrderStep.Top);
 		reg.SetShown("my.one", false);
 		var hiddenKeys = reg.ArrangedRows(Rows()).Where(r => !r.Shown).Select(r => r.Key).ToList();
-		reg.MoveRow(Rows(), "my.three:main", OrderStep.Up);
+		reg.MoveRow(Rows(), Three, OrderStep.Up);
 		reg.SetShown("my.one", true);
 		var afterShow = Keys();
-		Check(hiddenKeys.SequenceEqual(["my.one:a", "my.one:b"]) && afterShow.IndexOf("my.one:a") < afterShow.IndexOf("my.one:b") && afterShow.Count == 5 && afterShow[0] == "my.two:main",
+		Check(hiddenKeys.SequenceEqual([A, B]) && afterShow.IndexOf(A) < afterShow.IndexOf(B) && afterShow.Count == natural.Length && afterShow[0] == Two,
 			$"O10 hidden panels keep a place in the order and come back in it ({string.Join(",", afterShow)})");
 		reg.ResetOrder();
 		reg.SetFavourite("my.three", true);
-		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main"]), "O11 a favourite plug-in's panel leads the tab row");
-		var above = reg.MoveRow(Rows(), FrameBuiltins.HexPanel, OrderStep.Up);
-		var below = reg.MoveRow(Rows(), "my.three:main", OrderStep.Down);
-		Check(above.Contains("not a favourite", StringComparison.Ordinal) && below.Contains("is a favourite", StringComparison.Ordinal) && Keys()[0] == "my.three:main", $"O12 a panel that is not a favourite cannot pass a favourite, and a favourite cannot drop below ({above} | {below})");
-		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		Check(Keys().SequenceEqual([Three, H, Fi, Re, Me, Sc, A, B, Two]), "O11 a favourite plug-in's panel leads the tab row");
+		var above = reg.MoveRow(Rows(), H, OrderStep.Up);
+		var below = reg.MoveRow(Rows(), Three, OrderStep.Down);
+		Check(above.Contains("not a favourite", StringComparison.Ordinal) && below.Contains("is a favourite", StringComparison.Ordinal) && Keys()[0] == Three, $"O12 a panel that is not a favourite cannot pass a favourite, and a favourite cannot drop below ({above} | {below})");
+		reg.MoveRow(Rows(), Two, OrderStep.Top);
 		var reset = reg.ResetOrder();
-		Check(Keys().SequenceEqual(["my.three:main", FrameBuiltins.HexPanel, "my.one:a", "my.one:b", "my.two:main"]) && reg.Order.Count == 0 && reg.Favourites.Count == 1, $"O13 Reset order puts the built-in order back and keeps the stars ({reset})");
-		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
+		Check(Keys().SequenceEqual([Three, H, Fi, Re, Me, Sc, A, B, Two]) && reg.Order.Count == 0 && reg.Favourites.Count == 1, $"O13 Reset order puts the built-in order back and keeps the stars ({reset})");
+		reg.MoveRow(Rows(), Two, OrderStep.Top);
 		var resetAll = reg.ResetOrder(true);
 		Check(Keys().SequenceEqual(natural) && reg.Favourites.Count == 0, $"O14 Reset order and un-star all gives exactly the built-in layout ({resetAll})");
-		reg.MoveRow(Rows(), "my.two:main", OrderStep.Top);
-		reg.MoveRow(Rows(), "my.three:main", OrderStep.Top);
+		reg.MoveRow(Rows(), Two, OrderStep.Top);
+		reg.MoveRow(Rows(), Three, OrderStep.Top);
 		var before = reg.Order.ToList();
 		reg.Remove("my.two");
-		Check(before.Contains("my.two:main") && !reg.Order.Any(k => k.StartsWith("my.two:", StringComparison.Ordinal)) && reg.Order.Contains("my.three:main"), "O15 removing a plug-in forgets its panels' saved places and keeps the others");
-		var found = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "one").Select(p => p.Key).ToList();
+		Check(before.Contains(Two) && !reg.Order.Any(k => k.StartsWith("my.two:", StringComparison.Ordinal)) && reg.Order.Contains(Three), "O15 removing a plug-in forgets its panels' saved places and keeps the others");
+		var found = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "MY.ONE").Select(p => p.Key).ToList();
 		var byTitle = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "HEX").Select(p => p.Key).ToList();
 		var none = FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), "zzz");
-		Check(found.SequenceEqual(["my.one:a", "my.one:b"]) && byTitle.SequenceEqual([FrameBuiltins.HexPanel]) && none.Count == 0 && FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), " ").Count == 5,
+		Check(found.SequenceEqual([A, B]) && byTitle.SequenceEqual([H]) && none.Count == 0 && FramePanelRows.Matching(FramePanelRows.Natural(reg, panels), " ").Count == natural.Length,
 			"O16 the panel search matches titles and ids without regard to case; an empty search shows every panel");
 		Check(PanelOrder.TryStep("TOP", out var step) && step == OrderStep.Top && !PanelOrder.TryStep("sideways", out _), "O17 the command line takes up, down, top and bottom and nothing else");
 	}
@@ -492,7 +514,7 @@ public static class Program
 		{
 			BuiltinPlugins.UseForTests(null);
 		}
-		Check(PluginParts.PartAssemblies.Count == 0 && BuiltinPlugins.All.Count == 2, "R7 the Dev Kit itself ships no replaceable part and no content row");
+		Check(PluginParts.PartAssemblies.Count == 0 && BuiltinPlugins.All.Count == FrameBuiltins.Rows.Count && BuiltinPlugins.All.All(p => p.Core || p.Kind == PluginKind.Panel), "R7 the Dev Kit itself ships no replaceable part and no content row");
 	}
 
 	private static void Loader(string root, string? example)
@@ -535,12 +557,12 @@ public static class Program
 		host.LoadAll();
 		Check(added.Ok && host.Panels.Count == 1 && host.Panels[0] is { PluginId: "example.hello-panel", Spec.Id: "hello", Spec.Title: "Hello plug-in" } && host.Scripts.Count == 0,
 			$"L4 the packed hello-panel example installs from its file and registers its one panel ({added.Message})");
-		Check(host.Log.Any(l => l.Contains("registered on desktop, frame 1.0.6, API 1", StringComparison.Ordinal)) && host.Log.Any(l => l.EndsWith("1.0.0: loaded", StringComparison.Ordinal))
+		Check(host.Log.Any(l => l.Contains("registered on desktop, frame 1.0.6, API 2", StringComparison.Ordinal)) && host.Log.Any(l => l.EndsWith("1.0.0: loaded", StringComparison.Ordinal))
 			&& Directory.Exists(Path.Combine(real.Store.Root, "data", "example.hello-panel")),
 			$"L5 the example saw the head, the frame version and the API version through the SDK, and got its own data folder ({string.Join(" | ", host.Log)})");
 		var rows = FramePanelRows.Rows(real, host.Panels);
-		Check(rows.Count == 2 && rows[1] is { Key: "example.hello-panel:hello", PluginId: "example.hello-panel", Shown: true } && asked == 0,
-			"L6 its panel is the second tab, after the built-in tool, and nothing was read from the host before the panel asked");
+		Check(rows.Count == 6 && rows[5] is { Key: "example.hello-panel:hello", PluginId: "example.hello-panel", Shown: true } && asked == 0,
+			"L6 its panel is the sixth tab, after the five built-in tools, and nothing was read from the host before the panel asked");
 	}
 
 	private static void Hex(string root)
