@@ -324,6 +324,16 @@ public:
 	void printMessage(const string &) const override {}
 };
 
+struct ActionPeek : public ActionGroup {
+	static void arm(Action *a, int depth) {
+		if (a == nullptr || depth > 64) return;
+		a->*(&ActionPeek::breakpoint) |= Action::break_action;
+		ActionGroup *g = dynamic_cast<ActionGroup *>(a);
+		if (g == nullptr) return;
+		for (Action *c : g->*(&ActionPeek::list)) arm(c, depth + 1);
+	}
+};
+
 bool readable_path(const std::string &p) {
 	if (p.empty()) return false;
 	std::ifstream f(p, std::ios::binary);
@@ -355,8 +365,13 @@ is2l_re_status decompile(is2l_re_language *lang, const is2l_re_host *host, uint6
 		}
 		Action *act = arch.allacts.getCurrent();
 		act->reset(*fd);
-		int4 r = act->perform(*fd);
-		if (r < 0) return IS2L_RE_ERROR;
+		ActionPeek::arm(act, 0);
+		int4 r;
+		while ((r = act->perform(*fd)) < 0) {
+			if (cancel != nullptr && cancel->flag.load()) return IS2L_RE_CANCELLED;
+			if (run.timed && std::chrono::steady_clock::now() > run.deadline) return IS2L_RE_LIMIT;
+			if (run.over_memory()) return IS2L_RE_LIMIT;
+		}
 		if (run.over_memory_now()) return IS2L_RE_LIMIT;
 		if (run.timed && std::chrono::steady_clock::now() > run.deadline) return IS2L_RE_LIMIT;
 		std::ostringstream o;

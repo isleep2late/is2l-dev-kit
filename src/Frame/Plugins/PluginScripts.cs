@@ -13,6 +13,7 @@ public static class PluginScripts
 
 	public static IEnumerable<ScriptEntry> Entries(PluginRegistry registry)
 	{
+		var consent = new PluginConsent(registry.Store.Root);
 		foreach (var kind in Hosts)
 		{
 			foreach (var plugin in registry.Active(kind))
@@ -21,7 +22,7 @@ public static class PluginScripts
 					continue;
 				foreach (var item in list.EnumerateArray())
 				{
-					var entry = Entry(plugin, item);
+					var entry = Entry(plugin, item, consent.Granted(plugin.Manifest));
 					if (entry is not null)
 						yield return entry;
 				}
@@ -29,7 +30,7 @@ public static class PluginScripts
 		}
 	}
 
-	public static ScriptEntry? Entry(InstalledPlugin plugin, JsonElement item)
+	public static ScriptEntry? Entry(InstalledPlugin plugin, JsonElement item, IReadOnlyCollection<string> granted)
 	{
 		string? path = item.ValueKind == JsonValueKind.String ? item.GetString()
 			: item.ValueKind == JsonValueKind.Object && item.TryGetProperty("path", out var p) ? p.GetString() : null;
@@ -43,8 +44,8 @@ public static class PluginScripts
 		var id = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var i) ? i.GetString() : null;
 		var title = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("title", out var t) ? t.GetString() : null;
 		id ??= plugin.Manifest.Id + "." + Path.GetFileNameWithoutExtension(path);
-		var granted = plugin.Manifest.Permissions.Where(ScriptGrantable.Contains).ToList();
-		return new ScriptEntry(id, title ?? id, plugin.Manifest.Id, full, granted);
+		var allowed = plugin.Manifest.Permissions.Where(p => ScriptGrantable.Contains(p) && granted.Contains(p)).ToList();
+		return new ScriptEntry(id, title ?? id, plugin.Manifest.Id, full, allowed);
 	}
 
 	public static readonly IReadOnlyList<string> ScriptGrantable =

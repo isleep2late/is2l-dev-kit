@@ -68,6 +68,14 @@ public sealed class PluginConsent
 		}
 	}
 
+	public static IReadOnlyList<string> WithoutConsent { get; } =
+	[
+		Permissions.FilesPick,
+		Permissions.FilesWorkspace,
+		Permissions.ProcessExternal,
+		Permissions.Native,
+	];
+
 	public IReadOnlyList<string> Granted(PluginManifest m, IReadOnlySet<string>? alsoRevoked = null)
 	{
 		if (!Approved(m))
@@ -75,7 +83,8 @@ public sealed class PluginConsent
 		var off = Revoked.ToHashSet(StringComparer.Ordinal);
 		if (alsoRevoked is not null)
 			off.UnionWith(alsoRevoked);
-		return PluginHost2.Granted(m, off);
+		var granted = PluginHost2.Granted(m, off);
+		return m.SchemaVersion >= 2 ? granted : granted.Where(p => WithoutConsent.Contains(p, StringComparer.Ordinal)).ToList();
 	}
 
 	public IReadOnlyList<InstalledPlugin> Pending(IEnumerable<InstalledPlugin> plugins) =>

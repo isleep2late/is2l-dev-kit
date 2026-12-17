@@ -210,7 +210,11 @@ public sealed class RePanel : UserControl
 
 	async Task InstallGhidra()
 	{
-		if (bench.DetectGhidra() is { } found) { status.Text = $"Ghidra {found.Version} is already installed in {found.Folder}."; return; }
+		if (bench.DetectGhidra() is { } found)
+		{
+			status.Text = $"Ghidra {found.Version} is already installed in {found.Folder}." + (bench.DetectJava() is { } jr ? $" Java {(jr.Major > 0 ? jr.Major.ToString() : "(unknown version)")} in {jr.Home}." : $" No Java {GhidraBridge.JavaMajorNeeded}+ runtime was found; install a JDK or set JAVA_HOME before opening Ghidra.");
+			return;
+		}
 		var plan = bench.GhidraPlan();
 		var window = new Window { Title = "Install Ghidra", Width = 520, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
 		var yes = false;

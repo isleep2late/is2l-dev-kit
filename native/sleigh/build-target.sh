@@ -20,7 +20,15 @@ case "$target" in
     link_extra="-lz -static-libstdc++ -Wl,-z,max-page-size=16384";;
   windows-x64)
     cxx="${CXX:-x86_64-w64-mingw32-g++}"; ext=dll
-    zlib="${ZLIB_MINGW:?set ZLIB_MINGW to a mingw zlib prefix}"
+    zlib="${ZLIB_MINGW:-}"
+    if [ -z "$zlib" ]; then
+      for z in /usr/x86_64-w64-mingw32 /usr/x86_64-w64-mingw32/sys-root/mingw /mingw64 /ucrt64; do
+        [ -f "$z/include/zlib.h" ] && { zlib="$z"; break; }
+      done
+    fi
+    [ -n "$zlib" ] || { echo "build-target.sh windows-x64: no mingw zlib found; set ZLIB_MINGW to a prefix holding include/zlib.h and lib/libz.a" >&2; exit 2; }
+    [ -f "$zlib/include/zlib.h" ] || { echo "build-target.sh windows-x64: ZLIB_MINGW=$zlib has no include/zlib.h" >&2; exit 2; }
+    { [ -f "$zlib/lib/libz.a" ] || [ -f "$zlib/lib/libzlibstatic.a" ]; } || { echo "build-target.sh windows-x64: ZLIB_MINGW=$zlib has no lib/libz.a" >&2; exit 2; }
     inc="$inc -I$zlib/include"
     link_extra="$here/is2l_sleigh.def -Wl,--exclude-all-symbols -L$zlib/lib -Wl,-Bstatic -lz -static-libgcc -static-libstdc++ -Wl,-Bdynamic -lpsapi";;
   ios-arm64-static|iossim-arm64-static)

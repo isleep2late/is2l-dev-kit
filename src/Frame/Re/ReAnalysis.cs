@@ -161,11 +161,25 @@ public sealed partial class ReProject
 		var id = thumb ? ThumbLanguage?.Id : Language?.Id;
 		if (lang is null || id is null) return null;
 		var opts = new ReOptions(id) { Count = count };
-		var d = await _re.DisasmAsync(lang, Image, pc, opts, ReLimits.Default, ct);
-		if (d.Value is not { Count: > 0 } list) return null;
-		var p = await _re.LiftPcodeAsync(lang, Image, pc, opts with { Count = list.Count }, ReLimits.Default, ct);
+		IReadOnlyList<ReInstruction> list;
+		IReadOnlyList<RePcodeOp> pcode;
+		if (_re is SleighRe sleigh)
+		{
+			var both = await sleigh.DisasmWithPcodeAsync(lang, Image, pc, opts, ReLimits.Default, ct);
+			if (both.Value.Instructions is not { Count: > 0 } l1) return null;
+			list = l1;
+			pcode = both.Value.Pcode ?? [];
+		}
+		else
+		{
+			var d = await _re.DisasmAsync(lang, Image, pc, opts, ReLimits.Default, ct);
+			if (d.Value is not { Count: > 0 } l2) return null;
+			list = l2;
+			var p = await _re.LiftPcodeAsync(lang, Image, pc, opts with { Count = list.Count }, ReLimits.Default, ct);
+			pcode = p.Value ?? [];
+		}
 		var byAddr = new Dictionary<ulong, List<string>>();
-		foreach (var op in p.Value ?? [])
+		foreach (var op in pcode)
 		{
 			if (!byAddr.TryGetValue(op.Address, out var l)) byAddr[op.Address] = l = [];
 			l.Add(op.Text);

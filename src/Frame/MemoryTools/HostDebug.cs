@@ -76,11 +76,17 @@ public sealed class HostDebugHook : IDebugHook, IDisposable
 	private void OnStopped(object? s, EventArgs e) => Stopped?.Invoke(this, e);
 	private void OnResumed(object? s, EventArgs e) => Resumed?.Invoke(this, e);
 
+	public static VerbReply NoBackend(string system, string what) =>
+		new(false, PluginApi.Unsupported, JsonSerializer.SerializeToElement(new Dictionary<string, object?>
+		{
+			["reason"] = $"not supported by this core: the {system} core in this build exports no {what}",
+		}));
+
 	public Task<VerbReply> BreakAsync(ulong address, string kind, CancellationToken cancellationToken) =>
-		Backend() is { } b ? b.BreakAsync(address, kind, cancellationToken) : Task.FromResult(VerbReply.NotSupported);
+		Backend() is { } b ? b.BreakAsync(address, kind, cancellationToken) : Task.FromResult(NoBackend(memory.System, "breakpoints"));
 
 	public Task<VerbReply> StepAsync(int count, CancellationToken cancellationToken) =>
-		Backend() is { } b ? b.StepAsync(count, cancellationToken) : Task.FromResult(VerbReply.NotSupported);
+		Backend() is { } b ? b.StepAsync(count, cancellationToken) : Task.FromResult(NoBackend(memory.System, "single-step"));
 
 	public Task<IReadOnlyDictionary<string, ulong>?> RegsAsync(CancellationToken cancellationToken) =>
 		Backend() is { } b ? b.RegsAsync(cancellationToken) : Task.FromResult<IReadOnlyDictionary<string, ulong>?>(null);
@@ -89,8 +95,19 @@ public sealed class HostDebugHook : IDebugHook, IDisposable
 	{
 		if (Backend() is { } b)
 			return await b.WatchAsync(address, length, rw, cancellationToken).ConfigureAwait(false);
-		if (rw != "w" || length is <= 0 or > 4096)
-			return VerbReply.NotSupported;
+		if (rw is "clear" or "-")
+		{
+			int removed;
+			lock (softWatches)
+				removed = softWatches.RemoveAll(w => w.Address == address && w.Length == length);
+			return removed > 0
+				? new VerbReply(true, "ok", JsonSerializer.SerializeToElement(new Dictionary<string, object?> { ["address"] = address, ["len"] = length, ["rw"] = "clear" }))
+				: new VerbReply(false, "not-found", null);
+		}
+		if (rw != "w")
+			return NoBackend(memory.System, "read or execute watchpoints; only frame-polled write watches (rw w) work here");
+		if (length is <= 0 or > 4096)
+			return new VerbReply(false, "bad-args", null);
 		var now = await memory.ReadAsync(address, length, cancellationToken).ConfigureAwait(false);
 		if (now is null)
 			return new VerbReply(false, "unmapped", null);
@@ -121,23 +138,26 @@ public sealed class HostDebugHook : IDebugHook, IDisposable
 		}
 	}
 
-	public async Task<VerbReply> RouteAsync(string verb, JsonElement args, CancellationToken token)
+	public Task<VerbReply> RouteAsync(string verb, JsonElement args, CancellationToken token) => RouteAsync(this, verb, args, token);
+
+	public static async Task<VerbReply> RouteAsync(IDebugHook hook, string verb, JsonElement args, CancellationToken token)
 	{
-		ulong Addr() => args.TryGetProperty("addr", out var a) ? a.ValueKind == JsonValueKind.String && MemoryValues.TryParseAddress(a.GetString(), out var x) ? x : a.ValueKind == JsonValueKind.Number ? a.GetUInt64() : 0 : 0;
-		string Str(string k, string d) => args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? d : d;
-		int Int(string k, int d) => args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : d;
+		var obj = args.ValueKind == JsonValueKind.Object;
+		ulong Addr() => obj && args.TryGetProperty("addr", out var a) ? a.ValueKind == JsonValueKind.String && MemoryValues.TryParseAddress(a.GetString(), out var x) ? x : a.ValueKind == JsonValueKind.Number && a.TryGetUInt64(out var n) ? n : 0 : 0;
+		string Str(string k, string d) => obj && args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? d : d;
+		int Int(string k, int d) => obj && args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : d;
 		switch (verb)
 		{
 			case DebugVerbs.Break:
-				return await BreakAsync(Addr(), Str("kind", "exec"), token).ConfigureAwait(false);
+				return await hook.BreakAsync(Addr(), Str("kind", "exec"), token).ConfigureAwait(false);
 			case DebugVerbs.Step:
-				return await StepAsync(Int("count", 1), token).ConfigureAwait(false);
+				return await hook.StepAsync(Int("count", 1), token).ConfigureAwait(false);
 			case DebugVerbs.Regs:
-				return await RegsAsync(token).ConfigureAwait(false) is { } r
+				return await hook.RegsAsync(token).ConfigureAwait(false) is { } r
 					? new VerbReply(true, "ok", JsonSerializer.SerializeToElement(r))
-					: VerbReply.NotSupported;
+					: NoBackend(hook is HostDebugHook h ? h.memory.System : "running", "register read");
 			case DebugVerbs.Watch:
-				return await WatchAsync(Addr(), Int("len", 1), Str("rw", "w"), token).ConfigureAwait(false);
+				return await hook.WatchAsync(Addr(), Int("len", 1), Str("rw", "w"), token).ConfigureAwait(false);
 			default:
 				return VerbReply.NotSupported;
 		}

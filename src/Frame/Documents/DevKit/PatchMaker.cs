@@ -163,6 +163,10 @@ public static class PatchMaker
 		return o.ToArray();
 	}
 
+	const int BpsHashBits = 20;
+	const int BpsChain = 48;
+	const int BpsMinCopy = 6;
+
 	public static byte[] MakeBps(ReadOnlySpan<byte> source, ReadOnlySpan<byte> target)
 	{
 		using var o = new MemoryStream();
@@ -170,29 +174,117 @@ public static class PatchMaker
 		WriteVar(o, (ulong)source.Length);
 		WriteVar(o, (ulong)target.Length);
 		WriteVar(o, 0);
+		var size = 1 << BpsHashBits;
+		var headS = new int[size];
+		var headT = new int[size];
+		Array.Fill(headS, -1);
+		Array.Fill(headT, -1);
+		var prevS = new int[Math.Max(source.Length, 1)];
+		var prevT = new int[Math.Max(target.Length, 1)];
+		for (var k = 0; k + 4 <= source.Length; k++)
+		{
+			var h = Hash4(source, k);
+			prevS[k] = headS[h];
+			headS[h] = k;
+		}
+		long sourceRel = 0;
+		long targetRel = 0;
+		var indexed = 0;
+		var literal = -1;
 		var i = 0;
 		while (i < target.Length)
 		{
-			var start = i;
-			if (i < source.Length && source[i] == target[i])
+			for (; indexed < i && indexed + 4 <= target.Length; indexed++)
 			{
-				while (i < target.Length && i < source.Length && source[i] == target[i])
-					i++;
-				WriteVar(o, (ulong)(((i - start - 1) << 2) | 0));
+				var h = Hash4(target, indexed);
+				prevT[indexed] = headT[h];
+				headT[h] = indexed;
+			}
+			var readLen = 0;
+			while (i + readLen < target.Length && i + readLen < source.Length && source[i + readLen] == target[i + readLen])
+				readLen++;
+			int copyS = 0, atS = -1, copyT = 0, atT = -1;
+			if (i + 4 <= target.Length)
+			{
+				var h = Hash4(target, i);
+				var n = 0;
+				for (var c = headS[h]; c >= 0 && n < BpsChain; c = prevS[c], n++)
+				{
+					var l = 0;
+					while (c + l < source.Length && i + l < target.Length && source[c + l] == target[i + l])
+						l++;
+					if (l > copyS || (l == copyS && Math.Abs(c - sourceRel) < Math.Abs(atS - sourceRel)))
+					{
+						copyS = l;
+						atS = c;
+					}
+				}
+				n = 0;
+				for (var c = headT[h]; c >= 0 && n < BpsChain; c = prevT[c], n++)
+				{
+					var l = 0;
+					while (i + l < target.Length && target[c + l] == target[i + l])
+						l++;
+					if (l > copyT)
+					{
+						copyT = l;
+						atT = c;
+					}
+				}
+			}
+			var best = Math.Max(copyS, copyT);
+			if (readLen >= 1 && readLen + 2 >= best)
+			{
+				FlushLiteral(o, target, ref literal, i);
+				WriteVar(o, (ulong)(((long)readLen - 1) << 2));
+				i += readLen;
+			}
+			else if (best >= BpsMinCopy)
+			{
+				FlushLiteral(o, target, ref literal, i);
+				if (copyS >= copyT)
+				{
+					WriteVar(o, (ulong)(((long)copyS - 1) << 2 | 2));
+					WriteSigned(o, atS - sourceRel);
+					sourceRel = atS + copyS;
+					i += copyS;
+				}
+				else
+				{
+					WriteVar(o, (ulong)(((long)copyT - 1) << 2 | 3));
+					WriteSigned(o, atT - targetRel);
+					targetRel = atT + copyT;
+					i += copyT;
+				}
 			}
 			else
 			{
-				while (i < target.Length && !(i < source.Length && source[i] == target[i] && Matches(source, target, i, 4)))
-					i++;
-				WriteVar(o, (ulong)(((i - start - 1) << 2) | 1));
-				o.Write(target[start..i]);
+				if (literal < 0)
+					literal = i;
+				i++;
 			}
 		}
+		FlushLiteral(o, target, ref literal, i);
 		WriteLe32(o, Checksums.Crc32(source));
 		WriteLe32(o, Checksums.Crc32(target));
 		WriteLe32(o, Checksums.Crc32(o.ToArray()));
 		return o.ToArray();
 	}
+
+	static void FlushLiteral(Stream o, ReadOnlySpan<byte> target, ref int literal, int end)
+	{
+		if (literal < 0)
+			return;
+		WriteVar(o, (ulong)(((long)(end - literal) - 1) << 2 | 1));
+		o.Write(target[literal..end]);
+		literal = -1;
+	}
+
+	static void WriteSigned(Stream o, long delta) =>
+		WriteVar(o, (ulong)(Math.Abs(delta) << 1 | (delta < 0 ? 1L : 0L)));
+
+	static int Hash4(ReadOnlySpan<byte> b, int at) =>
+		(int)((System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(b[at..]) * 2654435761u) >> (32 - BpsHashBits));
 
 	public static PatchResult ApplyToFile(string patchPath, string sourcePath, string outputPath, CancellationToken ct = default)
 	{
@@ -204,14 +296,6 @@ public static class PatchMaker
 			result = RomPatch.Apply(patch, src, dst, null, ct, long.MaxValue / 4);
 		File.Move(tmp, outputPath, true);
 		return result;
-	}
-
-	static bool Matches(ReadOnlySpan<byte> s, ReadOnlySpan<byte> t, int at, int n)
-	{
-		for (var k = 0; k < n; k++)
-			if (at + k >= s.Length || at + k >= t.Length || s[at + k] != t[at + k])
-				return at + k >= t.Length;
-		return true;
 	}
 
 	static bool AllSame(ReadOnlySpan<byte> s)

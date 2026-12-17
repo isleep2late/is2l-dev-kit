@@ -118,7 +118,7 @@ public sealed partial class ScriptRuntime : IDisposable
 			core.Reset += reset;
 			unbind.Add(() => core.Reset -= reset);
 		}
-		if (program.Handlers.ContainsKey(ScriptEvents.Frame) && core.Video is { } video)
+		if (program.Handlers.ContainsKey(ScriptEvents.Frame))
 		{
 			EventHandler<long> frame = (_, n) =>
 			{
@@ -128,8 +128,16 @@ public sealed partial class ScriptRuntime : IDisposable
 				_ = RunHandlerAsync(ScriptEvents.Frame, program.Handlers[ScriptEvents.Frame], null, false, life.Token)
 					.ContinueWith(_ => Interlocked.Exchange(ref frameBusy, 0), TaskScheduler.Default);
 			};
-			video.FrameReady += frame;
-			unbind.Add(() => video.FrameReady -= frame);
+			if (core.Video is { } video)
+			{
+				video.FrameReady += frame;
+				unbind.Add(() => video.FrameReady -= frame);
+			}
+			else
+			{
+				core.FrameTick += frame;
+				unbind.Add(() => core.FrameTick -= frame);
+			}
 		}
 	}
 

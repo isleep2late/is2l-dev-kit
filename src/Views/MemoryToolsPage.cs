@@ -19,6 +19,7 @@ public sealed class MemoryToolsPage : ContentPage
 	readonly VerticalStackLayout watchList = new() { Spacing = 4 };
 	IDispatcherTimer? tick;
 	CancellationTokenSource? running;
+	string? lastSnapshot;
 
 	public MemoryToolsPage()
 	{
@@ -38,7 +39,7 @@ public sealed class MemoryToolsPage : ContentPage
 		root.Add(Ui.Card(hitsText));
 		root.Add(addressBox);
 		root.Add(Row(Act("Read", ReadAsync), Act("Write", WriteAsync), Act("Watch", () => { AddWatch(); return Task.CompletedTask; })));
-		root.Add(Row(Act("Hex", HexAsync), Act("Watchpoint", WatchpointAsync), Act("Breakpoint", BreakAsync)));
+		root.Add(Row(Act("Hex", HexAsync), Act("Watchpoint", WatchpointAsync), Act("Breakpoint", BreakAsync), Act("Write back", WriteBackAsync)));
 		root.Add(Ui.Card(hexText));
 		root.Add(Ui.SectionHeader("Watch list"));
 		root.Add(watchList);
@@ -160,21 +161,30 @@ public sealed class MemoryToolsPage : ContentPage
 	{
 		if (!Address(out var a))
 			return;
-		var bytes = await session.ReadBytesAsync(a, 128, CancellationToken.None);
-		if (bytes is null)
+		var path = await session.SnapshotAsync(a, 128, Path.Combine(AppPaths.AppDataDirectory, "memory", "snapshots"), CancellationToken.None);
+		var bytes = path is null ? null : await File.ReadAllBytesAsync(path);
+		if (path is null || bytes is null)
 		{
 			status.Text = MemorySession.NotRunning;
 			return;
 		}
+		lastSnapshot = path;
 		var sb = new StringBuilder();
 		for (var i = 0; i < bytes.Length; i += 8)
 			sb.Append($"{a + (ulong) i:X8} ").AppendLine(Convert.ToHexString(bytes, i, Math.Min(8, bytes.Length - i)));
 		hexText.Text = sb.ToString();
-		var dir = Path.Combine(AppPaths.AppDataDirectory, "memory", "snapshots");
-		Directory.CreateDirectory(dir);
-		var path = Path.Combine(dir, $"{string.Concat(live.System.Where(char.IsLetterOrDigit))}-{a:X8}.bin");
-		await File.WriteAllBytesAsync(path, bytes);
-		status.Text = $"Snapshot saved to {path}; open it in the Hex Editor panel to inspect.";
+		status.Text = $"Snapshot saved to {path}. Edit it in the Hex Editor panel, then tap Write back to send the changed bytes back to memory.";
+	}
+
+	async Task WriteBackAsync()
+	{
+		if (lastSnapshot is not { } path)
+		{
+			status.Text = MemorySession.NotASnapshot;
+			return;
+		}
+		var (_, message) = await MemorySession.CommitSnapshotAsync(path, null, CancellationToken.None);
+		status.Text = message;
 	}
 
 	async Task WatchpointAsync()

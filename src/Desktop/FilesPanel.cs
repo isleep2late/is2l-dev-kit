@@ -29,6 +29,7 @@ public sealed class FilesPanel : UserControl
 	HexHandOff? handOff;
 	bool busy;
 
+
 	public FilesPanel(FilesWorkbench bench, Func<string, Task> sendToHex)
 	{
 		this.bench = bench;
@@ -61,7 +62,8 @@ public sealed class FilesPanel : UserControl
 			Btn("Edit in Hex Editor", SendToHexAsync),
 			Btn("Take back Hex Editor edits", TakeBackAsync),
 			Btn("Save / Repack", bench.SaveAsync),
-			Btn("Save as…", SaveAsAsync)));
+			Btn("Save as…", SaveAsAsync),
+			Btn(Isleep2late.Files.Services.Documents.DevKit.DevKitTools.Title, OpenDevToolsAsync)));
 		root.Children.Add(new TextBlock { Text = "Notes (kept by file hash)", Foreground = TextBrush, FontSize = 13 });
 		root.Children.Add(notes);
 		root.Children.Add(Row(noteOffset, noteText, Btn("Add note", _ => Task.FromResult(bench.AddNote(noteOffset.Text ?? "", noteText.Text ?? ""))), Btn("Export notes", ct => bench.ExportNotesAsync(null, ct))));
@@ -96,7 +98,7 @@ public sealed class FilesPanel : UserControl
 		{
 			status.Text = await act(CancellationToken.None);
 		}
-		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DocumentRefusedException or InvalidDataException)
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DocumentRefusedException or InvalidDataException or InvalidOperationException)
 		{
 			status.Text = ex.Message;
 		}
@@ -126,6 +128,17 @@ public sealed class FilesPanel : UserControl
 			return "That file has no path on this computer.";
 		pathBox.Text = path;
 		return await bench.OpenAsync(path, ct);
+	}
+
+	Task<string> OpenDevToolsAsync(CancellationToken ct)
+	{
+		var path = bench.Current is null ? null : bench.StageForHex().WorkPath;
+		var window = new DevToolsWindow(path);
+		if (TopLevel.GetTopLevel(this) is Window owner)
+			window.Show(owner);
+		else
+			window.Show();
+		return Task.FromResult(path is null ? "Dev tools opened; pick a file there." : $"Dev tools opened on {Path.GetFileName(path)}.");
 	}
 
 	async Task<string> SaveAsAsync(CancellationToken ct)

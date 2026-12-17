@@ -50,6 +50,8 @@ public sealed class DebPackage
 
 	public string ControlName { get; }
 
+	public string RepackedControlName { get; private set; } = "control.tar.gz";
+
 	public Dictionary<string, byte[]> ControlFiles { get; } = new(StringComparer.Ordinal);
 
 	DebPackage(List<ArMember> members)
@@ -116,12 +118,27 @@ public sealed class DebPackage
 				w.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, "./" + name) { Mode = mode, DataStream = new MemoryStream(data) });
 			}
 		}
-		using var gz = new MemoryStream();
-		using (var z = new GZipStream(gz, CompressionLevel.Optimal, true))
+		var packed = new MemoryStream();
+		if (ControlName.EndsWith(".zst", StringComparison.Ordinal))
+		{
+			RepackedControlName = "control.tar.zst";
+			using var z = new ZstdSharp.CompressionStream(packed, 19, leaveOpen: true);
 			z.Write(tarBytes.ToArray());
+		}
+		else if (ControlName == "control.tar")
+		{
+			RepackedControlName = "control.tar";
+			packed.Write(tarBytes.ToArray());
+		}
+		else
+		{
+			RepackedControlName = "control.tar.gz";
+			using var z = new GZipStream(packed, CompressionLevel.Optimal, true);
+			z.Write(tarBytes.ToArray());
+		}
 		var members = new List<ArMember>();
 		foreach (var m in Members)
-			members.Add(m.Name == ControlName ? new ArMember("control.tar.gz", gz.ToArray()) : m);
+			members.Add(m.Name == ControlName ? new ArMember(RepackedControlName, packed.ToArray()) : m);
 		return ArArchive.Write(members);
 	}
 

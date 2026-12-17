@@ -243,6 +243,21 @@ public sealed class FilesWorkbench
 		if (outcome != SaveOutcome.Saved)
 			return parent.ReadOnly ? $"{parent.DisplayName} is read-only: {parent.Gate.Why} Go up, confirm editing it, then repack." : $"Repack {outcome.ToString().ToLowerInvariant()}.";
 		var tail = Service.Saver.LastRepackUnsigned ? " The package signature no longer matches; re-sign it before installing." : "";
+		if (parent.FormatId == "apk")
+		{
+			try
+			{
+				var stripped = DevKit.ApkV1Signature.Strip(parent.ToArray(), out var removed);
+				if (removed > 0)
+				{
+					parent.ReplaceAll(stripped, "Strip v1 signature");
+					tail = " " + DevKit.ApkV1Signature.Sentence(removed);
+				}
+			}
+			catch (InvalidDataException)
+			{
+			}
+		}
 		return $"Repacked {d.DisplayName} into {parent.DisplayName}; go up and save {parent.DisplayName} to write it.{tail}";
 	}
 

@@ -336,7 +336,7 @@ public sealed class MachOLoader : IBinaryLoader
 		if (d.Length < 32) return false;
 		var m = BinaryLoaders.U32(d, 0);
 		var mb = BinaryLoaders.U32(d, 0, true);
-		return m is 0xFEEDFACF or 0xFEEDFACE || (mb == 0xCAFEBABE && BinaryLoaders.U32(d, 4, true) is > 0 and < 32);
+		return m is 0xFEEDFACF or 0xFEEDFACE or 0xCEFAEDFE or 0xCFFAEDFE || (mb == 0xCAFEBABE && BinaryLoaders.U32(d, 4, true) is > 0 and < 32);
 	}
 
 	public BinaryImage Load(byte[] data, string fileName)
@@ -356,11 +356,13 @@ public sealed class MachOLoader : IBinaryLoader
 				if (pick < 0 || cpu == 0x0100000C) pick = off;
 			}
 			baseOff = pick;
-			note = $" (universal binary, {n} slices, showing {(BinaryLoaders.U32(d, baseOff + 4) == 0x0100000C ? "arm64" : "the first slice")})";
+			note = $" (universal binary, {n} slices, showing {(BinaryLoaders.U32(d, baseOff + 4) == 0x0100000C || BinaryLoaders.U32(d, baseOff + 4, true) == 0x0100000C ? "arm64" : "the first slice")})";
 		}
-		var is64 = BinaryLoaders.U32(d, baseOff) == 0xFEEDFACF;
-		var cputype = BinaryLoaders.U32(d, baseOff + 4);
-		var ncmds = BinaryLoaders.U32(d, baseOff + 16);
+		var magicLe = BinaryLoaders.U32(d, baseOff);
+		var be = magicLe is 0xCEFAEDFE or 0xCFFAEDFE;
+		var is64 = magicLe is 0xFEEDFACF or 0xCFFAEDFE;
+		var cputype = BinaryLoaders.U32(d, baseOff + 4, be);
+		var ncmds = BinaryLoaders.U32(d, baseOff + 16, be);
 		var cmd = baseOff + (is64 ? 32 : 28);
 		var (lang, cspec, arch) = cputype switch
 		{
@@ -368,24 +370,27 @@ public sealed class MachOLoader : IBinaryLoader
 			0x0100000C => ("AARCH64:LE:64:v8A", "AARCH64.cspec", "arm64"),
 			12 => ("ARM:LE:32:v8", "ARM.cspec", "arm"),
 			7 => ("x86:LE:32:default", "x86gcc.cspec", "i386"),
+			18 => ("PowerPC:BE:32:default", "ppc_32.cspec", "ppc"),
+			0x01000012 => ("PowerPC:BE:64:default", "ppc_64.cspec", "ppc64"),
 			_ => ((string?)null, (string?)null, $"cpu 0x{cputype:X}")
 		};
-		var img = new BinaryImage { Format = Id, Description = $"Mach-O {(is64 ? 64 : 32)}-bit {arch}{note}", LanguageId = lang, CompilerSpecHint = cspec, Data = data };
+		var img = new BinaryImage { Format = Id, Description = $"Mach-O {(is64 ? 64 : 32)}-bit {arch}{note}", LanguageId = lang, CompilerSpecHint = cspec, Data = data, BigEndian = be };
 		ulong textVm = 0;
+		ulong threadEntry = 0;
 		long entryOff = -1;
 		uint symoff = 0, nsyms = 0, stroff = 0;
 		for (var i = 0; i < Math.Min(ncmds, 4096u); i++)
 		{
 			if (cmd + 8 > d.Length) break;
-			var c = BinaryLoaders.U32(d, cmd);
-			var size = BinaryLoaders.U32(d, cmd + 4);
+			var c = BinaryLoaders.U32(d, cmd, be);
+			var size = BinaryLoaders.U32(d, cmd + 4, be);
 			if (c == 0x19 || c == 0x1)
 			{
 				var name = Encoding.ASCII.GetString(d.Slice((int)cmd + 8, 16)).TrimEnd('\0');
-				ulong vm = c == 0x19 ? BinaryLoaders.U64(d, cmd + 24) : BinaryLoaders.U32(d, cmd + 24);
-				ulong vmsize = c == 0x19 ? BinaryLoaders.U64(d, cmd + 32) : BinaryLoaders.U32(d, cmd + 28);
-				long fo = c == 0x19 ? (long)BinaryLoaders.U64(d, cmd + 40) : BinaryLoaders.U32(d, cmd + 32);
-				long fsz = c == 0x19 ? (long)BinaryLoaders.U64(d, cmd + 48) : BinaryLoaders.U32(d, cmd + 36);
+				ulong vm = c == 0x19 ? BinaryLoaders.U64(d, cmd + 24, be) : BinaryLoaders.U32(d, cmd + 24, be);
+				ulong vmsize = c == 0x19 ? BinaryLoaders.U64(d, cmd + 32, be) : BinaryLoaders.U32(d, cmd + 28, be);
+				long fo = c == 0x19 ? (long)BinaryLoaders.U64(d, cmd + 40, be) : BinaryLoaders.U32(d, cmd + 32, be);
+				long fsz = c == 0x19 ? (long)BinaryLoaders.U64(d, cmd + 48, be) : BinaryLoaders.U32(d, cmd + 36, be);
 				uint prot = BinaryLoaders.U32(d, cmd + (c == 0x19 ? 60 : 44));
 				if (name == "__TEXT") textVm = vm;
 				if (name != "__PAGEZERO" && vmsize > 0)
@@ -394,21 +399,22 @@ public sealed class MachOLoader : IBinaryLoader
 					img.Segments.Add(new ReSegment(name, vm, vmsize, baseOff + fo, fsz, (prot & 4) != 0, (prot & 2) != 0));
 				}
 			}
-			else if (c == 0x80000028) entryOff = (long)BinaryLoaders.U64(d, cmd + 8);
-			else if (c == 0x2) { symoff = BinaryLoaders.U32(d, cmd + 8); nsyms = BinaryLoaders.U32(d, cmd + 12); stroff = BinaryLoaders.U32(d, cmd + 16); }
+			else if (c == 0x80000028) entryOff = (long)BinaryLoaders.U64(d, cmd + 8, be);
+			else if (c == 0x5 && threadEntry == 0 && cputype is 18 or 0x01000012 && cmd + 24 <= d.Length) threadEntry = cputype == 18 ? BinaryLoaders.U32(d, cmd + 16, be) : BinaryLoaders.U64(d, cmd + 16, be);
+			else if (c == 0x2) { symoff = BinaryLoaders.U32(d, cmd + 8, be); nsyms = BinaryLoaders.U32(d, cmd + 12, be); stroff = BinaryLoaders.U32(d, cmd + 16, be); }
 			if (size < 8) break;
 			cmd += size;
 		}
-		var entry = entryOff >= 0 ? textVm + (ulong)entryOff : 0;
+		var entry = entryOff >= 0 ? textVm + (ulong)entryOff : threadEntry;
 		var es = is64 ? 16 : 12;
 		for (long k = 0; k < Math.Min(nsyms, 200000u); k++)
 		{
 			var o = baseOff + symoff + k * es;
 			if (o + es > d.Length) break;
-			var strx = BinaryLoaders.U32(d, o);
+			var strx = BinaryLoaders.U32(d, o, be);
 			var type = d[(int)o + 4];
 			var sect = d[(int)o + 5];
-			ulong value = is64 ? BinaryLoaders.U64(d, o + 8) : BinaryLoaders.U32(d, o + 8);
+			ulong value = is64 ? BinaryLoaders.U64(d, o + 8, be) : BinaryLoaders.U32(d, o + 8, be);
 			if ((type & 0xE0) == 0 && (type & 0x0E) == 0 && (type & 1) != 0)
 			{
 				if (BinaryImage.CString(d, baseOff + stroff + strx) is { Length: > 0 } imp) img.Imports.Add(new ReImport("", imp, 0));
@@ -422,7 +428,7 @@ public sealed class MachOLoader : IBinaryLoader
 			img.Symbols.Add(sym);
 			if ((type & 1) != 0) img.Exports.Add(sym);
 		}
-		return new BinaryImage { Format = img.Format, Description = img.Description, LanguageId = img.LanguageId, CompilerSpecHint = img.CompilerSpecHint, Data = data, Entry = entry }.With(img);
+		return new BinaryImage { Format = img.Format, Description = img.Description, LanguageId = img.LanguageId, CompilerSpecHint = img.CompilerSpecHint, Data = data, Entry = entry, BigEndian = be }.With(img);
 	}
 }
 

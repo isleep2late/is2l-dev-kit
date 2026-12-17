@@ -221,6 +221,14 @@ public sealed unsafe class SleighRe : IRe, IDisposable
 			return new ReResult<IReadOnlyList<RePcodeOp>>(r.Status, r.Value is null ? null : ParsePcode(r.Value), r.Message);
 		});
 
+	public Task<ReResult<(IReadOnlyList<ReInstruction> Instructions, IReadOnlyList<RePcodeOp> Pcode)>> DisasmWithPcodeAsync(IReLanguage language, IReBytes bytes, ulong address, ReOptions options, ReLimits limits, CancellationToken cancellationToken) =>
+		Task.Run(() =>
+		{
+			var count = (uint)Math.Max(1, options.Count);
+			var r = Invoke(language, bytes, limits, cancellationToken, (h, host, lim, c, o, n) => _pcode(h, host, address, count, lim, c, o, n));
+			return new ReResult<(IReadOnlyList<ReInstruction>, IReadOnlyList<RePcodeOp>)>(r.Status, r.Value is null ? default : (ParseInstructions(r.Value), ParsePcode(r.Value)), r.Message);
+		});
+
 	public Task<ReResult<string>> DecompileAsync(IReLanguage language, IReBytes bytes, ulong address, ReOptions options, ReLimits limits, CancellationToken cancellationToken) =>
 		Task.Run(() =>
 		{

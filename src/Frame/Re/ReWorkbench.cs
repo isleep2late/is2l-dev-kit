@@ -314,7 +314,9 @@ public sealed class ReWorkbench : IDisposable
 
 	public GhidraInstall? DetectGhidra() => GhidraBridge.Detect(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-	public GhidraInstallPlan GhidraPlan() => GhidraBridge.Plan(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), null);
+	public GhidraInstallPlan GhidraPlan() => GhidraBridge.PlanWithJava(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
+
+	public JavaRuntime? DetectJava() => GhidraBridge.DetectJava(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
 	public async Task<string> InstallGhidraAsync(GhidraInstallPlan plan, bool userConfirmed, IProgress<double>? progress)
 	{
@@ -324,7 +326,7 @@ public sealed class ReWorkbench : IDisposable
 		try
 		{
 			var folder = await GhidraBridge.InstallAsync(plan, true, async (u, c) => await http.GetStreamAsync(u, c), progress, ct);
-			return "Ghidra installed in " + folder + ".";
+			return "Ghidra installed in " + folder + "." + (plan.JavaMissing is { Length: > 0 } m ? " " + m : "");
 		}
 		catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or InvalidOperationException or OperationCanceledException)
 		{

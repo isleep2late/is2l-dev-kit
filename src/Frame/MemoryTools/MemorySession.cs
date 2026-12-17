@@ -295,6 +295,95 @@ public sealed class MemorySession : IDisposable
 		return sb.ToString();
 	}
 
+	private sealed record LiveSnapshot(ILiveMemory Memory, string System, ulong Address, byte[] Original);
+
+	private static readonly Dictionary<string, LiveSnapshot> snapshots = new(StringComparer.Ordinal);
+
+	public const string NotASnapshot = "This file is not a live memory snapshot; open an address in the Hex Editor from the Memory panel first.";
+
+	public static event Action<string>? SnapshotCreated;
+
+	public static string SnapshotName(string system, ulong address, int length) =>
+		$"{system.Replace('/', '-').Replace(' ', '-')}-{address:X8}-{length:X}.bin";
+
+	public async Task<string?> SnapshotAsync(ulong address, int length, string folder, CancellationToken token)
+	{
+		var bytes = await memory.ReadAsync(address, length, token).ConfigureAwait(false);
+		if (bytes is null || bytes.Length == 0)
+			return null;
+		global::System.IO.Directory.CreateDirectory(folder);
+		var path = global::System.IO.Path.GetFullPath(global::System.IO.Path.Combine(folder, SnapshotName(memory.System, address, bytes.Length)));
+		await global::System.IO.File.WriteAllBytesAsync(path, bytes, token).ConfigureAwait(false);
+		lock (snapshots)
+			snapshots[path] = new LiveSnapshot(memory, memory.System, address, (byte[]) bytes.Clone());
+		SnapshotCreated?.Invoke(path);
+		return path;
+	}
+
+	public static bool IsLiveSnapshot(string path)
+	{
+		lock (snapshots)
+			return snapshots.ContainsKey(global::System.IO.Path.GetFullPath(path));
+	}
+
+	public static ulong? SnapshotAddress(string path)
+	{
+		lock (snapshots)
+			return snapshots.TryGetValue(global::System.IO.Path.GetFullPath(path), out var s) ? s.Address : null;
+	}
+
+	public static void ForgetSnapshot(string path)
+	{
+		lock (snapshots)
+			snapshots.Remove(global::System.IO.Path.GetFullPath(path));
+	}
+
+	public static async Task<(bool Ok, string Message)> CommitSnapshotAsync(string path, byte[]? edited, CancellationToken token)
+	{
+		var full = global::System.IO.Path.GetFullPath(path);
+		LiveSnapshot? snap;
+		lock (snapshots)
+			snapshots.TryGetValue(full, out snap);
+		if (snap is null)
+			return (false, NotASnapshot);
+		if (!snap.Memory.Running)
+			return (false, NotRunning);
+		if (!string.Equals(snap.Memory.System, snap.System, StringComparison.Ordinal))
+			return (false, $"The snapshot was taken on {snap.System}; the running core is {snap.Memory.System}.");
+		byte[] now;
+		try
+		{
+			now = edited ?? await global::System.IO.File.ReadAllBytesAsync(full, token).ConfigureAwait(false);
+		}
+		catch (Exception ex) when (ex is global::System.IO.IOException or UnauthorizedAccessException)
+		{
+			return (false, $"The snapshot file could not be read: {ex.Message}");
+		}
+		if (now.Length != snap.Original.Length)
+			return (false, $"The snapshot is {snap.Original.Length} bytes; the edit is {now.Length} bytes. Only same-size edits can go back into memory.");
+		var written = 0;
+		var runs = 0;
+		var i = 0;
+		while (i < now.Length)
+		{
+			if (now[i] == snap.Original[i])
+			{
+				i++;
+				continue;
+			}
+			var start = i;
+			while (i < now.Length && now[i] != snap.Original[i])
+				i++;
+			var run = now[start..i];
+			if (!await snap.Memory.WriteAsync(snap.Address + (ulong) start, run, token).ConfigureAwait(false))
+				return (false, $"Writing 0x{snap.Address + (ulong) start:X} ({run.Length} bytes) was refused; {written} bytes in {runs} runs were written before it.");
+			Array.Copy(run, 0, snap.Original, start, run.Length);
+			written += run.Length;
+			runs++;
+		}
+		return (true, written == 0 ? "No bytes changed." : $"Wrote {written} bytes in {runs} runs to 0x{snap.Address:X}.");
+	}
+
 	public void Dispose()
 	{
 		freezeLoop?.Cancel();

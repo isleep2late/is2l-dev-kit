@@ -61,7 +61,9 @@ public sealed class ScriptConsole : IScriptUi, IDisposable
 		immediate = null;
 	}
 
-	private IScriptHost Host() => (hostFactory ?? (ui => new ScriptHost(ui)))(this);
+	public static Func<IScriptUi, IScriptHost>? DefaultHostFactory { get; set; }
+
+	private IScriptHost Host() => (hostFactory ?? DefaultHostFactory ?? (ui => new ScriptHost(ui)))(this);
 
 	public void Log(string scriptId, string line)
 	{

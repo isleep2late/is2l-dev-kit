@@ -166,8 +166,12 @@ public static class DevKitTools
 	public static string ZipAlignFile(string path)
 	{
 		var outPath = NextFree(path, "aligned", Path.GetExtension(path));
-		File.WriteAllBytes(outPath, ZipAlign.Align(File.ReadAllBytes(path)));
-		return $"Aligned copy saved as {outPath}. {ZipAlign.SignHint}";
+		var bytes = File.ReadAllBytes(path);
+		var removed = 0;
+		if (Path.GetExtension(path).Equals(".apk", StringComparison.OrdinalIgnoreCase))
+			bytes = ApkV1Signature.Strip(bytes, out removed);
+		File.WriteAllBytes(outPath, ZipAlign.Align(bytes));
+		return $"Aligned copy saved as {outPath}. {(removed > 0 ? ApkV1Signature.Sentence(removed) : ZipAlign.SignHint)}";
 	}
 
 	public static string NextFree(string path, string tag, string ext)

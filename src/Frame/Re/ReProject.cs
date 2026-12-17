@@ -16,14 +16,120 @@ public sealed record RePatchEdit(ulong Address, long FileOffset, byte[] Old, byt
 public static class SleighPack
 {
 	public const string EnvDir = "IS2L_SLEIGH_PACK";
+	public const string PluginId = "org.isleep2late.sleigh-languages";
+	public const string BundledFolder = "sleigh-languages";
+	public const string StampFile = ".is2l-unpacked";
+
+	static readonly object UnpackGate = new();
 
 	public static IEnumerable<string> Candidates()
 	{
 		if (Environment.GetEnvironmentVariable(EnvDir) is { Length: > 0 } e) yield return e;
-		yield return Path.Combine(AppContext.BaseDirectory, "plugins", "sleigh-languages");
-		yield return Path.Combine(AppContext.BaseDirectory, "sleigh-languages");
-		yield return Path.Combine(AppPaths.AppDataDirectory, "plugins", "org.isleep2late.sleigh-languages");
+		if (InstalledFolder(new Plugins.PluginStore()) is { } installed) yield return installed;
+		yield return Path.Combine(AppContext.BaseDirectory, "plugins", BundledFolder);
+		yield return Path.Combine(AppContext.BaseDirectory, BundledFolder);
+		yield return Path.Combine(AppPaths.AppDataDirectory, "plugins", PluginId);
+		if (UnpackedFolder() is { } unpacked) yield return unpacked;
 	}
+
+	public static string? InstalledFolder(Plugins.PluginStore store)
+	{
+		try
+		{
+			var idDir = Path.Combine(store.RootPath, Plugins.PluginStore.InstalledFolder, PluginId);
+			if (!Directory.Exists(idDir) || File.Exists(Path.Combine(idDir, Plugins.PluginStore.RemoveMarker))) return null;
+			if (store.LoadPluginState().Disabled.Contains(PluginId)) return null;
+			string? best = null;
+			Version? bestVersion = null;
+			foreach (var dir in Directory.EnumerateDirectories(idDir))
+			{
+				var name = Path.GetFileName(dir);
+				if (name.StartsWith('.') || !File.Exists(Path.Combine(dir, Plugins.PluginManifest.FileName))) continue;
+				if (Plugins.PluginVersion.Parse(name) is not { } v) continue;
+				if (bestVersion is null || v > bestVersion) { best = dir; bestVersion = v; }
+			}
+			return best;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+	}
+
+	public static string UnpackTarget => Path.Combine(AppPaths.AppDataDirectory, BundledFolder);
+
+	public static string Stamp(byte[] manifest) =>
+		Convert.ToHexString(SHA256.HashData(manifest)).ToLowerInvariant() + " " + AppVersion.Value;
+
+	public static bool UnpackCurrent(string target, byte[] manifest)
+	{
+		var stamp = Path.Combine(target, StampFile);
+		var copy = Path.Combine(target, Plugins.PluginManifest.FileName);
+		try
+		{
+			return File.Exists(stamp) && File.Exists(copy) && File.ReadAllText(stamp).Trim() == Stamp(manifest) && File.ReadAllBytes(copy).AsSpan().SequenceEqual(manifest);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+	}
+
+	public static string Unpack(string target, byte[] manifest, Action<string> fill)
+	{
+		lock (UnpackGate)
+		{
+			if (UnpackCurrent(target, manifest)) return target;
+			var fresh = target + ".tmp";
+			if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+			Directory.CreateDirectory(fresh);
+			fill(fresh);
+			File.WriteAllBytes(Path.Combine(fresh, Plugins.PluginManifest.FileName), manifest);
+			File.WriteAllText(Path.Combine(fresh, StampFile), Stamp(manifest));
+			if (Directory.Exists(target)) Directory.Delete(target, true);
+			Directory.Move(fresh, target);
+			return target;
+		}
+	}
+
+	static string? UnpackedFolder()
+	{
+#if ANDROID
+		try
+		{
+			var assets = global::Android.App.Application.Context.Assets;
+			if (assets is null) return null;
+			byte[] manifest;
+			using (var s = assets.Open(BundledFolder + "/" + Plugins.PluginManifest.FileName))
+			using (var m = new MemoryStream())
+			{
+				s.CopyTo(m);
+				manifest = m.ToArray();
+			}
+			return Unpack(UnpackTarget, manifest, dest => CopyAssets(assets, BundledFolder, dest));
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or global::Java.IO.IOException) { return null; }
+#else
+		return null;
+#endif
+	}
+
+#if ANDROID
+	static void CopyAssets(global::Android.Content.Res.AssetManager assets, string path, string dest)
+	{
+		foreach (var name in assets.List(path) ?? [])
+		{
+			if (name.Length == 0 || name.StartsWith('.') || name.Contains("..", StringComparison.Ordinal)) continue;
+			var child = path + "/" + name;
+			if (path == BundledFolder && name == Plugins.PluginManifest.FileName) continue;
+			var inner = assets.List(child);
+			if (inner is { Length: > 0 })
+			{
+				var sub = Path.Combine(dest, name);
+				Directory.CreateDirectory(sub);
+				CopyAssets(assets, child, sub);
+				continue;
+			}
+			using var from = assets.Open(child);
+			using var to = File.Create(Path.Combine(dest, name));
+			from.CopyTo(to);
+		}
+	}
+#endif
 
 	public static IReadOnlyList<ReLanguageFiles> Load(out string? folder)
 	{
