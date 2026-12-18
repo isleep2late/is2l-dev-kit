@@ -1,6 +1,12 @@
-# IS2L Dev Kit 1.0.0
+# IS2L Dev Kit 0.0.5-beta
 
-IS2L Dev Kit 1.0.0 is the first release of the kit. It is the frame of version 1.0.6 (plug-in API 2, package schema
+0.0.5-beta is a pre-release. Version 1.0.0 is reserved for the finished kit, which will also carry the newer
+frame features of isleep2late Files that this build does not have: Open in Ghidra and Choose Ghidra folder in the
+Decompiler and Files, downloads of a pinned Java runtime for Ghidra, the phone's pick folders in Files, the Memory
+panel's idle status, the Windows build fix for the decompiler library and other changes to Files. This build was
+prepared as 1.0.0 and renumbered before it was released; apart from the version its code is unchanged.
+
+IS2L Dev Kit 0.0.5-beta is the frame of version 1.0.6 (plug-in API 2, package schema
 `is2l-plugin/2`; `/1` packages still install). What was run for this release and what was not is listed under
 [Platform status](#platform-status) and [Known limits](#known-limits). Keep backups of any file you edit.
 
@@ -51,7 +57,7 @@ program. Cores are plug-ins you bring yourself.
 
 ## Install and build
 
-Release 1.0.0 comes with a Linux x64 package and an Android APK when they are attached to the release; everything
+Release 0.0.5-beta comes with a Linux x64 package and an Android APK when they are attached to the release; everything
 else is built from source.
 
 You need the .NET SDK 10.0.302 or a later 10.0 feature band (see `global.json`), `bash`, `python3` and `openssl`
@@ -327,19 +333,19 @@ offered.
 
 ## Platform status
 
-| Platform | 1.0.0 |
+| Platform | 0.0.5-beta |
 |---|---|
 | Linux x64 desktop | built and published; started on a virtual X display with an empty home folder; opens straight into the frame; the hello-panel and hello-scripts examples were added to the running window, the permissions dialog allowed, the example's tab shown after a restart; the Dev Kit Decompiler loaded and decompiled a system program with the library built by `./build.sh sleigh` |
-| Frame console proof | `./build.sh proof`: 101 of 101 checks pass |
+| Frame console proof | `./build.sh proof`: 110 of 110 checks pass |
 | Android | APK built (debug-signed); not installed or opened on any device or emulator |
-| Windows x64, macOS | not built for 1.0.0; the commands above are expected to work but are untested |
+| Windows x64, macOS | not built for 0.0.5-beta; the commands above are expected to work but are untested |
 | iOS | no iOS head |
-| Decompiler library | built for Linux only; no Android, iOS, Windows or macOS build was made for 1.0.0 |
+| Decompiler library | built for Linux only; no Android, iOS, Windows or macOS build was made for 0.0.5-beta |
 
 ## Known limits
 
 - The manifest parts formats, openers, analyzers, containers, exporters, views, sendTo, languages, view profiles and
-  tools are reserved in 1.0.0: they are checked at install and stored, and nothing acts on them yet (see
+  tools are reserved in 0.0.5-beta: they are checked at install and stored, and nothing acts on them yet (see
   [docs/plugin-api/README.md](docs/plugin-api/README.md#what-this-frame-implements)).
 - `context.Has(...)` reports every frozen capability, also those whose surface is not wired (`re/1`, the control
   server). Be ready for `NotSupportedException` and `null`.

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <FrameVersion>1.0.6</FrameVersion>
-    <KitVersion>1.0.0</KitVersion>
+    <KitVersion>0.0.5-beta</KitVersion>
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/is2l-dev-kit/</PathMap>
   </PropertyGroup>
 </Project>

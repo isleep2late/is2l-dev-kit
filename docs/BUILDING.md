@@ -37,7 +37,7 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 artifacts/desktop/linux-x64/is2l-dev-kit
 ```
 
-This is the one system the Dev Kit has been built on: `linux-x64`. 1.0.0 was published with `./build.sh desktop` and run on a virtual X display
+This is the one system the Dev Kit has been built on: `linux-x64`. 0.0.5-beta was published with `./build.sh desktop` and run on a virtual X display
 (Xvfb) with an empty home folder: it opened straight into the frame, took the two examples from the command line
 into the running window, and the Dev Kit Decompiler decompiled a system program. The window needs an X display. It has not been looked at on
 a physical screen, under Wayland without XWayland, or on `linux-arm64`.
@@ -102,7 +102,7 @@ If the build ends with `Build FAILED` and `0 Error(s)` right after the C# compil
 write its state: the Android tooling writes under `$HOME/.local/share` and the temporary folder. Run it where both are
 writable (a read-only home or a sandbox causes exactly this). `./build.sh android` prints this hint when it fails.
 
-**Status: `./build.sh android` built the 1.0.0 APK on Linux. It has never been installed or started on a device,
+**Status: `./build.sh android` built the 0.0.5-beta APK on Linux. It has never been installed or started on a device,
 real or virtual.** Nothing a user would do in it has been tried: not the panel list, not adding a
 package, not a plug-in's panel, not the Hex Editor. Treat it as untested code.
 
@@ -149,18 +149,18 @@ descriptions in `$IS2L_SLEIGH_PACK`, then `plugins/sleigh-languages` and `sleigh
 then `<data folder>/plugins/org.isleep2late.sleigh-languages`. A copy of that package added through the Plug-ins
 window (`<data folder>/plugins/installed/<id>/<version>`) is searched first, unless it is hidden or removed.
 
-Status: the Linux library was built for 1.0.0 (`./build.sh sleigh`) and loaded by the desktop window. No Android,
-iOS, Windows or macOS build of it was made for 1.0.0.
+Status: the Linux library was built for 0.0.5-beta (`./build.sh sleigh`) and loaded by the desktop window. No Android,
+iOS, Windows or macOS build of it was made for 0.0.5-beta.
 
 ## The frame's own checks
 
 `./build.sh proof` ends with a line like
 
 ```
-FrameProof: 101 checks, 101 passed, 0 failed
+FrameProof: 110 checks, 110 passed, 0 failed
 ```
 
-That line is from the 1.0.0 run. The proof expects six built-in rows, plug-in API 2 and frame 1.0.6.
+That line is from the 0.0.5-beta run. The proof expects six built-in rows, plug-in API 2 and frame 1.0.6.
 
 The checks cover the package rules (hashes, paths, caps, versions, API and frame versions, `replaces`), signatures
 and trusted keys, "Only signed plug-ins", the update index (with a stand-in for the download), `state.json`, hide and
@@ -169,7 +169,7 @@ external programs on the desktop only) and the Hex Editor's engine. They run wit
 
 ## Version numbers
 
-`Directory.Build.props` sets `KitVersion` (1.0.0, the Dev Kit's own release, shown in the window title, by
+`Directory.Build.props` sets `KitVersion` (0.0.5-beta, the Dev Kit's own release, shown in the window title, by
 `--version` and as the Android display version) and `FrameVersion` (1.0.6) and `src/Frame/AppVersion.cs` holds the same number; the desktop
 project refuses to compile when the two differ. The frame version is what a package's `"frame"` field is compared
 with, so it stays equal to the isleep2late Files version the frame was cut from. The plug-in API version is

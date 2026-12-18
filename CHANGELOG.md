@@ -4,9 +4,15 @@ The IS2L Dev Kit's own version is the one in the README title. The frame version
 `Directory.Build.props`, 1.0.6) and the plug-in API version (`PluginApi.Version`, 2) are the shared format's numbers and
 do not change with the kit's version.
 
-## 1.0.0 (2026-12-17)
+## 0.0.5-beta (2026-12-17)
 
-The first release of the IS2L Dev Kit: the frame of version 1.0.6 without any content, for building and testing
+0.0.5-beta is a pre-release. Version 1.0.0 is reserved for the finished kit, which will also carry the newer
+frame features of isleep2late Files that this build does not have: Open in Ghidra and Choose Ghidra folder in the
+Decompiler and Files, downloads of a pinned Java runtime for Ghidra, the phone's pick folders in Files, the Memory
+panel's idle status, the Windows build fix for the decompiler library and other changes to Files. This build was
+prepared as 1.0.0 and renumbered before it was released; apart from the version its code is unchanged.
+
+The IS2L Dev Kit is the frame of version 1.0.6 without any content, for building and testing
 plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still install).
 
 ### In the box
@@ -45,7 +51,8 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
   overwritten; Save as and patch export ask where to write)". Before, it said "you confirm the first save of each",
   but the frame does not ask before a save: `SaveAsync` writes over the file after keeping a backup copy, and
   `SaveAsAsync` and `ExportPatchAsync` show a save dialog.
-- Version: the kit is 1.0.0 (window title, `--version`, Android display version); the frame stays 1.0.6.
+- Version: the kit is 0.0.5-beta (window title, `--version`, Android display version); the frame stays 1.0.6. The
+  Android version code stays 1.
 - The About text names every built-in tool; the Files summary no longer says it re-signs packages.
 - Documents brought in line with the code: API 2, schema `/2`, the six built-in rows, the permissions dialog, the
   data folder, the script language, what the frame implements of each frozen spec, key and signing wording. The
@@ -59,7 +66,7 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
   linux-x64`, `example`, `proof` and `android`, each exit 0.
 - `./build.sh proof`: 110 of 110 checks.
 - Desktop (Linux x64), the packaged folder started on a virtual X display with an empty home folder:
-  - `--version` reads "IS2L Dev Kit 1.0.0: frame 1.0.6, plug-in API 2"; `--plugins-report`, `--add-plugin` and
+  - `--version` reads "IS2L Dev Kit 0.0.5-beta: frame 1.0.6, plug-in API 2"; `--plugins-report`, `--add-plugin` and
     `--remove-plugin` exit 0.
   - The window opens into the frame. The hello-panel example's tab shows its text after it is added.
   - A test panel plug-in (`/2`, asking for `documents.read` and `documents.write`) got the permissions dialog; after
@@ -67,8 +74,11 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
     and `ExportPatchAsync("ips")`. The system's open and save dialogs (GTK) appeared and were answered by typing a path.
     The picked file was left unchanged, the saved copy held exactly the three new bytes, and the IPS patch applied to
     the original gave the saved copy byte for byte. An unknown exporter was refused.
-  - The Decompiler (in the first 1.0.0 run, before the document fixes, which did not touch it) loaded the library
+  - The Decompiler (in the first run of this build, before the document fixes, which did not touch it) loaded the library
     from `./build.sh sleigh` and decompiled a system program.
+  - The document round trip and the Decompiler run above were made on this code while it was numbered 1.0.0. The
+    0.0.5-beta package was checked with `--version`, `--plugins-report`, adding and removing the hello-panel example,
+    and opening and closing the window.
 - Android: APK built (debug-signed). Not installed or run on any device or emulator.
 - Not tested: Windows, macOS, a physical screen, Wayland, the Android app at run time (so the phone's picker, file
   name question and share sheet), the decompiler library on any platform but Linux.

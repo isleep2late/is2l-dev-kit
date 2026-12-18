@@ -43,7 +43,7 @@ the C headers under `native/include`. What the bare frame of this kit really doe
 ## What this frame implements
 
 The SDK types, the manifest checks and the install rules are complete. Several frozen parts are declared and checked
-but not acted on by this frame (nor, at the time of writing, by isleep2late Files 1.0.6); in Dev Kit 1.0.0 they are
+but not acted on by this frame (nor, at the time of writing, by isleep2late Files 1.0.6); in Dev Kit 0.0.5-beta they are
 reserved. Write plug-ins with this in
 mind:
 

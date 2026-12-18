@@ -4,7 +4,7 @@ A panel plug-in is a .NET assembly with one public class that implements `IIs2lP
 at start, calls `Register`, and shows every panel the class adds as a tab. This guide walks through
 `plugins/examples/hello-panel`, then lists the whole context API, then the languages.
 
-Everything here describes the desktop head. The 1.0.0 desktop head was run on a virtual X
+Everything here describes the desktop head. The 0.0.5-beta desktop head was run on a virtual X
 display with the hello-panel and hello-scripts examples. The Android head has only been built; what it changes for a plug-in is
 in [BUILDING.md](BUILDING.md).
 
