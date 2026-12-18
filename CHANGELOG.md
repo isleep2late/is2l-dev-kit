@@ -51,16 +51,23 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
 
 ### Tested
 
-- Desktop (Linux x64): published, started on a virtual X display with an empty home folder; it opens straight into
-  the frame. The hello-panel and hello-scripts packages were handed to the running window, the permissions dialog
-  allowed, and after a restart the example's tab showed. The Decompiler, with the library from `./build.sh sleigh`,
-  loaded and decompiled a system program.
-- `./build.sh proof`: 110 of 110 after the document and permission fixes.
-- After those fixes the desktop was published again with `./build.sh desktop` and started on a virtual X display; the
-  open and save dialogs a plug-in now gets were not driven by hand.
+- Release build from a clean clone of the release commit's code on 2026-12-17: `./build.sh sleigh linux`, `desktop
+  linux-x64`, `example`, `proof` and `android`, each exit 0.
+- `./build.sh proof`: 110 of 110 checks.
+- Desktop (Linux x64), the packaged folder started on a virtual X display with an empty home folder:
+  - `--version` reads "IS2L Dev Kit 1.0.0: frame 1.0.6, plug-in API 2"; `--plugins-report`, `--add-plugin` and
+    `--remove-plugin` exit 0.
+  - The window opens into the frame. The hello-panel example's tab shows its text after it is added.
+  - A test panel plug-in (`/2`, asking for `documents.read` and `documents.write`) got the permissions dialog; after
+    Allow and a restart it got both permissions. It then called `PickAsync`, wrote three bytes, called `SaveAsAsync`
+    and `ExportPatchAsync("ips")`. The system's open and save dialogs (GTK) appeared and were answered by typing a path.
+    The picked file was left unchanged, the saved copy held exactly the three new bytes, and the IPS patch applied to
+    the original gave the saved copy byte for byte. An unknown exporter was refused.
+  - The Decompiler (in the first 1.0.0 run, before the document fixes, which did not touch it) loaded the library
+    from `./build.sh sleigh` and decompiled a system program.
 - Android: APK built (debug-signed). Not installed or run on any device or emulator.
-- Not tested: Windows, macOS, a physical screen, Wayland, the Android app at run time, the decompiler library on any
-  platform but Linux.
+- Not tested: Windows, macOS, a physical screen, Wayland, the Android app at run time (so the phone's picker, file
+  name question and share sheet), the decompiler library on any platform but Linux.
 
 ### Security
 
@@ -75,6 +82,9 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
 
 - The `contributes` parts formats, openers, analyzers, containers, exporters, views, sendTo, tools, languages and
   viewProfiles are reserved: checked at install, not acted on.
+- The permissions dialog describes `documents.write` as "editing files you open (you confirm the first save of each)".
+  The frame does not ask before a save: `SaveAsAsync` and `ExportPatchAsync` show a save dialog, `SaveAsync` writes
+  over the file without asking (it keeps a backup copy first).
 - `Has()` reports every frozen capability, wired or not. `/1` packages are not held to the `/2` install rules.
 - The pack tool cannot write the per-platform `files` object of a `core` package.
 - Some API names come from the application the frame was cut from (`Game`, `AddAutoMode`, kind `autopilot`). They are
