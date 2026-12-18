@@ -60,7 +60,7 @@ public static class PluginHost2
 	public static string PermissionText(string permission) => permission switch
 	{
 		Permissions.DocumentsRead => "the bytes of files you open with it",
-		Permissions.DocumentsWrite => "editing files you open (you confirm the first save of each)",
+		Permissions.DocumentsWrite => "editing files you open (a backup is kept before a file is overwritten; Save as and patch export ask where to write)",
 		Permissions.FilesPick => "files you pick for it",
 		Permissions.FilesWorkspace => "its own folder",
 		Permissions.ProcessExternal => "launching other programs (you confirm every launch)",

@@ -41,6 +41,10 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
 - Permission checks the loader was missing: `IPluginContext2.Documents` is read-only without `documents.write` (every
   write, save, repack and patch export is refused), `ReadMemoryAsync` returns nothing to a `/2` package without
   `memory.read`, and `SendVerbAsync` refuses a verb whose permission was not granted before it is sent.
+- The permissions dialog describes `documents.write` as "editing files you open (a backup is kept before a file is
+  overwritten; Save as and patch export ask where to write)". Before, it said "you confirm the first save of each",
+  but the frame does not ask before a save: `SaveAsync` writes over the file after keeping a backup copy, and
+  `SaveAsAsync` and `ExportPatchAsync` show a save dialog.
 - Version: the kit is 1.0.0 (window title, `--version`, Android display version); the frame stays 1.0.6.
 - The About text names every built-in tool; the Files summary no longer says it re-signs packages.
 - Documents brought in line with the code: API 2, schema `/2`, the six built-in rows, the permissions dialog, the
@@ -82,9 +86,6 @@ plug-ins. Plug-in API 2, package schema `is2l-plugin/2` (`/1` packages still ins
 
 - The `contributes` parts formats, openers, analyzers, containers, exporters, views, sendTo, tools, languages and
   viewProfiles are reserved: checked at install, not acted on.
-- The permissions dialog describes `documents.write` as "editing files you open (you confirm the first save of each)".
-  The frame does not ask before a save: `SaveAsAsync` and `ExportPatchAsync` show a save dialog, `SaveAsync` writes
-  over the file without asking (it keeps a backup copy first).
 - `Has()` reports every frozen capability, wired or not. `/1` packages are not held to the `/2` install rules.
 - The pack tool cannot write the per-platform `files` object of a `core` package.
 - Some API names come from the application the frame was cut from (`Game`, `AddAutoMode`, kind `autopilot`). They are
