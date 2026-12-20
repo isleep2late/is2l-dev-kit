@@ -241,7 +241,7 @@ public sealed partial class ScriptRuntime : IDisposable
 
 	private IDocument Doc() => current ?? throw new InvalidOperationException("no document is open.");
 
-	private ICoreAccess Core() => host.Core ?? throw new InvalidOperationException("no core is running.");
+	private ICoreAccess Core() => host.Core ?? throw new InvalidOperationException("no " + HostInfo.RunningNoun + " is running.");
 
 	private async Task StepAsync(JsonElement step, CancellationToken token)
 	{

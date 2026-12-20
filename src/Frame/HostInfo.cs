@@ -14,6 +14,8 @@ public static class HostInfo
 
 	public const string ReCacheVersion = FrameVersion.Value;
 
+	public const string RunningNoun = "core";
+
 	public const string PackageId = "com.isleep2late.devkit";
 
 	public const string PlayGroup = "Play panels";
