@@ -658,12 +658,29 @@ public static class Program
 			}
 			finally
 			{
-				PluginVerbs.Install([], [], [], _ => false);
+				PluginVerbs.Uninstall();
 			}
 		}
 		var verbs = Verbs();
-		Check(verbs && !Planted("ca-registered-ungated", Verbs) && PluginVerbs.Permission("custom") == "",
+		Check(verbs && !Planted("ca-registered-ungated", Verbs) && !PluginVerbs.Installed,
 			"C2 a host's own verbs can be marked refused, outside the game or free; any other verb the host registered needs the debug permission (plant: registered verbs ungated, and the check fails)");
+
+		bool Closed() =>
+			!PluginVerbs.Installed
+			&& PluginVerbs.Permission("ping") == "" && PluginVerbs.Permission("status") == ""
+			&& PluginVerbs.Permission("peek") == Isleep2late.Plugins.Permissions.MemoryRead && PluginVerbs.Permission("press") == Isleep2late.Plugins.Permissions.InputInject
+			&& PluginVerbs.Permission("pause") == Isleep2late.Plugins.Permissions.Debug
+			&& PluginVerbs.Permission("loadrom") is null && PluginVerbs.Permission("custom") is null && PluginVerbs.Permission("auth") is null
+			&& PluginVerbs.Refusal("loadrom", [Isleep2late.Plugins.Permissions.Debug]) == VerbReply.NotSupported
+			&& PluginVerbs.Refusal("peek", []) is { Ok: false } && PluginVerbs.Refusal("ping", []) is null;
+		var closed = Closed();
+		var closedPlanted = Planted("dk-verbs-open", Closed);
+		Check(closed && !closedPlanted,
+			"C5 until a host installs its verb lists, the plug-in verbs fail closed: ping and status stay free, the frame's own verbs need their permission, and any other verb (loadrom, a host verb nobody listed) is refused even with every permission (plant: verbs open before Install, and the check fails)");
+
+		Check(HostInfo.RelayName.Length > 0 && PluginOpenRelay.PipeName(root).Contains(HostInfo.RelayName + "-", StringComparison.Ordinal)
+			&& Isleep2late.Files.Services.Re.SleighPack.Stamp([1, 2, 3]).EndsWith(" " + HostInfo.ReCacheVersion, StringComparison.Ordinal),
+			$"C6 the open-file relay is named from HostInfo.RelayName and the decompiler bundle stamp (SleighPack) ends with HostInfo.ReCacheVersion, so a host keeps its own names ({PluginOpenRelay.PipeName(root)}, {Isleep2late.Files.Services.Re.SleighPack.Stamp([1, 2, 3])})");
 
 		var nothing = new PluginHostServices();
 		var before = nothing.Core("file") is null && Wait(nothing.ReadMemory(0, 4)) is null && nothing.Game() is null && Wait(nothing.SendVerb("ping", default, CancellationToken.None)) == VerbReply.NotSupported;
@@ -744,6 +761,33 @@ public static class Program
 		var ok = Right();
 		var planted = Planted("dk-ios-as-android", Right);
 		var ios = On(Isleep2late.Files.Services.Platform.HostOs.IOS);
+		bool Wording()
+		{
+			const string Ios = PluginApi.HeadIos;
+			var phoneOnIos = PluginHead.BuiltFor(["System.Runtime", "Microsoft.Maui.Controls"], Ios);
+			var deskOnIos = PluginHead.WrongHead("Sample", "Sample.dll", PluginHead.BuiltFor(["Avalonia.Controls"], Ios), Ios);
+			var failed = PluginHead.FailedToOpen("Sample", new TypeLoadException("could not load Avalonia.Controls.UserControl"), Ios);
+			var iosAssembly = PluginManifest.Parse(Manifest("my.three", "1.0.0", "panel", [("Desk.dll", Note), ("Phone.dll", Note), ("Pad.dll", Note)],
+				",\"heads\":[\"desktop\",\"android\",\"ios\"],\"assemblies\":{\"desktop\":\"Desk.dll\",\"android\":\"Phone.dll\",\"ios\":\"Pad.dll\"}")).Manifest;
+			var twoHeads = PluginManifest.Parse(Manifest("my.two", "1.0.0", "panel", [("Desk.dll", Note), ("Phone.dll", Note)],
+				",\"assemblies\":{\"desktop\":\"Desk.dll\",\"android\":\"Phone.dll\"}")).Manifest;
+			var unknown = PluginManifest.Parse(Manifest("my.web", "1.0.0", "panel", [("Desk.dll", Note)], ",\"assemblies\":{\"desktop\":\"Desk.dll\",\"web\":\"Desk.dll\"}")).Error ?? "";
+			return phoneOnIos == Ios
+				&& PluginHead.WrongHead("Sample", "Sample.dll", phoneOnIos, Ios) is null
+				&& PluginHead.WrongHead("Sample", "Sample.dll", PluginApi.HeadAndroid, Ios) is null
+				&& deskOnIos is { } d && d.Contains("built for the desktop app and this is the iPhone and iPad app", StringComparison.Ordinal)
+				&& PluginHead.Other(Ios) == Desktop && PluginHead.Other(PluginApi.HeadAndroid) == Desktop && PluginHead.Other(Desktop) == PluginApi.HeadAndroid
+				&& failed.Contains("built for the desktop app and this is the iPhone and iPad app", StringComparison.Ordinal)
+				&& PluginHead.BuiltFor(["Microsoft.Maui.Controls"]) == PluginApi.HeadAndroid
+				&& PluginHead.WrongHead("Sample", "Sample.dll", Desktop, PluginApi.HeadAndroid) is { } a && a.Contains("built for the desktop app and this is the phone app", StringComparison.Ordinal)
+				&& PluginManifest.KnownHeads.Contains(Ios) && iosAssembly?.AssemblyFor(Ios) == "Pad.dll" && twoHeads is not null
+				&& unknown.Contains("the heads are desktop, android and ios", StringComparison.Ordinal);
+		}
+		var worded = Wording();
+		var wordedPlanted = Planted("dk-ios-wronghead", Wording);
+		Check(worded && !wordedPlanted,
+			"I2 on iOS a panel built with the phone toolkit is not refused as built for another app, a desktop-built panel is refused as built for the desktop app on the iPhone and iPad app, \"assemblies\" may name an ios file, and a panel with no \"heads\" still needs files only for desktop and android (plant: iOS not counted as a phone head, the old wording, and the check fails)");
+
 		Check(ok && !planted && PluginRegistry.CurrentHead == Desktop,
 			$"I1 on iOS the frame reports the head \"ios\" and refuses a trusted package's native code there, and its panels use the phone toolkit; Android reports \"android\", Linux, Windows and macOS \"desktop\" ({ios.Head}: {ios.Refusal}) (plant: iOS reported as android, the old bug, and the check fails)");
 	}

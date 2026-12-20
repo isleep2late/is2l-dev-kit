@@ -30,12 +30,24 @@ public static class PluginVerbs
 
 	private static Func<string, bool> registered = _ => false;
 
+	public static bool Installed { get; private set; }
+
 	public static void Install(IReadOnlyList<string> refused, IReadOnlyList<string> freeRegistered, IReadOnlyList<string> outsideTheGame, Func<string, bool> isRegistered)
 	{
 		Refused = refused;
 		FreeRegistered = freeRegistered;
 		OutsideTheGame = outsideTheGame;
 		registered = isRegistered;
+		Installed = true;
+	}
+
+	internal static void Uninstall()
+	{
+		Refused = [];
+		FreeRegistered = [];
+		OutsideTheGame = [];
+		registered = _ => false;
+		Installed = false;
 	}
 
 	public static bool IsRegistered(string op) => registered(op);
@@ -58,6 +70,7 @@ public static class PluginVerbs
 			Screenshot => Permissions.VideoTap,
 			_ when DebugVerbs.Verbs.Contains(op, StringComparer.Ordinal) => Permissions.Debug,
 			_ when ViewVerbs.Verbs.Contains(op, StringComparer.Ordinal) => Permissions.ViewControl,
+			_ when !Installed && PluginHost2.ProofPlant != "dk-verbs-open" => null,
 			_ when FreeRegistered.Contains(op, StringComparer.Ordinal) => "",
 			_ when IsRegistered(op) && PluginHost2.ProofPlant != "ca-registered-ungated" => Permissions.Debug,
 			_ => "",
