@@ -53,7 +53,7 @@ public sealed partial class PluginRegistry
 		try
 		{
 			loadProblem = null;
-			state = store.LoadPluginState();
+			state = store.LoadState();
 			installed = store.Newest();
 			trustSeen = PluginSignature.TrustStamp(store.Root);
 		}
@@ -218,7 +218,7 @@ public sealed partial class PluginRegistry
 		else
 			hidden.Add(id);
 		var next = state with { Hidden = hidden, Disabled = disabled };
-		var failed = store.SavePluginState(next);
+		var failed = store.SaveState(next);
 		if (failed is not null)
 			return failed;
 		state = next;
@@ -233,7 +233,7 @@ public sealed partial class PluginRegistry
 			return null;
 		var disabled = new HashSet<string>(state.Disabled, StringComparer.OrdinalIgnoreCase) { id };
 		var next = new PluginState(state.Hidden, disabled);
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return $"{id}: it stopped the app while it loaded last time, but turning it off could not be saved ({PluginStore.Reason(failed)})";
 		state = next;
 		Changed?.Invoke();
@@ -245,7 +245,7 @@ public sealed partial class PluginRegistry
 	public string ShowAll()
 	{
 		var next = PluginState.Empty with { Favourites = state.Favourites, Order = state.Order };
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -271,7 +271,7 @@ public sealed partial class PluginRegistry
 		var result = store.Remove(id);
 		if (!result.Ok)
 			return result;
-		state = store.LoadPluginState();
+		state = store.LoadState();
 		installed = store.Newest();
 		var forgotOrder = ForgetOrder(id);
 		if (!ForgetFavourite(id) && !forgotOrder)

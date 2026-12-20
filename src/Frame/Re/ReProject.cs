@@ -38,7 +38,7 @@ public static class SleighPack
 		{
 			var idDir = Path.Combine(store.RootPath, Plugins.PluginStore.InstalledFolder, PluginId);
 			if (!Directory.Exists(idDir) || File.Exists(Path.Combine(idDir, Plugins.PluginStore.RemoveMarker))) return null;
-			if (store.LoadPluginState().Disabled.Contains(PluginId)) return null;
+			if (store.LoadState().Disabled.Contains(PluginId)) return null;
 			string? best = null;
 			Version? bestVersion = null;
 			foreach (var dir in Directory.EnumerateDirectories(idDir))

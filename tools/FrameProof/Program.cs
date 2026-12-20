@@ -56,6 +56,7 @@ public static class Program
 			Versions(Path.Combine(root, "versions"));
 			AutoPilotKind(Path.Combine(root, "autopilot"));
 			Heads();
+			SameKey(Path.Combine(root, "samekey"));
 		}
 		catch (Exception ex)
 		{
@@ -608,6 +609,30 @@ public static class Program
 
 	private static bool Planted(string plant, Func<bool> check) =>
 		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private static void SameKey(string root)
+	{
+		using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		byte[] Signed(string version, ECDsa? key)
+		{
+			var text = Manifest("my.thirdparty", version, "data", NoteFiles);
+			return key is null ? Package(text, NoteFiles) : Package(text, [.. NoteFiles, (PluginSignature.FileName, Encoding.UTF8.GetBytes(PluginSignature.Sign(Encoding.UTF8.GetBytes(text), key)))]);
+		}
+		(bool First, bool Unsigned, bool OtherKey, bool SameKey, string Message) Run(string where)
+		{
+			var store = new PluginStore(Path.Combine(root, where));
+			var first = Add(store, Signed("1.0.0", stranger));
+			var unsigned = Add(store, Signed("1.1.0", null));
+			var otherKey = Add(store, Signed("1.2.0", other));
+			var same = Add(store, Signed("1.3.0", stranger));
+			return (first.Ok, unsigned.Ok, otherKey.Ok, same.Ok, otherKey.Message);
+		}
+		var real = Run("real");
+		var planted = Planted(() => PluginStore.ProofSameKeyTrustedOnly = true, () => PluginStore.ProofSameKeyTrustedOnly = false, () => Run("plant") is { First: true, Unsigned: false, OtherKey: false, SameKey: true });
+		Check(real is { First: true, Unsigned: false, OtherKey: false, SameKey: true } && real.Message.Contains("with a key this app does not trust", StringComparison.Ordinal) && !planted,
+			$"J1 a plug-in signed by a key the frame does not trust is pinned to that key: an unsigned update and one signed by another key are refused, the same key's update installs ({real.Message}) (plant: only trusted keys pin, and the check fails)");
+	}
 
 	private static void Heads()
 	{

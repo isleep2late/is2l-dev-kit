@@ -174,7 +174,7 @@ public sealed class PluginStore
 			.OrderBy(p => p.Manifest.Name, StringComparer.OrdinalIgnoreCase)
 			.ToList();
 
-	public PluginState LoadPluginState()
+	public PluginState LoadState()
 	{
 		lock (gate)
 			Problems.RemoveAll(p => p.StartsWith(StateFile, StringComparison.Ordinal));
@@ -208,7 +208,7 @@ public sealed class PluginStore
 		}
 	}
 
-	public string? SavePluginState(PluginState state)
+	public string? SaveState(PluginState state)
 	{
 		lock (gate)
 		{
@@ -283,10 +283,10 @@ public sealed class PluginStore
 				if (OnlySigned && !signature.Trusted)
 					return Refuse($"only signed plug-ins are allowed here, and this one is not signed by a trusted key ({signature.Text.TrimEnd('.')})");
 				var before = Installed();
-				var earlierSigned = before.Where(p => string.Equals(p.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase) && p.Signature.Trusted)
+				var earlierSigned = before.Where(p => string.Equals(p.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase) && HoldsKey(p.Signature))
 					.OrderByDescending(p => PluginVersion.Parse(p.Manifest.Version)).FirstOrDefault();
-				if (earlierSigned is not null && (!signature.Trusted || signature.KeyId != earlierSigned.Signature.KeyId))
-					return Refuse($"{manifest.Name} {earlierSigned.Manifest.Version} is installed signed by {earlierSigned.Signature.Owner} (key {earlierSigned.Signature.KeyId}); a new version must be signed by the same key");
+				if (earlierSigned is not null && (!HoldsKey(signature) || signature.KeyId != earlierSigned.Signature.KeyId))
+					return Refuse($"{manifest.Name} {earlierSigned.Manifest.Version} is installed signed {(earlierSigned.Signature.Owner is { } owner ? "by " + owner : "with a key this app does not trust")} (key {earlierSigned.Signature.KeyId}); a new version must be signed by the same key");
 				var signedRival = manifest.Replaces is null ? null : before.FirstOrDefault(p => p.Signature.Trusted
 					&& !string.Equals(p.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase)
 					&& string.Equals(p.Manifest.Replaces, manifest.Replaces, StringComparison.OrdinalIgnoreCase)
@@ -568,4 +568,9 @@ public sealed class PluginStore
 			}
 		}
 	}
+
+	internal static bool ProofSameKeyTrustedOnly;
+
+	public static bool HoldsKey(SignatureCheck signature) =>
+		signature.KeyId is not null && (signature.State == SignatureState.Signed || (signature.State == SignatureState.UnknownKey && !ProofSameKeyTrustedOnly));
 }

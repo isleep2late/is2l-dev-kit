@@ -444,7 +444,7 @@ public sealed partial class PluginRegistry
 		if (!result.Ok)
 			return result.Message;
 		var next = state with { Order = result.Order, Favourites = result.Favourites };
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -458,7 +458,7 @@ public sealed partial class PluginRegistry
 			return stars == 0 ? PanelOrder.ResetNothing : PanelOrder.ResetDone(stars);
 		var next = unstar ? state with { Order = [], Favourites = [] } : state with { Order = [] };
 		var had = state.Favourites.Count;
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -474,7 +474,7 @@ public sealed partial class PluginRegistry
 		if (kept.Count == state.Order.Count)
 			return false;
 		var next = state with { Order = kept };
-		if (store.SavePluginState(next) is not null)
+		if (store.SaveState(next) is not null)
 			return false;
 		state = next;
 		Changed?.Invoke();
