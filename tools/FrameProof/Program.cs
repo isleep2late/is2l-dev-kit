@@ -53,6 +53,7 @@ public static class Program
 			Hex(Path.Combine(root, "hex"));
 			Documents(Path.Combine(root, "documents"));
 			Gates(Path.Combine(root, "gates"));
+			Versions(Path.Combine(root, "versions"));
 		}
 		catch (Exception ex)
 		{
@@ -133,7 +134,7 @@ public static class Program
 		Check(dupes.Count == 0 && all.All(p => PluginManifest.IdOk(p.Id)) && all.Count == 6, $"F1 the frame has six built-in rows with unique, valid ids ({string.Join(", ", all.Select(p => p.Id))})");
 		Check(all.Count(p => p.Core) == 1 && BuiltinPlugins.Find(FrameBuiltins.PluginsId) is { Core: true } && new[] { FrameBuiltins.HexId, FrameBuiltins.FilesId, FrameBuiltins.ReId, FrameBuiltins.MemoryId, FrameBuiltins.ScriptsId }.All(id => BuiltinPlugins.Find(id) is { Core: false, Kind: PluginKind.Panel }),
 			"F2 the Plug-ins list is the frame itself; the five built-in tools are panels and not part of the frame core");
-		Check(AppVersion.Value == "1.0.6" && PluginApi.Version == 2 && PluginManifest.Schema == "is2l-plugin/1" && PluginManifest.Schema2 == "is2l-plugin/2" && PluginSignature.Schema == "is2l-plugin-sig/1"
+		Check(FrameVersion.Value == "1.0.6" && FrameVersion.Value == PluginApi.FrozenFrame && PluginApi.Version == 2 && PluginManifest.Schema == "is2l-plugin/1" && PluginManifest.Schema2 == "is2l-plugin/2" && PluginSignature.Schema == "is2l-plugin-sig/1"
 			&& PluginUpdates.Schema == "is2l-plugin-index/1" && PluginStore.Extension == ".is2lplug" && PluginSignature.Algorithm == "ecdsa-p256-sha256",
 			"F3 the frame version, API version, schema names, package extension and signature algorithm are the shared format's");
 		var store = new PluginStore(root);
@@ -605,6 +606,25 @@ public static class Program
 
 	private static bool Planted(string plant, Func<bool> check) =>
 		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private static void Versions(string root)
+	{
+		bool FrameAccepted(string where)
+		{
+			var store = new PluginStore(Path.Combine(root, where + "-" + Guid.NewGuid().ToString("N")[..6]));
+			var at = Add(store, Data("my.frame106", "1.0.0", ",\"frame\":\"" + PluginApi.FrozenFrame + "\""));
+			var two = Add(store, Package(Manifest("my.frame106b", "1.0.0", "data", NoteFiles, ",\"frame\":\"" + PluginApi.FrozenFrame + "\"").Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal), NoteFiles));
+			var above = Add(store, Data("my.frame107", "1.0.0", ",\"frame\":\"1.0.7\""));
+			return at.Ok && two.Ok && !above.Ok && above.Message.Contains("this is frame " + PluginApi.FrozenFrame, StringComparison.Ordinal);
+		}
+		var accepted = FrameAccepted("real");
+		var planted = Planted(() => PluginStore.ProofFrameIsProduct = true, () => PluginStore.ProofFrameIsProduct = false, () => FrameAccepted("plant"));
+		Check(accepted && !planted && FrameVersion.Value == PluginApi.FrozenFrame,
+			$"N1 with product version {HostInfo.ProductVersion}, packages for frame {PluginApi.FrozenFrame} (schema /1 and /2) install and one for frame 1.0.7 is refused naming the frame, not the product (plant: the frame check reads the product version, and the check fails)");
+		var row = new PluginRegistry(new PluginStore(Path.Combine(root, "rows")), Desktop).Rows().Single(r => r.Id == FrameBuiltins.HexId);
+		Check(row.Version == HostInfo.ProductVersion && PluginRegistry.BuiltinVersion(BuiltinPlugins.Find(FrameBuiltins.HexId)!) == HostInfo.ProductVersion,
+			$"N2 a built-in tool row shows the product version it ships in ({row.Version}), while packages are checked against frame {FrameVersion.Value}");
+	}
 
 	private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
 

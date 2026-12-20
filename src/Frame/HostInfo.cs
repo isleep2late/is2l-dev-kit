@@ -4,7 +4,7 @@ public static class HostInfo
 {
 	public const string ProductName = "IS2L Dev Kit";
 
-	public const string KitVersion = "0.0.5-beta";
+	public const string ProductVersion = "0.0.5-beta";
 
 	public const string ExecutableName = "is2l-dev-kit";
 

@@ -26,7 +26,7 @@ public sealed class PluginsWindow : Window
 	{
 		this.owner = owner;
 		this.registry = registry;
-		EditorUi.Frame(this, owner.Window, $"{Title_} (frame {AppVersion.Value})", 820, 820);
+		EditorUi.Frame(this, owner.Window, $"{Title_} (frame {FrameVersion.Value})", 820, 820);
 		Content = EditorUi.Scroll(root);
 		registry.Changed += OnChanged;
 		Closed += (_, _) => registry.Changed -= OnChanged;

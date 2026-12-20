@@ -36,6 +36,8 @@ public sealed class PluginStore
 	public const long MaxManifestBytes = 1024 * 1024;
 	public const string RemoveMarker = ".remove";
 
+	internal static bool ProofFrameIsProduct;
+
 	private readonly string? rootOverride;
 	private readonly object gate = new();
 
@@ -299,8 +301,8 @@ public sealed class PluginStore
 					return Refuse(refused);
 				if (manifest.Api > Isleep2late.Plugins.PluginApi.Version)
 					return Refuse($"it needs plug-in API {manifest.Api}; this frame offers API {Isleep2late.Plugins.PluginApi.Version}. Update the frame first");
-				if (PluginVersion.Compare(manifest.MinFrame, AppVersion.Value) > 0)
-					return Refuse($"it needs frame {manifest.MinFrame} or newer; this is {AppVersion.Value}");
+				if (PluginVersion.Compare(manifest.MinFrame, ProofFrameIsProduct ? HostInfo.ProductVersion : Isleep2late.Plugins.PluginApi.FrozenFrame) > 0)
+					return Refuse($"it needs frame {manifest.MinFrame} or newer; this is frame {Isleep2late.Plugins.PluginApi.FrozenFrame}");
 				if (BuiltinPlugins.Find(manifest.Id) is not null && manifest.Replaces is null)
 					return Refuse($"its id {manifest.Id} is a built-in plug-in's; a replacement names it in \"replaces\"");
 				if (manifest.Replaces is { } rep && BuiltinPlugins.Find(rep) is not { } replaced)

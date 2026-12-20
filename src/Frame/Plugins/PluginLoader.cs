@@ -316,7 +316,7 @@ public sealed class PluginLoader
 
 		public string Head => owner.registry.Head;
 
-		public string FrameVersion => AppVersion.Value;
+		public string FrameVersion => PluginApi.FrozenFrame;
 
 		public int ApiVersion => PluginApi.Version;
 

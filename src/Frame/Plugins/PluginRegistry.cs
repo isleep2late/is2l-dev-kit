@@ -180,7 +180,7 @@ public sealed partial class PluginRegistry
 			if (loaded?.GetName().Version is { } v)
 				return v.ToString(3);
 		}
-		return AppVersion.Value;
+		return HostInfo.ProductVersion;
 	}
 
 	public bool IsShown(string id) =>

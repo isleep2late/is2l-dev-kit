@@ -45,7 +45,7 @@ public sealed class ShellWindow : Window, IFrameShell
 
 	public ShellWindow()
 	{
-		Title = $"{HostInfo.ProductName} {HostInfo.KitVersion} (frame {AppVersion.Value})";
+		Title = $"{HostInfo.ProductName} {HostInfo.ProductVersion} (frame {FrameVersion.Value})";
 		Width = 1180;
 		Height = 820;
 		MinWidth = 640;
