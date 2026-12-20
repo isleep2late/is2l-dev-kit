@@ -169,11 +169,23 @@ external programs on the desktop only) and the Hex Editor's engine. They run wit
 
 ## Version numbers
 
-`Directory.Build.props` sets `KitVersion` (0.0.5-beta, the Dev Kit's own release, shown in the window title, by
-`--version` and as the Android display version) and `FrameVersion` (1.0.6) and `src/Frame/AppVersion.cs` holds the same number; the desktop
-project refuses to compile when the two differ. The frame version is what a package's `"frame"` field is compared
-with, so it stays equal to the isleep2late Files version the frame was cut from. The plug-in API version is
-`PluginApi.Version` in the SDK (2).
+There are two version numbers, and they are kept apart on purpose.
+
+- The product version is the Dev Kit's own release (0.0.5-beta). `Directory.Build.props` sets it as `KitVersion`
+  and `HostInfo.ProductVersion` in `src/Frame/HostInfo.cs` holds the same text. It is shown in the window title, by
+  `--version`, as the Android display version and as the version of the built-in tools on the Plug-ins page.
+- The frame version is 1.0.6. `Directory.Build.props` sets it as `FrameVersion`, `src/Frame/FrameVersion.cs` holds
+  the same number, and it equals `PluginApi.FrozenFrame` in the SDK. A package's `"frame"` field is compared with
+  `PluginApi.FrozenFrame` only, never with the product version, so a package made for frame 1.0.6 keeps loading
+  whatever the product version says.
+
+The desktop and Android projects refuse to compile when either file differs from `Directory.Build.props`. The
+plug-in API version is `PluginApi.Version` in the SDK (2).
+
+The Android version code is not fixed: the build takes it from the hour of the last commit (UTC, `yyMMddHH`, for
+example 26122014), so every build from a newer commit installs over an older one with `adb install -r`. A Release
+build outside a git checkout stops with an error instead of getting a version code that could not install over an
+earlier build.
 
 ## Running beside isleep2late Files
 

@@ -44,6 +44,19 @@
 		<Error Condition="'$(_PackageIdHeld)' != 'True'" Text="$(_PackageIdFile) does not say PackageId = &quot;$(ApplicationId)&quot;, the application id of this project; change both together" />
 	</Target>
 
+	<Target Name="KitVersionCodeFromCommit" BeforeTargets="_GetAndroidPackageName">
+		<Exec Command="git log -1 --date=format-local:%25y%25m%25d%25H --format=%25cd" EnvironmentVariables="TZ=UTC"
+		      WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+		      StandardOutputImportance="low" StandardErrorImportance="low">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_KitCommitHour" />
+		</Exec>
+		<PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_KitCommitHour)', '^[0-9]{8}$'))">
+			<ApplicationVersion>$([System.Int32]::Parse('$(_KitCommitHour)'))</ApplicationVersion>
+		</PropertyGroup>
+		<Error Condition="'$(Configuration)' == 'Release' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_KitCommitHour)', '^[0-9]{8}$'))" Text="no commit hour: this APK would get versionCode $(ApplicationVersion) and could not be installed over an earlier build; build the release from a git checkout" />
+		<Message Importance="high" Text="is2l dev kit versionCode $(ApplicationVersion) (commit hour UTC '$(_KitCommitHour)'), application id $(ApplicationId)" />
+	</Target>
+
 	<ItemGroup>
 		<Compile Include="..\Frame\**\*.cs" LinkBase="Frame" />
 		<Compile Include="..\Views\**\*.cs" LinkBase="Views" />
