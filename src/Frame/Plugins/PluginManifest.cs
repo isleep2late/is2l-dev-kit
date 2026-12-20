@@ -64,7 +64,9 @@ public sealed record PluginManifest(
 
 	public bool RunsOn(string head) => Heads.Count == 0 || Heads.Any(h => string.Equals(h, head, StringComparison.OrdinalIgnoreCase));
 
-	public static IReadOnlyList<string> KnownHeads { get; } = [Isleep2late.Plugins.PluginApi.HeadDesktop, Isleep2late.Plugins.PluginApi.HeadAndroid];
+	public static IReadOnlyList<string> KnownHeads { get; } = [Isleep2late.Plugins.PluginApi.HeadDesktop, Isleep2late.Plugins.PluginApi.HeadAndroid, Isleep2late.Plugins.PluginApi.HeadIos];
+
+	public static IReadOnlyList<string> CodeHeads { get; } = [Isleep2late.Plugins.PluginApi.HeadDesktop, Isleep2late.Plugins.PluginApi.HeadAndroid];
 
 	public string? AssemblyFor(string head) =>
 		Assemblies.TryGetValue(head, out var own) ? own : Assembly;
@@ -162,7 +164,7 @@ public sealed record PluginManifest(
 				{
 					var head = entry.Name.Trim().ToLowerInvariant();
 					if (!KnownHeads.Contains(head))
-						return (null, $"\"assemblies\" names the head \"{entry.Name}\"; the heads are {string.Join(" and ", KnownHeads)}");
+						return (null, $"\"assemblies\" names the head \"{entry.Name}\"; the heads are {string.Join(", ", KnownHeads.SkipLast(1))} and {KnownHeads[^1]}");
 					if (entry.Value.ValueKind != JsonValueKind.String || entry.Value.GetString()!.Trim() is not { Length: > 0 } file)
 						return (null, $"\"assemblies\" names no file for {head}");
 					if (!assemblies.TryAdd(head, file))
@@ -278,7 +280,7 @@ public sealed record PluginManifest(
 				return (null, "a panel plug-in names its \"assembly\", or one file for each head in \"assemblies\"");
 			if (kind != PluginKind.Panel && assemblies.Count > 0)
 				return (null, "only a panel plug-in can name \"assemblies\"");
-			if (kind == PluginKind.Panel && assembly is null && (heads.Count == 0 ? KnownHeads : heads).FirstOrDefault(h => !assemblies.ContainsKey(h)) is { } bare)
+			if (kind == PluginKind.Panel && assembly is null && (heads.Count == 0 ? CodeHeads : heads).FirstOrDefault(h => !assemblies.ContainsKey(h)) is { } bare)
 				return (null, $"the plug-in says it runs on {bare} but \"assemblies\" names no file for {bare}");
 			if (assemblies.FirstOrDefault(a => !files.Any(f => f.Path == a.Value)) is { Value: { } missing })
 				return (null, $"the assembly {missing} is not in \"files\"");

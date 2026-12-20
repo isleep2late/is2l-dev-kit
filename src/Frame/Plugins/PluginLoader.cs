@@ -159,7 +159,7 @@ public sealed class PluginLoader
 		{
 			var file = m.AssemblyFor(registry.Head)!;
 			var path = plugin.FilePath(file);
-			wrong = PluginHead.WrongHead(m.Name, file, PluginHead.BuiltFor(PluginHead.References(path)), registry.Head);
+			wrong = PluginHead.WrongHead(m.Name, file, PluginHead.BuiltFor(PluginHead.References(path), registry.Head), registry.Head);
 			var alc = new PluginLoadContext(path, plugin, host.Rid);
 			var asm = alc.LoadFromAssemblyPath(path);
 			var types = asm.GetExportedTypes().Where(t => typeof(IIs2lPlugin).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false }).ToList();
