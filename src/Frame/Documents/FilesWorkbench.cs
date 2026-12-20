@@ -16,7 +16,10 @@ public sealed class FilesWorkbench
 
 	public static bool ProofHandOffInPlace;
 
+	public static bool ProofKeepsWorkCopies;
+
 	private readonly Stack<Document> trail = new();
+	private readonly List<(Document? Owner, string Path, bool Folder)> copies = [];
 
 	public FilesWorkbench(DocumentService service, string workFolder)
 	{
@@ -110,6 +113,7 @@ public sealed class FilesWorkbench
 		if (child.Dirty)
 			return $"{child.DisplayName} has edits that are not repacked; repack or discard them first.";
 		Service.Close(trail.Pop());
+		DropCopies(child);
 		await RefreshAsync(ct);
 		return Describe();
 	}
@@ -123,7 +127,9 @@ public sealed class FilesWorkbench
 			IsContainer = false;
 			return "Closed.";
 		}
-		Service.Close(trail.Pop());
+		var closed = trail.Pop();
+		Service.Close(closed);
+		DropCopies(closed);
 		return Describe();
 	}
 
@@ -131,6 +137,43 @@ public sealed class FilesWorkbench
 	{
 		while (trail.Count > 0)
 			Service.Close(trail.Pop());
+		DropCopies(null);
+	}
+
+	public void Adopt(string folder)
+	{
+		if (Root is { } root)
+			copies.Add((root, folder, true));
+		else if (!ProofKeepsWorkCopies)
+			Remove(folder, true);
+	}
+
+	public IReadOnlyList<string> WorkCopies => copies.Select(c => c.Path).ToList();
+
+	private void DropCopies(Document? owner)
+	{
+		if (ProofKeepsWorkCopies)
+			return;
+		foreach (var copy in copies.Where(c => owner is null || ReferenceEquals(c.Owner, owner)).ToList())
+		{
+			Remove(copy.Path, copy.Folder);
+			copies.Remove(copy);
+		}
+	}
+
+	private static void Remove(string path, bool folder)
+	{
+		try
+		{
+			if (folder && Directory.Exists(path))
+				Directory.Delete(path, true);
+			else if (!folder && File.Exists(path))
+				File.Delete(path);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			System.Diagnostics.Debug.WriteLine("is2l.files work copy " + ex.Message);
+		}
 	}
 
 	private async Task RefreshAsync(CancellationToken ct)
@@ -173,6 +216,7 @@ public sealed class FilesWorkbench
 		var name = SafeName(d.DisplayName);
 		var path = Path.Combine(folder, name);
 		File.WriteAllBytes(path, d.ToArray());
+		copies.Add((d, folder, true));
 		return new HexHandOff(d, path, d.Sha256);
 	}
 
