@@ -19,10 +19,16 @@ the limits listed under What differs.
 | Update index | schema `is2l-plugin-index/1` |
 | State file | `plugins/state.json`, schema `is2l-plugin-state/1` |
 | Pack tool | the same `tools/plugins/pack.py` |
-| Head names | `desktop`, `android` |
+| Head names | `desktop`, `android`, and `ios` for iPhone and iPad (isleep2late Files only; the Dev Kit has no iOS head) |
 | Desktop panel toolkit | Avalonia 12.1.6 |
 
 So one package, signed or not, is valid for both, and a key line in `trusted-keys.txt` means the same in both.
+
+The frame version (1.0.6, `PluginApi.FrozenFrame`) is not the product version. The Dev Kit's own release number
+(0.0.5-beta today, shown in the window title) and the isleep2late Files release number can change without the frame
+changing: a package's `"frame"` field is compared with the frame version only, so a package that says `"frame":
+"1.0.6"` keeps installing whatever either product's release number says. The version shown for a built-in tool on
+the Plug-ins page is the product version it ships in.
 
 ## What differs
 
@@ -51,6 +57,9 @@ The two keep separate data folders, so a plug-in installed in one is not install
   Do not depend on what `System`, `Title` and `Sha1` hold.
 - Treat `context.Settings` as possibly empty.
 - Say `"frame": "1.0.6"`, and `"api": 1` with `is2l-plugin/1` or `"api": 2` with `is2l-plugin/2`.
+- Use the kind `autopilot` for a package of auto-pilot modes or scripts. In isleep2late Files such a package can
+  replace one of its auto-pilot mode rows (`"replaces": "mode.<name>"`), which a `panel` package cannot; in the Dev
+  Kit it is listed under Scripts.
 - Expect `NotSupportedException` or `null` from `IPluginContext2` members the host has not wired, even when
   `context.Has(...)` says the capability is offered.
 

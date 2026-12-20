@@ -75,8 +75,8 @@ A signature answers one question: was this package made by the holder of this ke
 - A package signed by a key you do not trust installs and is labelled as such.
 - A package signed by a trusted key is labelled "Signed by `<name>` (key `<id>`)."
 - A package whose signature does not match is always refused.
-- After a plug-in is installed signed by a trusted key, a newer version must be signed by the same key. An unsigned
-  or differently signed "update" is refused.
+- After a plug-in is installed signed, a newer version must be signed by the same key, whether or not you trust that
+  key. An unsigned or differently signed "update" is refused.
 - Trusted keys are the one built into the frame (`isleep2late`, key id `bc266c0b45a65c83`) and the lines you add to
   `plugins/trusted-keys.txt`. Adding a line means: I let the holder of this key run code as me.
 - Only the public half of the built-in key is in this repository (`src/Frame/Plugins/PluginSignature.cs`). The private
