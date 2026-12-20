@@ -106,7 +106,7 @@ public sealed class ShellWindow : Window, IFrameShell
 		{
 			loader = new PluginLoader(registry, new PluginHostServices
 			{
-				Subject = OpenedFile,
+				Game = OpenedFile,
 				ReadMemory = ReadOpenedFile,
 				Core = KitCores.For,
 				Documents = () => documents,

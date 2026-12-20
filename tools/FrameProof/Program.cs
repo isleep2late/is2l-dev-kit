@@ -57,6 +57,7 @@ public static class Program
 			AutoPilotKind(Path.Combine(root, "autopilot"));
 			Heads();
 			SameKey(Path.Combine(root, "samekey"));
+			HostPieces(Path.Combine(root, "host"));
 		}
 		catch (Exception ex)
 		{
@@ -556,7 +557,7 @@ public static class Program
 		var asked = 0;
 		var host = new PluginLoader(real, new PluginHostServices
 		{
-			Subject = () => new PluginGame("file", "sample.bin", ""),
+			Game = () => new PluginGame("file", "sample.bin", ""),
 			ReadMemory = (address, length) =>
 			{
 				asked++;
@@ -609,6 +610,84 @@ public static class Program
 
 	private static bool Planted(string plant, Func<bool> check) =>
 		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private sealed class TickCore : ICoreAccess
+	{
+		private EventHandler<long>? tick;
+		public bool Ticking => tick is not null;
+		public void Fire(long frame) => tick?.Invoke(this, frame);
+		public string System => "file";
+		public IViewHook View => null!;
+		public IInputHook Input => null!;
+		public IMemoryHook Memory => null!;
+		public ISavesHook Saves => null!;
+		public IDebugHook Debug => null!;
+		public IVideoTap? Video => null;
+		public event EventHandler<PluginGame>? GameLoaded { add { } remove { } }
+		public event EventHandler? StateLoaded { add { } remove { } }
+		public event EventHandler? Reset { add { } remove { } }
+		public event EventHandler<long>? FrameTick { add => tick += value; remove => tick -= value; }
+	}
+
+	private static void HostPieces(string root)
+	{
+		var core = new TickCore();
+		var granted = new List<string>();
+		var gated = new GatedCore(core, granted);
+		var idle = !core.Ticking && gated.RelayCount == 0;
+		var seen = new List<object?>();
+		EventHandler<long> handler = (sender, frame) => seen.Add(sender);
+		gated.FrameTick += handler;
+		var during = core.Ticking && gated.RelayCount == 1;
+		core.Fire(7);
+		gated.FrameTick -= handler;
+		core.Fire(8);
+		var same = GatedCore.Reuse(gated, core, granted);
+		var fresh = GatedCore.Reuse(gated, new TickCore(), granted);
+		Check(idle && during && !core.Ticking && gated.RelayCount == 0 && seen.Count == 1 && ReferenceEquals(seen[0], gated) && ReferenceEquals(same, gated) && !ReferenceEquals(fresh, gated),
+			"C1 wrapping a core for a plug-in subscribes nothing until the plug-in does; its handler sees the gated core, is dropped on remove, and a wrapper is reused for the same core");
+
+		bool Verbs()
+		{
+			PluginVerbs.Install(["auth"], ["verbs"], ["outside"], op => op is "custom" or "verbs");
+			try
+			{
+				return PluginVerbs.Permission("auth") is null && PluginVerbs.Permission("outside") is null && PluginVerbs.Permission("verbs") == ""
+					&& PluginVerbs.Permission("custom") == Isleep2late.Plugins.Permissions.Debug && PluginVerbs.Permission("peek") == Isleep2late.Plugins.Permissions.MemoryRead
+					&& PluginVerbs.Refusal("custom", []) is { Ok: false } && PluginVerbs.Refusal("auth", []) == VerbReply.NotSupported;
+			}
+			finally
+			{
+				PluginVerbs.Install([], [], [], _ => false);
+			}
+		}
+		var verbs = Verbs();
+		Check(verbs && !Planted("ca-registered-ungated", Verbs) && PluginVerbs.Permission("custom") == "",
+			"C2 a host's own verbs can be marked refused, outside the game or free; any other verb the host registered needs the debug permission (plant: registered verbs ungated, and the check fails)");
+
+		var nothing = new PluginHostServices();
+		var before = nothing.Core("file") is null && Wait(nothing.ReadMemory(0, 4)) is null && nothing.Game() is null && Wait(nothing.SendVerb("ping", default, CancellationToken.None)) == VerbReply.NotSupported;
+		var subject = new PluginGame("file", "sample.bin", "");
+		PluginHostHub.Install(_ => core, null, null, () => subject, null);
+		var wired = new PluginHostServices();
+		var after = ReferenceEquals(wired.Core("file"), core) && ReferenceEquals(wired.Game(), subject) && PluginHostHub.Installed;
+		PluginHostHub.Clear();
+		Check(before && after && !PluginHostHub.Installed && new PluginHostServices().Core("file") is null,
+			"C3 a loader's host services default to the host hub: nothing until the host installs its core and game, and nothing again after Clear");
+
+		var cache = Path.Combine(root, "cache");
+		var inside = Path.Combine(cache, new string('a', 32), new string('b', 32), "picked.is2lplug");
+		Directory.CreateDirectory(Path.GetDirectoryName(inside)!);
+		File.WriteAllBytes(inside, [1]);
+		var outside = Path.Combine(root, "elsewhere.is2lplug");
+		File.WriteAllBytes(outside, [1]);
+		bool Picker() => PluginPanelActions.PickerCopy(cache, inside) == Path.GetFullPath(inside) && PluginPanelActions.PickerCopy(cache, outside) is null && PluginPanelActions.PickerCopy(cache, cache) is null;
+		var picker = Picker();
+		var pickerPlanted = Planted(() => PluginPanelActions.ProofPickerCopyKept = true, () => PluginPanelActions.ProofPickerCopyKept = false, Picker);
+		var dropped = PluginPanelActions.DropPickerCopy(cache, inside) && !File.Exists(inside) && File.Exists(outside) && !PluginPanelActions.DropPickerCopy(cache, outside);
+		Check(picker && !pickerPlanted && dropped,
+			"C4 only a file inside the picker's cache folder counts as a picker copy, and dropping it deletes that copy and never a file elsewhere (plant: picker copies kept, and the check fails)");
+	}
 
 	private static void SameKey(string root)
 	{

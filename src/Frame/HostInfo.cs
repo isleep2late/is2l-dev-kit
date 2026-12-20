@@ -18,6 +18,10 @@ public static class HostInfo
 
 	public const string AutoPilotGroup = "Scripts";
 
+	public const string DefaultOrderName = "built-in";
+
+	public static string? PermissionText(string permission) => null;
+
 	public const string About =
 		ProductName + " is a bare frame that hosts plug-ins. Every feature beyond the frame is a plug-in you add as a "
 		+ ".is2lplug file: hide what you do not use, star what you use most, move panels into the order you like, "

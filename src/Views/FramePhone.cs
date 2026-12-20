@@ -40,7 +40,7 @@ public static class FramePhone
 		{
 			var made = new PluginLoader(PluginRegistry.Shared, new PluginHostServices
 			{
-				Subject = OpenedFile,
+				Game = OpenedFile,
 				ReadMemory = ReadOpenedFile,
 				Core = KitCores.For,
 				Documents = () => FilesPage.Shared.Service,

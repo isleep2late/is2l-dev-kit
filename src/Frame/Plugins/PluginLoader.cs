@@ -21,19 +21,19 @@ public sealed record LoadedAutoMode(string PluginId, AutoModeSpec Spec);
 
 public sealed class PluginHostServices
 {
-	public Func<PluginGame?> Subject { get; init; } = () => null;
+	public Func<PluginGame?> Game { get; init; } = PluginHostHub.Game;
 
-	public Func<ulong, int, Task<byte[]?>> ReadMemory { get; init; } = (_, _) => Task.FromResult<byte[]?>(null);
+	public Func<ulong, int, Task<byte[]?>> ReadMemory { get; init; } = PluginHostHub.ReadMemoryAsync;
 
-	public Func<string, ICoreAccess?> Core { get; init; } = _ => null;
+	public Func<string, ICoreAccess?> Core { get; init; } = system => PluginHostHub.Core(system);
 
-	public Func<IDocuments?> Documents { get; init; } = () => null;
+	public Func<IDocuments?> Documents { get; init; } = PluginHostHub.Documents;
 
-	public Func<IRe?> Re { get; init; } = () => null;
+	public Func<IRe?> Re { get; init; } = PluginHostHub.Re;
 
 	public Func<string, ProcessRequest, Task<bool>> ConfirmLaunch { get; init; } = (_, _) => Task.FromResult(false);
 
-	public Func<string, JsonElement, CancellationToken, Task<VerbReply>> SendVerb { get; init; } = (_, _, _) => Task.FromResult(VerbReply.NotSupported);
+	public Func<string, JsonElement, CancellationToken, Task<VerbReply>> SendVerb { get; init; } = PluginHostHub.SendVerbAsync;
 
 	public PluginConsent? Consent { get; init; }
 
@@ -58,7 +58,7 @@ public sealed class PluginLoader
 		Isleep2late.Files.Services.Scripting.ScriptConsole.Shared.Attach(ui => new Isleep2late.Files.Services.Scripting.ScriptHost(
 			ui,
 			host.Documents,
-			() => host.Subject() is { } subject ? host.Core(subject.System) : null,
+			() => host.Core(host.Game()?.System ?? ""),
 			host.SendVerb));
 	}
 
@@ -276,9 +276,17 @@ public sealed class PluginLoader
 
 		public IReadOnlyList<string> DataFiles(string dataType) => PluginHost2.DataFiles(plugin, dataType);
 
-		public ICoreAccess? Core(string system) => owner.host.Core(system) is { } core ? new GatedCore(core, GrantedPermissions) : null;
+		private GatedCore? gatedCore;
 
 		private ReadOnlyDocuments? readOnlyDocuments;
+
+		public ICoreAccess? Core(string system)
+		{
+			if (owner.host.Core(system) is not { } core)
+				return null;
+			lock (this)
+				return gatedCore = GatedCore.Reuse(gatedCore, core, GrantedPermissions);
+		}
 
 		public IDocuments Documents
 		{
@@ -324,7 +332,7 @@ public sealed class PluginLoader
 
 		public string DataFolder { get; }
 
-		public PluginGame? Game => owner.host.Subject();
+		public PluginGame? Game => owner.host.Game();
 
 		public IReadOnlyDictionary<string, string> Settings => store.Snapshot;
 

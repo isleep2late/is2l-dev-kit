@@ -23,6 +23,83 @@ public static class PluginPanelActions
 	public static bool IsPackageName(string? name) =>
 		name is not null && name.EndsWith(PluginStore.Extension, StringComparison.OrdinalIgnoreCase);
 
+	internal static bool ProofPickerCopyKept;
+
+	public static string? PickerCopy(string? cacheDir, string? fullPath)
+	{
+		if (ProofPickerCopyKept || string.IsNullOrEmpty(cacheDir) || string.IsNullOrEmpty(fullPath))
+			return null;
+		try
+		{
+			var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cacheDir));
+			var full = Path.GetFullPath(fullPath);
+			return full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && full.Length > root.Length + 1 ? full : null;
+		}
+		catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+		{
+			return null;
+		}
+	}
+
+	internal static bool ProofSweepOff;
+
+	public static int SweepPickerCopies(string? cacheDir)
+	{
+		if (ProofSweepOff || string.IsNullOrEmpty(cacheDir) || !Directory.Exists(cacheDir))
+			return 0;
+		var gone = 0;
+		try
+		{
+			foreach (var hash in Directory.EnumerateDirectories(cacheDir))
+			{
+				if (!IsHexName(Path.GetFileName(hash)))
+					continue;
+				foreach (var guid in Directory.EnumerateDirectories(hash))
+				{
+					if (!IsHexName(Path.GetFileName(guid)))
+						continue;
+					foreach (var f in Directory.EnumerateFiles(guid))
+						if (IsPackageName(f))
+						{
+							File.Delete(f);
+							gone++;
+						}
+					if (!Directory.EnumerateFileSystemEntries(guid).Any())
+						Directory.Delete(guid);
+				}
+				if (!Directory.EnumerateFileSystemEntries(hash).Any())
+					Directory.Delete(hash);
+			}
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+		}
+		return gone;
+	}
+
+	private static bool IsHexName(string name) => name.Length == 32 && name.All(Uri.IsHexDigit);
+
+	public static bool DropPickerCopy(string? cacheDir, string? fullPath)
+	{
+		if (PickerCopy(cacheDir, fullPath) is not { } copy)
+			return false;
+		try
+		{
+			if (!File.Exists(copy))
+				return false;
+			File.Delete(copy);
+			var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cacheDir!));
+			var folder = Path.GetDirectoryName(copy);
+			if (folder is not null && folder.Length > root.Length && !Directory.EnumerateFileSystemEntries(folder).Any())
+				Directory.Delete(folder);
+			return true;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return false;
+		}
+	}
+
 	public static string? OpenedFile(string[] args) =>
 		args.Length == 1 && !args[0].StartsWith('-') && IsPackageName(args[0]) ? args[0] : null;
 

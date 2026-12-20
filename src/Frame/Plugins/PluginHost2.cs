@@ -57,7 +57,7 @@ public static class PluginHost2
 	public static IReadOnlyList<string> Warnings(PluginManifest manifest, SignatureCheck signature) =>
 		signature.Trusted ? [] : manifest.Permissions.Where(p => Permissions.WarnUnsigned.Contains(p)).Select(p => $"Not signed, and it asks for {PermissionText(p)}.").ToList();
 
-	public static string PermissionText(string permission) => permission switch
+	public static string PermissionText(string permission) => HostInfo.PermissionText(permission) ?? permission switch
 	{
 		Permissions.DocumentsRead => "the bytes of files you open with it",
 		Permissions.DocumentsWrite => "editing files you open (a backup is kept before a file is overwritten; Save as and patch export ask where to write)",
@@ -329,19 +329,139 @@ public sealed class FolderStorage : IPluginStorage
 	}
 }
 
+public static class PluginHostHub
+{
+	private sealed record Parts(
+		Func<string?, ICoreAccess?>? Core,
+		Func<IDocuments?>? Documents,
+		Func<IRe?>? Re,
+		Func<PluginGame?>? Game,
+		Func<string, JsonElement, CancellationToken, Task<VerbReply>>? Verbs);
+
+	private static Parts parts = new(null, null, null, null, null);
+
+	public static void Install(
+		Func<string?, ICoreAccess?>? core,
+		Func<IDocuments?>? documents,
+		Func<IRe?>? re,
+		Func<PluginGame?>? game,
+		Func<string, JsonElement, CancellationToken, Task<VerbReply>>? verbs)
+	{
+		Volatile.Write(ref parts, new Parts(core, documents, re, game, verbs));
+		Scripting.ScriptConsole.DefaultHostFactory = core is null && documents is null && verbs is null
+			? null
+			: ui => new Scripting.ScriptHost(ui, Documents, () => Core(null), SendVerbAsync);
+	}
+
+	public static void Clear() => Install(null, null, null, null, null);
+
+	public static bool Installed => Volatile.Read(ref parts).Core is not null;
+
+	public static ICoreAccess? Core(string? system)
+	{
+		try
+		{
+			return Volatile.Read(ref parts).Core?.Invoke(system);
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+		{
+			return null;
+		}
+	}
+
+	public static IDocuments? Documents()
+	{
+		try
+		{
+			return Volatile.Read(ref parts).Documents?.Invoke();
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
+	}
+
+	public static IRe? Re()
+	{
+		try
+		{
+			return Volatile.Read(ref parts).Re?.Invoke();
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+		{
+			return null;
+		}
+	}
+
+	public static PluginGame? Game()
+	{
+		try
+		{
+			return Volatile.Read(ref parts).Game?.Invoke();
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+		{
+			return null;
+		}
+	}
+
+	public static Task<byte[]?> ReadMemoryAsync(ulong address, int length) =>
+		length > 0 && Core(null) is { } core ? core.Memory.ReadAsync(address, length, CancellationToken.None) : Task.FromResult<byte[]?>(null);
+
+	public static Task<VerbReply> SendVerbAsync(string verb, JsonElement args, CancellationToken cancellationToken) =>
+		Volatile.Read(ref parts).Verbs is { } verbs ? verbs(verb, args, cancellationToken) : Task.FromResult(VerbReply.NotSupported);
+}
+
 public sealed class GatedCore : ICoreAccess
 {
 	private readonly ICoreAccess inner;
 	private readonly IReadOnlyCollection<string> granted;
 
+	private readonly Dictionary<(string Event, Delegate Handler), List<Delegate>> relays = new();
+
 	public GatedCore(ICoreAccess inner, IReadOnlyCollection<string> granted)
 	{
 		this.inner = inner;
 		this.granted = granted;
-		inner.GameLoaded += (s, g) => GameLoaded?.Invoke(this, g);
-		inner.StateLoaded += (s, e) => StateLoaded?.Invoke(this, e);
-		inner.Reset += (s, e) => Reset?.Invoke(this, e);
-		inner.FrameTick += (s, f) => FrameTick?.Invoke(this, f);
+	}
+
+	public ICoreAccess Inner => inner;
+
+	public static GatedCore Reuse(GatedCore? held, ICoreAccess inner, IReadOnlyCollection<string> granted) =>
+		held is not null && ReferenceEquals(held.inner, inner) && ReferenceEquals(held.granted, granted) ? held : new GatedCore(inner, granted);
+
+	private T Relay<T>(string name, Delegate handler, T relay) where T : Delegate
+	{
+		lock (relays)
+		{
+			if (!relays.TryGetValue((name, handler), out var list))
+				relays[(name, handler)] = list = [];
+			list.Add(relay);
+		}
+		return relay;
+	}
+
+	private T? Unrelay<T>(string name, Delegate handler) where T : Delegate
+	{
+		lock (relays)
+		{
+			if (!relays.TryGetValue((name, handler), out var list) || list.Count == 0)
+				return null;
+			var last = list[^1];
+			list.RemoveAt(list.Count - 1);
+			if (list.Count == 0)
+				relays.Remove((name, handler));
+			return last as T;
+		}
+	}
+
+	public int RelayCount
+	{
+		get
+		{
+			lock (relays)
+				return relays.Values.Sum(l => l.Count);
+		}
 	}
 
 	private bool Has(string p) => granted.Contains(p);
@@ -362,13 +482,61 @@ public sealed class GatedCore : ICoreAccess
 
 	public IVideoTap? Video => Has(Permissions.VideoTap) ? inner.Video : null;
 
-	public event EventHandler<PluginGame>? GameLoaded;
+	public event EventHandler<PluginGame>? GameLoaded
+	{
+		add
+		{
+			if (value is not null)
+				inner.GameLoaded += Relay(nameof(GameLoaded), value, new EventHandler<PluginGame>((_, g) => value(this, g)));
+		}
+		remove
+		{
+			if (value is not null && Unrelay<EventHandler<PluginGame>>(nameof(GameLoaded), value) is { } relay)
+				inner.GameLoaded -= relay;
+		}
+	}
 
-	public event EventHandler? StateLoaded;
+	public event EventHandler? StateLoaded
+	{
+		add
+		{
+			if (value is not null)
+				inner.StateLoaded += Relay(nameof(StateLoaded), value, new EventHandler((_, e) => value(this, e)));
+		}
+		remove
+		{
+			if (value is not null && Unrelay<EventHandler>(nameof(StateLoaded), value) is { } relay)
+				inner.StateLoaded -= relay;
+		}
+	}
 
-	public event EventHandler? Reset;
+	public event EventHandler? Reset
+	{
+		add
+		{
+			if (value is not null)
+				inner.Reset += Relay(nameof(Reset), value, new EventHandler((_, e) => value(this, e)));
+		}
+		remove
+		{
+			if (value is not null && Unrelay<EventHandler>(nameof(Reset), value) is { } relay)
+				inner.Reset -= relay;
+		}
+	}
 
-	public event EventHandler<long>? FrameTick;
+	public event EventHandler<long>? FrameTick
+	{
+		add
+		{
+			if (value is not null)
+				inner.FrameTick += Relay(nameof(FrameTick), value, new EventHandler<long>((_, f) => value(this, f)));
+		}
+		remove
+		{
+			if (value is not null && Unrelay<EventHandler<long>>(nameof(FrameTick), value) is { } relay)
+				inner.FrameTick -= relay;
+		}
+	}
 
 	private sealed class MemoryGate(IMemoryHook inner, bool read, bool write) : IMemoryHook
 	{
