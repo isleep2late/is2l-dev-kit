@@ -17,7 +17,7 @@ public sealed record LoadedPanel(string PluginId, string PluginName, PanelSpec S
 	public string? WrongHead { get; init; }
 }
 
-public sealed record LoadedScript(string PluginId, AutoModeSpec Spec);
+public sealed record LoadedAutoMode(string PluginId, AutoModeSpec Spec);
 
 public sealed class PluginHostServices
 {
@@ -47,7 +47,7 @@ public sealed class PluginLoader
 	private readonly PluginRegistry registry;
 	private readonly PluginHostServices host;
 	private readonly List<LoadedPanel> panels = [];
-	private readonly List<LoadedScript> scripts = [];
+	private readonly List<LoadedAutoMode> modes = [];
 	private readonly List<string> log = [];
 	private bool loaded;
 
@@ -74,7 +74,7 @@ public sealed class PluginLoader
 
 	public IReadOnlyList<InstalledPlugin> LiveCores => Activation?.Filter(registry.Active(PluginKind.Core)) ?? [];
 
-	public IReadOnlyList<LoadedScript> Scripts => scripts;
+	public IReadOnlyList<LoadedAutoMode> AutoModes => modes;
 
 	public IReadOnlyList<string> Log
 	{
@@ -113,7 +113,7 @@ public sealed class PluginLoader
 			AddLog($"the plug-in start guard could not be read: {ex.Message}");
 			marker = null;
 		}
-		var everything = registry.Active(PluginKind.Panel).Concat(registry.Active(PluginKind.Core)).Concat(registry.Active(PluginKind.Data)).Concat(registry.Active(PluginKind.Script)).ToList();
+		var everything = registry.Active(PluginKind.Panel).Concat(registry.Active(PluginKind.Core)).Concat(registry.Active(PluginKind.Data)).Concat(registry.Active(PluginKind.AutoPilot)).ToList();
 		Activation = new PluginActivation(everything);
 		var nativeDirs = PluginHost2.NativeDirectories(everything, host.Rid);
 		var before = Isleep2late.Files.Services.Embedded.EmbeddedNativeResolver.ExtraDirectories;
@@ -184,7 +184,7 @@ public sealed class PluginLoader
 				context.Close();
 			}
 			panels.AddRange(wrong is null ? context.Panels : context.Panels.Select(p => p with { WrongHead = wrong }));
-			scripts.AddRange(context.Scripts);
+			modes.AddRange(context.Modes);
 			if (context.Panels.Count > 0)
 				registry.MarkPanelLive(m.Id);
 			AddLog(wrong ?? $"{m.Name} {m.Version}: loaded");
@@ -332,7 +332,7 @@ public sealed class PluginLoader
 
 		public List<LoadedPanel> Panels { get; } = [];
 
-		public List<LoadedScript> Scripts { get; } = [];
+		public List<LoadedAutoMode> Modes { get; } = [];
 
 		public void Close() => closed = true;
 
@@ -348,8 +348,8 @@ public sealed class PluginLoader
 		{
 			ArgumentNullException.ThrowIfNull(mode);
 			if (closed)
-				throw new InvalidOperationException("scripts can only be added while the plug-in registers");
-			Scripts.Add(new LoadedScript(PluginId, mode));
+				throw new InvalidOperationException("auto modes can only be added while the plug-in registers");
+			Modes.Add(new LoadedAutoMode(PluginId, mode));
 		}
 
 		public Task<byte[]?> ReadMemoryAsync(ulong address, int length) =>

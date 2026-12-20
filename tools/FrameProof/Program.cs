@@ -54,6 +54,7 @@ public static class Program
 			Documents(Path.Combine(root, "documents"));
 			Gates(Path.Combine(root, "gates"));
 			Versions(Path.Combine(root, "versions"));
+			AutoPilotKind(Path.Combine(root, "autopilot"));
 		}
 		catch (Exception ex)
 		{
@@ -183,8 +184,8 @@ public static class Program
 		var script = Add(store, Package(Manifest("my.steps", "1.0.0", "autopilot", NoteFiles), NoteFiles));
 		var dashed = PluginManifest.Parse(Manifest("my.steps2", "1.0.0", "auto-pilot", NoteFiles));
 		reg.Reload();
-		Check(script.Ok && dashed.Manifest?.Kind == PluginKind.Script && reg.Rows().Single(r => r.Id == "my.steps").Group == BuiltinPlugins.GroupScripts,
-			$"P3 the shared format's fourth kind word is still read, and such a package installs and lists under {BuiltinPlugins.GroupScripts} ({script.Message})");
+		Check(script.Ok && dashed.Manifest?.Kind == PluginKind.AutoPilot && reg.Rows().Single(r => r.Id == "my.steps").Group == BuiltinPlugins.GroupAuto,
+			$"P3 the shared format's fourth kind word is still read, and such a package installs and lists under {BuiltinPlugins.GroupAuto} ({script.Message})");
 		var up = Add(store, Data("my.notes", "1.1.0"));
 		reg.Reload();
 		Check(up.Ok && reg.Rows().Single(r => r.Id == "my.notes").Version == "1.1.0" && Directory.Exists(Path.Combine(store.InstalledRoot, "my.notes", "1.0.0")),
@@ -261,7 +262,7 @@ public static class Program
 		Check(!missing.Ok, $"P24 removing a plug-in that is not installed says so ({missing.Message})");
 		reg.SetShown("my.steps", false);
 		var hiddenRow = reg.Rows().Single(r => r.Id == "my.steps");
-		Check(!hiddenRow.Shown && !reg.Active(PluginKind.Script).Any() && new PluginRegistry(store, Desktop).Rows().Single(r => r.Id == "my.steps").Shown == false,
+		Check(!hiddenRow.Shown && !reg.Active(PluginKind.AutoPilot).Any() && new PluginRegistry(store, Desktop).Rows().Single(r => r.Id == "my.steps").Shown == false,
 			"P25 an added plug-in can be hidden: it is no longer active, and stays hidden after a restart");
 		using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(store.Root, PluginStore.StateFile)));
 		Check(doc.RootElement.GetProperty("schema").GetString() == "is2l-plugin-state/1" && doc.RootElement.GetProperty("hidden").EnumerateArray().Any(e => e.GetString() == "my.steps") && doc.RootElement.TryGetProperty("disabled", out _),
@@ -561,7 +562,7 @@ public static class Program
 			},
 		});
 		host.LoadAll();
-		Check(added.Ok && host.Panels.Count == 1 && host.Panels[0] is { PluginId: "example.hello-panel", Spec.Id: "hello", Spec.Title: "Hello plug-in" } && host.Scripts.Count == 0,
+		Check(added.Ok && host.Panels.Count == 1 && host.Panels[0] is { PluginId: "example.hello-panel", Spec.Id: "hello", Spec.Title: "Hello plug-in" } && host.AutoModes.Count == 0,
 			$"L4 the packed hello-panel example installs from its file and registers its one panel ({added.Message})");
 		Check(host.Log.Any(l => l.Contains("registered on desktop, frame 1.0.6, API 2", StringComparison.Ordinal)) && host.Log.Any(l => l.EndsWith("1.0.0: loaded", StringComparison.Ordinal))
 			&& Directory.Exists(Path.Combine(real.Store.Root, "data", "example.hello-panel")),
@@ -606,6 +607,48 @@ public static class Program
 
 	private static bool Planted(string plant, Func<bool> check) =>
 		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private static void AutoPilotKind(string root)
+	{
+		BuiltinPlugins.UseForTests([
+			.. FrameBuiltins.Rows,
+			BuiltinPlugins.Mode("mode.sample", "Sample mode", "SampleMode", "A sample auto-pilot mode row."),
+		]);
+		try
+		{
+			var modeFiles = new[] { ("modes/sample.json", Note) };
+			bool Replaces(string where)
+			{
+				var store = new PluginStore(Path.Combine(root, where));
+				var reg = new PluginRegistry(store, Desktop);
+				var added = Add(store, Package(Manifest("my.mode", "1.0.0", "autopilot", modeFiles, ",\"replaces\":\"mode.sample\""), modeFiles));
+				reg.Reload();
+				var row = reg.Rows().SingleOrDefault(r => r.Id == "mode.sample");
+				return added.Ok && BuiltinPlugins.Find("mode.sample") is { Kind: PluginKind.AutoPilot, Group: BuiltinPlugins.GroupAuto, AutoMode: "SampleMode" }
+					&& row is { Source: PluginRow.SourceReplaced, Version: "1.0.0" } && !reg.IsAutoModeShown("SampleMode") && reg.IsAutoModeShown("NoSuchMode")
+					&& PluginContent.AutoScripts(reg).Any(s => s.Path.EndsWith(Path.Combine("modes", "sample.json"), StringComparison.Ordinal));
+			}
+			var real = Replaces("real");
+			var planted = Planted("dk-autopilot-kind", () => Replaces("plant"));
+			Check(real && !planted,
+				"K1 a kind autopilot package that replaces an auto-pilot mode row installs as its replacement, the built-in mode steps aside and the package's scripts are listed (plant: the word autopilot read as another kind, and the check fails)");
+			var store = new PluginStore(Path.Combine(root, "kinds"));
+			var reg = new PluginRegistry(store, Desktop);
+			var asPanel = Add(store, Package(Manifest("my.mode-panel", "1.0.0", "panel", modeFiles, ",\"assembly\":\"modes/sample.json\",\"replaces\":\"mode.sample\""), modeFiles));
+			var plain = Add(store, Package(Manifest("my.mode-plain", "1.0.0", "auto-pilot", modeFiles), modeFiles));
+			reg.Reload();
+			var hidden = reg.SetShown("mode.sample", false);
+			var off = !reg.IsAutoModeShown("SampleMode");
+			reg.ShowAll();
+			Check(!asPanel.Ok && asPanel.Message.Contains("AutoPilot", StringComparison.Ordinal) && plain.Ok && reg.Rows().Single(r => r.Id == "my.mode-plain").Group == BuiltinPlugins.GroupAuto
+				&& off && reg.IsAutoModeShown("SampleMode"),
+				$"K2 a panel package cannot replace an auto-pilot mode row; an autopilot package without replaces lists under {BuiltinPlugins.GroupAuto}; hiding the mode row hides its mode and Show all brings it back ({asPanel.Message} | {hidden})");
+		}
+		finally
+		{
+			BuiltinPlugins.UseForTests(null);
+		}
+	}
 
 	private static void Versions(string root)
 	{

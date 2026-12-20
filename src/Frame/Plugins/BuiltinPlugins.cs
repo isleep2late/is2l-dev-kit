@@ -19,13 +19,16 @@ public sealed record BuiltinPlugin(
 	public string? PartAssembly { get; init; }
 
 	public bool DesktopOnly { get; init; }
+
+	public string? AutoMode { get; init; }
 }
 
 public static class BuiltinPlugins
 {
 	public const string GroupFrame = "Frame";
-	public const string GroupTools = "Built-in tools";
-	public const string GroupScripts = "Scripts";
+	public const string GroupPlay = HostInfo.PlayGroup;
+	public const string GroupTools = HostInfo.ToolsGroup;
+	public const string GroupAuto = HostInfo.AutoPilotGroup;
 	public const string GroupParts = "Parts";
 	public const string GroupData = "Content";
 
@@ -38,8 +41,17 @@ public static class BuiltinPlugins
 	public static BuiltinPlugin Frame(string id, string name, string[] tabs, string[] panels, string summary) =>
 		new(id, name, PluginKind.Panel, GroupFrame, true, tabs, [], [], panels, summary);
 
+	public static BuiltinPlugin Frame(string id, string name, string[] tabs, string[] sections, string[] folds, string[] panels, string summary) =>
+		new(id, name, PluginKind.Panel, GroupFrame, true, tabs, sections, folds, panels, summary);
+
+	public static BuiltinPlugin Play(string id, string name, string[] sections, string[] folds, string[] panels, string summary) =>
+		new(id, name, PluginKind.Panel, GroupPlay, false, [], sections, folds, panels, summary);
+
 	public static BuiltinPlugin Tool(string id, string name, string[] tabs, string[] panels, string summary) =>
 		new(id, name, PluginKind.Panel, GroupTools, false, tabs, [], [], panels, summary);
+
+	public static BuiltinPlugin Mode(string id, string name, string mode, string summary) =>
+		new(id, name, PluginKind.AutoPilot, GroupAuto, false, [], [], [], [], summary) { AutoMode = mode };
 
 	public static BuiltinPlugin Part(string id, string name, string assembly, bool core, string summary) =>
 		new(id, name, PluginKind.Part, GroupParts, core, [], [], [], [], summary) { PartAssembly = assembly };
@@ -49,6 +61,9 @@ public static class BuiltinPlugins
 
 	public static BuiltinPlugin? Find(string? id) =>
 		id is null ? null : All.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+
+	public static BuiltinPlugin? ForAutoMode(string mode) =>
+		All.FirstOrDefault(p => string.Equals(p.AutoMode, mode, StringComparison.OrdinalIgnoreCase));
 
 	public static BuiltinPlugin? ForPanel(string panelId) =>
 		All.FirstOrDefault(p => p.Panels.Any(x => string.Equals(x, panelId, StringComparison.OrdinalIgnoreCase)));

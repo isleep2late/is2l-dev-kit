@@ -9,7 +9,7 @@ public enum PluginKind
 {
 	Panel,
 	Part,
-	Script,
+	AutoPilot,
 	Data,
 	Core,
 }
@@ -104,7 +104,7 @@ public sealed record PluginManifest(
 	{
 		"panel" => PluginKind.Panel,
 		"part" => PluginKind.Part,
-		"autopilot" => PluginKind.Script,
+		"autopilot" => PluginHost2.ProofPlant == "dk-autopilot-kind" ? PluginKind.Data : PluginKind.AutoPilot,
 		"data" => PluginKind.Data,
 		"core" => PluginKind.Core,
 		_ => null,
@@ -288,7 +288,7 @@ public sealed record PluginManifest(
 				return (null, "a part plug-in names the built-in part it replaces in \"replaces\"");
 			if (assembly is not null && !files.Any(f => f.Path == assembly))
 				return (null, $"the assembly {assembly} is not in \"files\"");
-			if (kind is PluginKind.Script or PluginKind.Data or PluginKind.Core && files.Count == 0)
+			if (kind is PluginKind.AutoPilot or PluginKind.Data or PluginKind.Core && files.Count == 0)
 				return (null, "the plug-in carries no files");
 			return (new PluginManifest(id, name.Trim(), version, kind, api, minFrame, heads, assembly, assemblies, part, replaces, Str(root, "author"), Str(root, "summary"), files)
 			{

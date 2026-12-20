@@ -253,7 +253,7 @@ public static class PluginCommand
 		var place = 0;
 		foreach (var row in registry.ArrangedRows(PanelRows(registry, loader.Panels)))
 			output.WriteLine($"place {++place} | {row.Key} | {(row.Shown ? "shown" : "hidden")}{(registry.IsFavourite(row.PluginId) ? " | favourite" : "")} | {row.Title}");
-		foreach (var mode in loader.Scripts)
+		foreach (var mode in loader.AutoModes)
 			output.WriteLine($"script {mode.PluginId} {mode.Spec.Id} \"{mode.Spec.Title}\"");
 		foreach (var line in loader.Log)
 			output.WriteLine("loader " + line);

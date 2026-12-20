@@ -12,6 +12,12 @@ public static class HostInfo
 
 	public const string PackageId = "com.isleep2late.devkit";
 
+	public const string PlayGroup = "Play panels";
+
+	public const string ToolsGroup = "Built-in tools";
+
+	public const string AutoPilotGroup = "Scripts";
+
 	public const string About =
 		ProductName + " is a bare frame that hosts plug-ins. Every feature beyond the frame is a plug-in you add as a "
 		+ ".is2lplug file: hide what you do not use, star what you use most, move panels into the order you like, "

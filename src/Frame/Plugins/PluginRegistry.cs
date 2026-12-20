@@ -133,7 +133,7 @@ public sealed partial class PluginRegistry
 			var m = p.Manifest;
 			var group = m.Kind switch
 			{
-				PluginKind.Script => BuiltinPlugins.GroupScripts,
+				PluginKind.AutoPilot => BuiltinPlugins.GroupAuto,
 				PluginKind.Part => BuiltinPlugins.GroupParts,
 				PluginKind.Data => BuiltinPlugins.GroupData,
 				_ => "Added panels",
@@ -161,11 +161,11 @@ public sealed partial class PluginRegistry
 
 	public bool ReplacedOut(BuiltinPlugin b)
 	{
-		if (b.Core || b.Kind is not (PluginKind.Panel or PluginKind.Script) || Hidden(b.Id))
+		if (b.Core || b.Kind is not (PluginKind.Panel or PluginKind.AutoPilot) || Hidden(b.Id))
 			return false;
 		if (ChosenReplacement(b.Id) is not { } r || Hidden(r.Manifest.Id))
 			return false;
-		return b.Kind == PluginKind.Script || PanelLive(r.Manifest.Id);
+		return b.Kind == PluginKind.AutoPilot || PanelLive(r.Manifest.Id);
 	}
 
 	private bool Offered(BuiltinPlugin p) => IsShown(p.Id) && !ReplacedOut(p);
@@ -194,6 +194,8 @@ public sealed partial class PluginRegistry
 	public bool IsDesktopTabShown(string header) => BuiltinPlugins.ForDesktopTab(header) is not { } p || Offered(p);
 
 	public bool IsAndroidFoldShown(string fold) => BuiltinPlugins.ForAndroidFold(fold) is not { } p || Offered(p);
+
+	public bool IsAutoModeShown(string mode) => BuiltinPlugins.ForAutoMode(mode) is not { } p || Offered(p);
 
 	public bool IsSetShown(string id) => BuiltinPlugins.Find(id) is { Core: true } || !Hidden(id);
 
