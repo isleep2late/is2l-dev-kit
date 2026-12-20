@@ -79,12 +79,14 @@ public sealed partial class PluginRegistry
 
 	public static PluginRegistry Shared { get; private set; } = new(new PluginStore(), CurrentHead);
 
-	public static string CurrentHead =>
-#if ANDROID || IOS
-		Isleep2late.Plugins.PluginApi.HeadAndroid;
-#else
-		Isleep2late.Plugins.PluginApi.HeadDesktop;
-#endif
+	public static string CurrentHead => HeadFor(Platform.HostPlatform.Os);
+
+	public static string HeadFor(Platform.HostOs os) => os switch
+	{
+		Platform.HostOs.IOS when PluginHost2.ProofPlant != "dk-ios-as-android" => Isleep2late.Plugins.PluginApi.HeadIos,
+		Platform.HostOs.IOS or Platform.HostOs.Android => Isleep2late.Plugins.PluginApi.HeadAndroid,
+		_ => Isleep2late.Plugins.PluginApi.HeadDesktop,
+	};
 
 	public static void UseForTests(PluginRegistry registry) => Shared = registry;
 

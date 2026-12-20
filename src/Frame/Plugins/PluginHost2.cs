@@ -18,7 +18,7 @@ public static class PluginHost2
 	public static string ProofPlant { get; set; } = "";
 
 	public static bool CoreNativeBuild =>
-#if IOS
+#if IOS || IS2L_NO_CORE_NATIVE
 		false;
 #else
 		true;

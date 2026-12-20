@@ -19,13 +19,14 @@ public static class PluginHead
 	public static string Name(string head) =>
 		string.Equals(head, PluginApi.HeadAndroid, StringComparison.OrdinalIgnoreCase) ? "phone"
 		: string.Equals(head, PluginApi.HeadDesktop, StringComparison.OrdinalIgnoreCase) ? "desktop"
+		: string.Equals(head, PluginApi.HeadIos, StringComparison.OrdinalIgnoreCase) ? "iPhone and iPad"
 		: head;
 
 	public static string Other(string head) =>
 		string.Equals(head, PluginApi.HeadAndroid, StringComparison.OrdinalIgnoreCase) ? PluginApi.HeadDesktop : PluginApi.HeadAndroid;
 
 	public static string Toolkit(string head) =>
-		string.Equals(head, PluginApi.HeadAndroid, StringComparison.OrdinalIgnoreCase) ? PhoneToolkit : DesktopToolkit;
+		string.Equals(head, PluginApi.HeadAndroid, StringComparison.OrdinalIgnoreCase) || string.Equals(head, PluginApi.HeadIos, StringComparison.OrdinalIgnoreCase) ? PhoneToolkit : DesktopToolkit;
 
 	public static string? BuiltFor(IEnumerable<string> references)
 	{

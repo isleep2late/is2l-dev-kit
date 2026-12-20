@@ -55,6 +55,7 @@ public static class Program
 			Gates(Path.Combine(root, "gates"));
 			Versions(Path.Combine(root, "versions"));
 			AutoPilotKind(Path.Combine(root, "autopilot"));
+			Heads();
 		}
 		catch (Exception ex)
 		{
@@ -607,6 +608,41 @@ public static class Program
 
 	private static bool Planted(string plant, Func<bool> check) =>
 		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private static void Heads()
+	{
+		var native = PluginManifest.Parse(Manifest("my.native", "1.0.0", "data", NoteFiles, ",\"permissions\":[\"native\"]").Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal)).Manifest!;
+		var signed = new SignatureCheck(SignatureState.Signed, "0000000000000000", "Test owner", "Signed by Test owner.");
+		(string Head, string? Refusal) On(Isleep2late.Files.Services.Platform.HostOs os)
+		{
+			Isleep2late.Files.Services.Platform.HostPlatform.ProofOs = os;
+			try
+			{
+				var head = PluginRegistry.CurrentHead;
+				return (head, PluginHost2.Admit(native, signed, head, true));
+			}
+			finally
+			{
+				Isleep2late.Files.Services.Platform.HostPlatform.ProofOs = null;
+			}
+		}
+		bool Right()
+		{
+			var ios = On(Isleep2late.Files.Services.Platform.HostOs.IOS);
+			var android = On(Isleep2late.Files.Services.Platform.HostOs.Android);
+			var linux = On(Isleep2late.Files.Services.Platform.HostOs.Linux);
+			var windows = On(Isleep2late.Files.Services.Platform.HostOs.Windows);
+			var mac = On(Isleep2late.Files.Services.Platform.HostOs.MacOS);
+			return ios.Head == "ios" && ios.Refusal is { } r && r.Contains("iPhone and iPad cannot load", StringComparison.Ordinal)
+				&& android is { Head: "android", Refusal: null } && linux is { Head: "desktop", Refusal: null } && windows.Head == "desktop" && mac.Head == "desktop"
+				&& PluginHead.Toolkit(ios.Head) == PluginHead.PhoneToolkit && PluginHead.Toolkit(android.Head) == PluginHead.PhoneToolkit && PluginHead.Toolkit(linux.Head) == PluginHead.DesktopToolkit;
+		}
+		var ok = Right();
+		var planted = Planted("dk-ios-as-android", Right);
+		var ios = On(Isleep2late.Files.Services.Platform.HostOs.IOS);
+		Check(ok && !planted && PluginRegistry.CurrentHead == Desktop,
+			$"I1 on iOS the frame reports the head \"ios\" and refuses a trusted package's native code there, and its panels use the phone toolkit; Android reports \"android\", Linux, Windows and macOS \"desktop\" ({ios.Head}: {ios.Refusal}) (plant: iOS reported as android, the old bug, and the check fails)");
+	}
 
 	private static void AutoPilotKind(string root)
 	{
