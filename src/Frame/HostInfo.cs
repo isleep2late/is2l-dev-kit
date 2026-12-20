@@ -10,6 +10,10 @@ public static class HostInfo
 
 	public const string DataFolderName = ".is2l-dev-kit";
 
+	public const string RelayName = ExecutableName;
+
+	public const string ReCacheVersion = FrameVersion.Value;
+
 	public const string PackageId = "com.isleep2late.devkit";
 
 	public const string PlayGroup = "Play panels";

@@ -56,7 +56,7 @@ public static class SleighPack
 	public static string UnpackTarget => Path.Combine(AppPaths.AppDataDirectory, BundledFolder);
 
 	public static string Stamp(byte[] manifest) =>
-		Convert.ToHexString(SHA256.HashData(manifest)).ToLowerInvariant() + " " + FrameVersion.Value;
+		Convert.ToHexString(SHA256.HashData(manifest)).ToLowerInvariant() + " " + HostInfo.ReCacheVersion;
 
 	public static bool UnpackCurrent(string target, byte[] manifest)
 	{

@@ -34,7 +34,7 @@ public sealed class PluginOpenRelay : IDisposable
 	public static string PipeName(string storeRoot)
 	{
 		var tag = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(storeRoot))))[..16];
-		return OperatingSystem.IsWindows() ? HostInfo.ExecutableName + "-" + tag : "/tmp/" + HostInfo.ExecutableName + "-" + tag + ".sock";
+		return OperatingSystem.IsWindows() ? HostInfo.RelayName + "-" + tag : "/tmp/" + HostInfo.RelayName + "-" + tag + ".sock";
 	}
 
 	public static string? Send(string storeRoot, string path, int connectMs = ConnectMs, int replyMs = ReplyMs)
