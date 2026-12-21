@@ -17,7 +17,7 @@ public sealed record GhidraInstallPlan(IReadOnlyList<GhidraDownload> Downloads, 
 	public bool IncludesJava => Downloads.Any(d => d.Name.StartsWith("Java", StringComparison.Ordinal));
 
 	public string Question =>
-		$"Download and install {(IncludesJava ? "Ghidra and a Java runtime" : "Ghidra")}? {TotalBytes / 1048576.0:N0} MB from {string.Join(" and ", Downloads.Select(d => d.Url.Host).Distinct())} into {Folder}. Nothing is downloaded until you press Install."
+		$"Download and install {string.Join(" and ", Downloads.Select(d => d.Name))}? {TotalBytes / 1048576.0:N0} MB from {string.Join(" and ", Downloads.Select(d => d.Url.Host).Distinct())} into {Folder}. Nothing is downloaded until you press Install."
 		+ (Java is { } j ? $" Ghidra will use the Java {j.Major} runtime found in {j.Home}." : "")
 		+ (JavaMissing is { Length: > 0 } m ? " " + m : "");
 }
@@ -29,6 +29,8 @@ public static class GhidraBridge
 
 	internal static bool ProofSkipConfirm;
 	internal static bool ProofSkipPin;
+	internal static bool ProofAnyOs;
+	internal static bool ProofLaunchAnyway;
 
 	static readonly char[] CmdMeta = ['"', '&', '|', '<', '>', '^', '%', '!', '\n', '\r'];
 
@@ -40,15 +42,25 @@ public static class GhidraBridge
 
 	public const int JavaMajorNeeded = 21;
 
+	const string TemurinBase = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_";
+	const string TemurinName = "Java 21 (Eclipse Temurin JDK 21.0.13.1+2)";
+
 	public static GhidraDownload? JavaFor(string rid) => rid switch
 	{
-		"linux-x64" => new("Java 21 (Temurin JDK)", new Uri("https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse"), 206000000, ""),
-		"linux-arm64" => new("Java 21 (Temurin JDK)", new Uri("https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jdk/hotspot/normal/eclipse"), 204000000, ""),
-		"win-x64" => new("Java 21 (Temurin JDK)", new Uri("https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse"), 205000000, ""),
-		"osx-arm64" => new("Java 21 (Temurin JDK)", new Uri("https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse"), 200000000, ""),
-		"osx-x64" => new("Java 21 (Temurin JDK)", new Uri("https://api.adoptium.net/v3/binary/latest/21/ga/mac/x64/jdk/hotspot/normal/eclipse"), 202000000, ""),
+		"linux-x64" => new(TemurinName, new Uri(TemurinBase + "x64_linux_hotspot_21.0.13.1_2.tar.gz"), 207869899, "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"),
+		"linux-arm64" => new(TemurinName, new Uri(TemurinBase + "aarch64_linux_hotspot_21.0.13.1_2.tar.gz"), 206031041, "8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1"),
+		"win-x64" => new(TemurinName, new Uri(TemurinBase + "x64_windows_hotspot_21.0.13.1_2.zip"), 205447663, "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2"),
+		"osx-arm64" => new(TemurinName, new Uri(TemurinBase + "aarch64_mac_hotspot_21.0.13.1_2.tar.gz"), 199772678, "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"),
+		"osx-x64" => new(TemurinName, new Uri(TemurinBase + "x64_mac_hotspot_21.0.13.1_2.tar.gz"), 193986883, "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d"),
 		_ => null,
 	};
+
+	public static string CurrentOs =>
+		OperatingSystem.IsAndroid() ? "android" : OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst() || OperatingSystem.IsTvOS() ? "ios" : OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsLinux() ? "linux" : "other";
+
+	public static bool CanRunOn(string os) => ProofAnyOs || os is "linux" or "windows" or "macos";
+
+	public static bool CanRun => CanRunOn(CurrentOs);
 
 	public static IEnumerable<string> JavaHomes(string home)
 	{
@@ -93,7 +105,7 @@ public static class GhidraBridge
 	public static JavaRuntime? InspectJava(string javaHome)
 	{
 		var java = Path.Combine(javaHome, "bin", OperatingSystem.IsWindows() ? "java.exe" : "java");
-		if (!File.Exists(java)) return null;
+		if (!File.Exists(java) || !File.Exists(Path.Combine(javaHome, "bin", OperatingSystem.IsWindows() ? "javac.exe" : "javac"))) return null;
 		var release = Path.Combine(javaHome, "release");
 		var major = 0;
 		if (File.Exists(release))
@@ -122,6 +134,7 @@ public static class GhidraBridge
 	public static IEnumerable<string> SearchFolders(string home)
 	{
 		if (Environment.GetEnvironmentVariable("GHIDRA_INSTALL_DIR") is { Length: > 0 } env) yield return env;
+		yield return Path.Combine(home, HostInfo.DataFolderName, "tools");
 		yield return Path.Combine(home, HostInfo.DataFolderName, "tools", "ghidra");
 		yield return Path.Combine(home, "ghidra");
 		yield return Path.Combine(home, "Applications");
@@ -205,6 +218,7 @@ public static class GhidraBridge
 			}
 			File.Move(part, file, true);
 			await ExtractAsync(file, plan.Folder, ct);
+			File.Delete(file);
 		}
 		return plan.Folder;
 	}
@@ -223,25 +237,161 @@ public static class GhidraBridge
 		System.IO.Compression.ZipFile.ExtractToDirectory(file, folder, true);
 	}
 
-	public static ProcessStartInfo OpenCommand(GhidraInstall install, string file, string projectFolder, JavaRuntime? java = null)
+	public static async Task<string> InstallOverHttpAsync(GhidraInstallPlan plan, string home, string dataDir, IProgress<double>? progress, CancellationToken ct)
 	{
-		var psi = OpenCommandCore(install, file, projectFolder);
-		if (java is not null) psi.Environment["JAVA_HOME"] = java.Home;
-		return psi;
+		using var http = new HttpClient { Timeout = TimeSpan.FromHours(2) };
+		try
+		{
+			var folder = await InstallAsync(plan, true, async (u, c) => await http.GetStreamAsync(u, c), progress, ct);
+			var found = Find(home, dataDir);
+			var java = DetectJava(home);
+			return (found is null ? "The download was unpacked in " + folder + " but Ghidra was not found there." : $"Ghidra {found.Version} installed in {found.Folder}.")
+				+ (java is null ? $" No Java {JavaMajorNeeded} JDK was found; install one (for example Eclipse Temurin {JavaMajorNeeded} from adoptium.net) or set JAVA_HOME." : $" It will use the Java {(java.Major > 0 ? java.Major.ToString() : "")} JDK in {java.Home}.");
+		}
+		catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException)
+		{
+			return "Ghidra was not installed: " + e.Message;
+		}
 	}
 
-	static ProcessStartInfo OpenCommandCore(GhidraInstall install, string file, string projectFolder)
+	public const string ProjectName = "is2l";
+
+	static bool HasDotFolder(string path) =>
+		Path.GetFullPath(path).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries).Any(p => p.StartsWith('.'));
+
+	public static string ProjectsFolder(string dataDir, string home)
+	{
+		var inData = Path.Combine(dataDir, "ghidra-projects");
+		return HasDotFolder(inData) ? Path.Combine(home, "is2l-ghidra-projects") : inData;
+	}
+
+	public static string ImportLog(string dataDir) => Path.Combine(dataDir, "ghidra-last-import.log");
+
+	public static string ChosenFile(string dataDir) => Path.Combine(dataDir, "ghidra-folder.txt");
+
+	public static GhidraInstall? Chosen(string dataDir)
+	{
+		try
+		{
+			var f = ChosenFile(dataDir);
+			if (!File.Exists(f)) return null;
+			var folder = File.ReadAllText(f).Trim();
+			return folder.Length > 0 && Directory.Exists(folder) ? InspectOrChild(folder) : null;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+	}
+
+	static GhidraInstall? InspectOrChild(string folder)
+	{
+		if (Inspect(folder) is { } direct) return direct;
+		try
+		{
+			foreach (var s in Directory.EnumerateDirectories(folder, "ghidra*", SearchOption.TopDirectoryOnly).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
+				if (Inspect(s) is { } found) return found;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+		return null;
+	}
+
+	public static string Choose(string dataDir, string folder)
+	{
+		if (InspectOrChild(folder) is not { } found)
+			return $"{folder} is not a Ghidra folder (it has no ghidraRun and Ghidra/application.properties). Nothing was changed.";
+		Directory.CreateDirectory(dataDir);
+		File.WriteAllText(ChosenFile(dataDir), found.Folder);
+		return $"Open in Ghidra will use Ghidra {found.Version} in {found.Folder}.";
+	}
+
+	public static GhidraInstall? Find(string home, string dataDir) => Chosen(dataDir) ?? Detect(home);
+
+	public sealed record OpenResult(bool Opened, bool Missing, string Message);
+
+	public sealed record OpenCommands(ProcessStartInfo Import, ProcessStartInfo Launch, string ProjectFile, string Program);
+
+	public static string MissingMessage =>
+		$"Ghidra is not installed. Install Ghidra… downloads it ({Ghidra.Bytes / 1048576.0:N0} MB, after you confirm), or Choose Ghidra folder… points the app at a copy you already have.";
+
+	public static OpenCommands OpenPlan(GhidraInstall install, string file, string projectsFolder, JavaRuntime? java = null)
 	{
 		if (install.Headless is null)
-			return new ProcessStartInfo(install.Launcher) { UseShellExecute = false };
-		if (OperatingSystem.IsWindows() && (file + projectFolder).IndexOfAny(CmdMeta) >= 0)
+			throw new InvalidOperationException($"The Ghidra in {install.Folder} has no support/analyzeHeadless, so the app cannot import a file into it.");
+		if (OperatingSystem.IsWindows() && (file + projectsFolder).IndexOfAny(CmdMeta) >= 0)
 			throw new ArgumentException("This file path has characters a Windows batch launcher cannot pass safely; rename or move the file first.");
-		var psi = new ProcessStartInfo(install.Headless) { UseShellExecute = false };
-		psi.ArgumentList.Add(projectFolder);
-		psi.ArgumentList.Add("is2l");
-		psi.ArgumentList.Add("-import");
-		psi.ArgumentList.Add(file);
-		psi.ArgumentList.Add("-overwrite");
-		return psi;
+		var import = new ProcessStartInfo(install.Headless) { UseShellExecute = false };
+		foreach (var a in new[] { projectsFolder, ProjectName, "-import", file, "-overwrite", "-noanalysis" })
+			import.ArgumentList.Add(a);
+		var gpr = Path.Combine(projectsFolder, ProjectName + ".gpr");
+		var launch = new ProcessStartInfo(install.Launcher) { UseShellExecute = false };
+		launch.ArgumentList.Add(gpr);
+		foreach (var psi in new[] { import, launch })
+		{
+			if (java is null) continue;
+			psi.Environment["JAVA_HOME"] = java.Home;
+			psi.Environment["PATH"] = Path.Combine(java.Home, "bin") + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? "");
+		}
+		return new OpenCommands(import, launch, gpr, Path.GetFileName(file));
+	}
+
+	public static async Task<OpenResult> OpenAsync(string? file, string home, string dataDir, string os, Func<ProcessStartInfo, bool, CancellationToken, Task<(int Code, string Output)>> run, CancellationToken ct)
+	{
+		if (!CanRunOn(os))
+			return new(false, false, "Ghidra runs on a computer (Windows, macOS or Linux), not on this device.");
+		if (string.IsNullOrWhiteSpace(file) || !File.Exists(file))
+			return new(false, false, "Open a file first, then press Open in Ghidra.");
+		if (Find(home, dataDir) is not { } install)
+			return new(false, true, MissingMessage);
+		var java = DetectJava(home);
+		if (java is null || (java.Major > 0 && java.Major < JavaMajorNeeded))
+			return new(false, true, $"Ghidra {install.Version} is in {install.Folder}, but it needs a Java {JavaMajorNeeded} or newer JDK and none was found. Install Ghidra… can download one, or set JAVA_HOME.");
+		OpenCommands plan;
+		try { plan = OpenPlan(install, file, ProjectsFolder(dataDir, home), java); }
+		catch (Exception e) when (e is InvalidOperationException or ArgumentException) { return new(false, false, e.Message); }
+		if (HasDotFolder(ProjectsFolder(dataDir, home)))
+			return new(false, false, $"Ghidra does not accept a project folder with a name that starts with a dot, and {ProjectsFolder(dataDir, home)} has one.");
+		Directory.CreateDirectory(ProjectsFolder(dataDir, home));
+		try
+		{
+			var (code, output) = await run(plan.Import, true, ct);
+			try
+			{
+				Directory.CreateDirectory(dataDir);
+				File.WriteAllText(ImportLog(dataDir), output);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+			var imported = output.Contains("Import succeeded", StringComparison.Ordinal) || output.Contains("REPORT: Save succeeded", StringComparison.Ordinal);
+			if ((code != 0 || !imported) && !ProofLaunchAnyway)
+			{
+				var locked = output.Contains("LockException", StringComparison.Ordinal) || output.Contains("Unable to lock project", StringComparison.Ordinal);
+				var tail = string.Join(" | ", output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => l.Contains("ERROR", StringComparison.Ordinal) || l.Contains("Exception", StringComparison.Ordinal)).TakeLast(3));
+				return new(false, false, locked
+					? $"Ghidra already has the {ProjectName} project open, so the file was not imported. In Ghidra use File > Import File on {file}, or close Ghidra and press Open in Ghidra again."
+					: $"Ghidra could not import {Path.GetFileName(file)} (exit {code}); its full output is in {ImportLog(dataDir)}. {tail}".TrimEnd());
+			}
+			var (started, startOutput) = await run(plan.Launch, false, ct);
+			if (started != 0)
+				return new(false, false, $"{Path.GetFileName(file)} was imported into {plan.ProjectFile}, but Ghidra did not start (exit {started}). {startOutput}".TrimEnd());
+			return new(true, false, $"Ghidra {install.Version} is opening project {ProjectName} ({plan.ProjectFile}) with {plan.Program} imported. Double-click it there to open it in the CodeBrowser. The first time, Ghidra shows its own user agreement before its window.");
+		}
+		catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+		{
+			return new(false, false, "Ghidra could not be started: " + e.Message);
+		}
+	}
+
+	public static async Task<(int Code, string Output)> RunProcessAsync(ProcessStartInfo psi, bool wait, CancellationToken ct)
+	{
+		if (!wait)
+		{
+			using var started = Process.Start(psi);
+			return (started is null ? 1 : 0, "");
+		}
+		psi.RedirectStandardOutput = true;
+		psi.RedirectStandardError = true;
+		using var p = Process.Start(psi) ?? throw new InvalidOperationException("the process did not start");
+		var o = p.StandardOutput.ReadToEndAsync(ct);
+		var e = p.StandardError.ReadToEndAsync(ct);
+		try { await p.WaitForExitAsync(ct); }
+		catch (OperationCanceledException) { try { p.Kill(true); } catch (Exception) { } throw new InvalidOperationException("cancelled"); }
+		return (p.ExitCode, await o + "\n" + await e);
 	}
 }
