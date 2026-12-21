@@ -213,14 +213,15 @@ public sealed class PluginsWindow : Window
 		}
 		else
 			buttons.Children.Add(EditorUi.Caption(PluginPanelActions.FixedLabel(row)));
-		if (row.CanRemove && row.Installed is { } installed)
+		if (row.Installed is { } installed)
 		{
 			buttons.Children.Add(EditorUi.ActAsync(PluginPanelActions.UpdateFromFileButton, () => UpdateFromFileAsync(installed), line => EditorUi.Say(status, line)));
 			if (Updater.Address.Length > 0)
 				buttons.Children.Add(EditorUi.ActAsync(PluginPanelActions.UpdateFromIndexButton, async () =>
 					EditorUi.Say(status, (await PluginPanelActions.UpdateFromIndexAsync(registry, Updater, installed.Manifest.Id)).Message), line => EditorUi.Say(status, line)));
-			buttons.Children.Add(EditorUi.Act(row.Source == PluginRow.SourceReplaced ? "Back to built-in" : "Remove",
-				() => EditorUi.Say(status, PluginPanelActions.Remove(registry, row.Id).Message)));
+			if (row.CanRemove)
+				buttons.Children.Add(EditorUi.Act(row.Source == PluginRow.SourceReplaced ? "Back to built-in" : "Remove",
+					() => EditorUi.Say(status, PluginPanelActions.Remove(registry, row.Id).Message)));
 		}
 		var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
 		grid.Children.Add(text);

@@ -183,7 +183,7 @@ public sealed class PluginsPage : ContentPage
 		}
 		else
 			right.Add(Ui.Caption(PluginPanelActions.FixedLabel(row)));
-		if (row.CanRemove && row.Installed is { } installed)
+		if (row.Installed is { } installed)
 		{
 			var updateFile = Ui.Action(PluginPanelActions.UpdateFromFileButton);
 			updateFile.Clicked += Ui.Guard(async () =>
@@ -204,9 +204,12 @@ public sealed class PluginsPage : ContentPage
 				updateIndex.Clicked += Ui.Guard(async () => Say((await PluginPanelActions.UpdateFromIndexAsync(registry, updates, installed.Manifest.Id)).Message), Say, PluginPanelActions.UpdateFromIndexButton);
 				right.Add(updateIndex);
 			}
-			var remove = Ui.Action(row.Source == PluginRow.SourceReplaced ? "Back to built-in" : "Remove");
-			remove.Clicked += (_, _) => Say(PluginPanelActions.Remove(registry, row.Id).Message);
-			right.Add(remove);
+			if (row.CanRemove)
+			{
+				var remove = Ui.Action(row.Source == PluginRow.SourceReplaced ? "Back to built-in" : "Remove");
+				remove.Clicked += (_, _) => Say(PluginPanelActions.Remove(registry, row.Id).Message);
+				right.Add(remove);
+			}
 		}
 		grid.Add(right, 1);
 		return Ui.Card(grid);
