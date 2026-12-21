@@ -41,6 +41,8 @@ public static class PluginSignature
 
 	public static int BuiltInDeclared => BuiltInKeys.Count;
 
+	internal static PluginTrustKey? TestKey;
+
 	private static IReadOnlyList<(string Owner, string Spki)> BuiltInKeys =>
 	[
 		("isleep2late", "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXOVnNODbTNTTDX2NKUXSHdKuaBTR/KHGODR+ocNhQkW9onZtP2ksHOjOYGQ4nRYHjtE66qoOMm0Jers+37VpTg=="),
@@ -136,6 +138,8 @@ public static class PluginSignature
 	public static IReadOnlyList<PluginTrustKey> Trusted(string storeRoot, List<string>? problems = null)
 	{
 		var keys = new List<PluginTrustKey>(BuiltIn);
+		if (TestKey is { } test && keys.All(k => k.Id != test.Id) && PluginHost2.ProofPlant != "test-key-ignored")
+			keys.Add(test);
 		try
 		{
 			var path = Path.Combine(storeRoot, TrustFile);

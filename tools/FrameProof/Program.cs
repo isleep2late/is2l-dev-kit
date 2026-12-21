@@ -1009,12 +1009,47 @@ public static class Program
 			}
 			Check(ConsentBytes() && !Planted("seed-consent-any-bytes", ConsentBytes),
 				"B17 the pre-granted consent of a bundled add-on is bound to the SHA-256 of its plugin.json: a package with the same id, version and permissions but other manifest bytes still asks (plant: any bytes with the seed's id, version and permissions, and the check fails)");
+
+			string testKeyLine = "";
+			bool TestKeyTrust()
+			{
+				using var test = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+				var release0 = PluginSeeds.ProofReleaseKey;
+				try
+				{
+					var store = Fresh();
+					PluginSeeds.Seed(store, [Bundle("is2l.frames-sample", "1.0.0")]);
+					var before = Add(store, Pkg("is2l.frames-sample", "1.0.1", test));
+					PluginSignature.TestKey = PluginSignature.ParseTrustLine("Test release key " + Convert.ToBase64String(test.ExportSubjectPublicKeyInfo()));
+					PluginSeeds.ProofReleaseKey = PluginSignature.TestKey?.Id;
+					var strangerTry = Add(store, Pkg("is2l.frames-sample", "1.0.1", stranger));
+					var unsignedTry = Add(store, Pkg("is2l.frames-sample", "1.0.1"));
+					var during = Add(store, Pkg("is2l.frames-sample", "1.0.1", test));
+					var active = Active(store, "is2l.frames-sample");
+					var trustedOn = store.Newest().Single(p => p.Manifest.Id == "is2l.frames-sample").Signature.Trusted;
+					PluginSignature.TestKey = null;
+					PluginSeeds.ProofReleaseKey = release0;
+					var trustedOff = store.Newest().Single(p => p.Manifest.Id == "is2l.frames-sample").Signature.Trusted;
+					var offTry = Add(Fresh(), Pkg("is2l.frames-sample", "1.0.1", test));
+					testKeyLine = $"{before.Message} | {strangerTry.Message} | {unsignedTry.Message} | {during.Message}";
+					return !before.Ok && !strangerTry.Ok && !unsignedTry.Ok && during.Ok && active == "1.0.1" && trustedOn && !trustedOff && !offTry.Ok;
+				}
+				finally
+				{
+					PluginSignature.TestKey = null;
+					PluginSeeds.ProofReleaseKey = release0;
+				}
+			}
+			var testKeyOk = TestKeyTrust();
+			Check(testKeyOk && PluginSignature.TestKey is null && !Planted("test-key-ignored", TestKeyTrust),
+				$"B18 a test release key set by a test build trusts its key as the release key for {PluginSeeds.ReservedPrefix}* updates while it is set: before it is set, and for another key or no signature while it is set, the update is refused; once it is cleared the installed update is no longer trusted and the key is refused again ({testKeyLine}) (plant: the test key ignored, and the check fails)");
 		}
 		finally
 		{
 			BuiltinPlugins.UseForTests(null);
 			PluginSeeds.UseForTests(null);
 			PluginSeeds.ProofReleaseKey = null;
+			PluginSignature.TestKey = null;
 		}
 	}
 
