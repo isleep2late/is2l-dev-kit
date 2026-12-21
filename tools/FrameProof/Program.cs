@@ -1211,6 +1211,43 @@ public static class Program
 			Check(fallbackOk && !Planted("slot-no-fallback", Fallback),
 				$"T3 an add-on that throws in a slot is set aside for the rest of the run and the call goes on to the next copy: the user's own add-on first, then the copy that comes with the app, then the built-in one; the caller never sees the throw ({fallbackLineReal}) (plant: no fallback, and the check fails)");
 
+			string framesLine = "";
+			bool Frames()
+			{
+				var slot = PluginSlots.Define<Is2l.Host.IGameFrameProvider>(Is2l.Host.HostFrames.Slot + "-" + Guid.NewGuid().ToString("N")[..6], SlotTrust.Trusted, new SampleFrames("built-in", false));
+				var before = slot.Call(p => p.Art(new Is2l.Host.HostFrameRequest("plain", "sample") { PictureWidth = 8, PictureHeight = 6 }), new Is2l.Host.HostFrameAnswer(null, "empty"));
+				using var seeded = PluginSlots.Fill(Owner("seeded.frames", seeded: true), slot.Name, new SampleFrames("seeded", false));
+				var choices = slot.Call(p => p.Choices("sample"), []);
+				var from = slot.Call(p => p.Art(new Is2l.Host.HostFrameRequest("plain", "sample") { PictureWidth = 8, PictureHeight = 6 }), new Is2l.Host.HostFrameAnswer(null, "empty"));
+				string? refused = null;
+				try
+				{
+					PluginSlots.Fill(Owner("stranger.frames"), slot.Name, new SampleFrames("stranger", false));
+				}
+				catch (UnauthorizedAccessException ex)
+				{
+					refused = ex.Message;
+				}
+				using var broken = PluginSlots.Fill(Owner("trusted.frames", trusted: true), slot.Name, new SampleFrames("broken", true));
+				Is2l.Host.HostFrameAnswer after;
+				try
+				{
+					after = slot.Call(p => p.Art(new Is2l.Host.HostFrameRequest("plain", "sample") { PictureWidth = 8, PictureHeight = 6 }), new Is2l.Host.HostFrameAnswer(null, "empty"));
+				}
+				catch (InvalidOperationException ex)
+				{
+					framesLine = "the throw reached the caller: " + ex.Message;
+					return false;
+				}
+				framesLine = $"built-in {before.Art?.Source}, filled {from.Art?.Source} with {string.Join("/", choices.Select(c => c.Id))}, stranger {(refused is null ? "let in" : "refused")}, after a throw {after.Art?.Source}";
+				return before.Art?.Source == "built-in" && from.Art is { Source: "seeded", Width: 12, Height: 10, Screen: { X: 2, Y: 2, W: 8, H: 6 } } && choices.Count == 2 && choices[0].Id == Is2l.Host.HostFrames.None
+					&& refused is not null && after.Art?.Source == "seeded" && slot.Log.Any(l => l.Contains("failed", StringComparison.Ordinal));
+			}
+			var framesOk = Frames();
+			var framesLineReal = framesLine;
+			Check(framesOk && !Planted("slot-no-fallback", Frames) && !Planted("slot-trust-open", Frames),
+				$"T8 the frames contract in Is2l.Host: a provider of {nameof(Is2l.Host.IGameFrameProvider)} fills {Is2l.Host.HostFrames.Slot}, lists its choices with None first and gives art with its screen rectangle for a picture size; an untrusted one is refused; one that throws is passed over for the copy that comes with the app ({framesLineReal}) (plants: no fallback, open trust, and the check fails)");
+
 			var settingsFile = Path.Combine(root, "settings", "addon-settings.json");
 			PluginSettingsBridge.Install(new JsonFileSettings(settingsFile));
 			PluginSettingsBridge.Share("content.sample", "legacy.volume");
@@ -1805,3 +1842,18 @@ internal sealed class CountingStream(long length) : Stream
 
 	public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
+
+internal sealed class SampleFrames(string name, bool broken) : Is2l.Host.IGameFrameProvider
+{
+	public IReadOnlyList<Is2l.Host.HostFrameChoice> Choices(string system) => broken ? throw new InvalidOperationException(name + " fails") : [new(Is2l.Host.HostFrames.None, "None"), new("plain", "Plain")];
+
+	public Is2l.Host.HostFrameAnswer Art(Is2l.Host.HostFrameRequest request)
+	{
+		if (broken)
+			throw new InvalidOperationException(name + " fails");
+		var w = request.PictureWidth + 4;
+		var h = request.PictureHeight + 4;
+		return new(new Is2l.Host.HostFrameArt(w, h, new uint[w * h], new Is2l.Host.HostRect(2, 2, request.PictureWidth, request.PictureHeight), 1, name, true), null);
+	}
+}
+
