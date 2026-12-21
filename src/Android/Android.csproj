@@ -71,5 +71,6 @@
 	</ItemGroup>
 
 	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Isleep2late.Plugins.Sdk.props" />
+	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Is2l.Host.props" />
 
 </Project>

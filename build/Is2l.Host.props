@@ -1,0 +1,7 @@
+<Project>
+
+	<ItemGroup>
+		<ProjectReference Include="$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)..\src\Host\Is2l.Host.csproj'))" />
+	</ItemGroup>
+
+</Project>
