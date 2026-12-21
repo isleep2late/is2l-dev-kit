@@ -7,6 +7,7 @@ using Isleep2late.Files.Services.Documents;
 using Isleep2late.Files.Services.HexTool;
 using Isleep2late.Files.Services.Patch;
 using Isleep2late.Files.Services.Plugins;
+using Isleep2late.Files.Services.Re;
 using Isleep2late.Plugins;
 
 namespace Isleep2late.Files.FrameProof;
@@ -58,6 +59,7 @@ public static class Program
 			Heads();
 			SameKey(Path.Combine(root, "samekey"));
 			HostPieces(Path.Combine(root, "host"));
+			KitSeams(Path.Combine(root, "seams"));
 		}
 		catch (Exception ex)
 		{
@@ -629,6 +631,42 @@ public static class Program
 		public event EventHandler<long>? FrameTick { add => tick += value; remove => tick -= value; }
 	}
 
+	private static void KitSeams(string root)
+	{
+		string[] rids = ["linux-x64", "linux-arm64", "win-x64", "osx-arm64", "osx-x64"];
+		var downloads = rids.Select(GhidraBridge.JavaFor).Append(GhidraBridge.Ghidra).ToList();
+		Check(downloads.All(d => d is { Sha256.Length: 64, Bytes: > 0 } && d.Url.Scheme == "https" && !d.Url.AbsoluteUri.Contains("latest", StringComparison.OrdinalIgnoreCase)),
+			$"R1 the Ghidra download and the Java runtime download for each of {rids.Length} systems name a fixed release with its size and SHA-256, never a 'latest' link ({string.Join(", ", downloads.Select(d => d?.Url.Host + " " + d?.Bytes))})");
+
+		var home = Path.Combine(root, "home");
+		var plan = GhidraBridge.PlanWithJava(home, "linux-x64");
+		Check(plan.Folder == Path.Combine(home, HostInfo.DataFolderName, "tools") && GhidraBridge.SearchFolders(home).Where(f => f.StartsWith(home + Path.DirectorySeparatorChar + ".", StringComparison.Ordinal)).All(f => f.StartsWith(Path.Combine(home, HostInfo.DataFolderName), StringComparison.Ordinal)),
+			$"R2 Ghidra and Java go into the host's own data folder ({plan.Folder})");
+
+		bool Refuses()
+		{
+			var fetched = 0;
+			var unpinned = new GhidraInstallPlan([new GhidraDownload("Java (unpinned)", new Uri("https://example.invalid/latest.tar.gz"), 10, "")], Path.Combine(root, "dl"));
+			try
+			{
+				Wait(GhidraBridge.InstallAsync(unpinned, true, (u, c) => { fetched++; return Task.FromResult<Stream>(new MemoryStream(new byte[10])); }, null, CancellationToken.None));
+			}
+			catch (Exception ex) when (ex is InvalidDataException or IOException)
+			{
+			}
+			return fetched == 0;
+		}
+		var refuses = Refuses();
+		var refusesPlanted = Planted(() => GhidraBridge.ProofSkipPin = true, () => GhidraBridge.ProofSkipPin = false, Refuses);
+		Check(refuses && !refusesPlanted, "R3 a download with no pinned SHA-256 is refused before anything is fetched (plant: the pin check skipped, and the check fails)");
+
+		var ips = IpsPatch.Inspect("PATCHEOF"u8);
+		var ips32 = IpsPatch.Inspect("IPS32EEOF"u8);
+		Check(ips.Warnings.Any(w => w.EndsWith($"the right {HostInfo.SourceNoun}.", StringComparison.Ordinal)) && ips32.Warnings.Contains(HostInfo.Ips32Note)
+			&& HostInfo.DeclaredImageSize(new byte[0x200]) is null,
+			$"P1 the patch decoders name what they patch through the host ('{HostInfo.SourceNoun}'), and the host decides which image headers declare a size");
+	}
+
 	private static void HostPieces(string root)
 	{
 		var core = new TickCore();
@@ -670,13 +708,13 @@ public static class Program
 			&& PluginVerbs.Permission("ping") == "" && PluginVerbs.Permission("status") == ""
 			&& PluginVerbs.Permission("peek") == Isleep2late.Plugins.Permissions.MemoryRead && PluginVerbs.Permission("press") == Isleep2late.Plugins.Permissions.InputInject
 			&& PluginVerbs.Permission("pause") == Isleep2late.Plugins.Permissions.Debug
-			&& PluginVerbs.Permission("loadrom") is null && PluginVerbs.Permission("custom") is null && PluginVerbs.Permission("auth") is null
-			&& PluginVerbs.Refusal("loadrom", [Isleep2late.Plugins.Permissions.Debug]) == VerbReply.NotSupported
+			&& PluginVerbs.Permission("openthing") is null && PluginVerbs.Permission("custom") is null && PluginVerbs.Permission("auth") is null
+			&& PluginVerbs.Refusal("openthing", [Isleep2late.Plugins.Permissions.Debug]) == VerbReply.NotSupported
 			&& PluginVerbs.Refusal("peek", []) is { Ok: false } && PluginVerbs.Refusal("ping", []) is null;
 		var closed = Closed();
 		var closedPlanted = Planted("dk-verbs-open", Closed);
 		Check(closed && !closedPlanted,
-			"C5 until a host installs its verb lists, the plug-in verbs fail closed: ping and status stay free, the frame's own verbs need their permission, and any other verb (loadrom, a host verb nobody listed) is refused even with every permission (plant: verbs open before Install, and the check fails)");
+			"C5 until a host installs its verb lists, the plug-in verbs fail closed: ping and status stay free, the frame's own verbs need their permission, and any other verb (openthing, a host verb nobody listed) is refused even with every permission (plant: verbs open before Install, and the check fails)");
 
 		Check(HostInfo.RelayName.Length > 0 && PluginOpenRelay.PipeName(root).Contains(HostInfo.RelayName + "-", StringComparison.Ordinal)
 			&& Isleep2late.Files.Services.Re.SleighPack.Stamp([1, 2, 3]).EndsWith(" " + HostInfo.ReCacheVersion, StringComparison.Ordinal),
