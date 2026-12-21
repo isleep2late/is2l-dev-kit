@@ -11,7 +11,7 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh proof [-- <FrameProof options>]  build and run tools/FrameProof with the packed example (exit 0 only when every check holds)
        ./build.sh android                          build the Android frame to artifacts/android (debug-signed APK; needs the .NET maui-android
                                                    workload, a JDK and the Android SDK: set ANDROID_HOME, or have it at ~/Android/Sdk)
-       ./build.sh example                          build the hello-panel example, pack it and the hello-scripts example to artifacts/plugins
+       ./build.sh example                          build the hello-panel and host-probe examples, pack them and the hello-scripts example to artifacts/plugins
        ./build.sh sleigh [<target>]                build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
                                                    default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
@@ -46,6 +46,12 @@ pack_example() {
 	cp "$ROOT/plugins/examples/hello-panel/plugin.json" "$stage/"
 	python3 "$ROOT/tools/plugins/pack.py" "$stage" "$ROOT/artifacts/plugins/"
 	python3 "$ROOT/tools/plugins/pack.py" "$ROOT/plugins/examples/hello-scripts" "$ROOT/artifacts/plugins/"
+	local probe="$ROOT/artifacts/plugins/host-probe"
+	dotnet build "$ROOT/plugins/examples/host-probe/HostProbe.csproj" -c Release
+	rm -rf "$probe"
+	mkdir -p "$probe"
+	cp "$ROOT/plugins/examples/host-probe/bin/Release/net10.0/HostProbe.dll" "$ROOT/plugins/examples/host-probe/plugin.json" "$probe/"
+	python3 "$ROOT/tools/plugins/pack.py" "$probe" "$ROOT/artifacts/plugins/"
 }
 
 sleigh_target() {
@@ -88,7 +94,7 @@ case "$cmd" in
 			dotnet "$ROOT/tools/FrameProof/bin/Release/net10.0/FrameProof.dll" "$@"
 		else
 			pack_example
-			dotnet "$ROOT/tools/FrameProof/bin/Release/net10.0/FrameProof.dll" --example "$ROOT/artifacts/plugins/example.hello-panel-1.0.0.is2lplug"
+			dotnet "$ROOT/tools/FrameProof/bin/Release/net10.0/FrameProof.dll" --example "$ROOT/artifacts/plugins/example.hello-panel-1.0.0.is2lplug" --probe "$ROOT/artifacts/plugins/example.host-probe-1.0.0.is2lplug"
 		fi
 		;;
 	example)
