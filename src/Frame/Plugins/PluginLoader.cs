@@ -134,6 +134,35 @@ public sealed class PluginLoader
 
 	public const string LoadingFile = "loading";
 
+	public static bool AsksForHost(PluginManifest m) => m.Requires.Any(c => c.Equals(Is2l.Host.HostContract.Capability, StringComparison.Ordinal) || c.StartsWith(Is2l.Host.HostContract.Capability + ".", StringComparison.Ordinal));
+
+	public static bool MayHaveHost(InstalledPlugin plugin) => plugin.Seeded || plugin.Signature.Trusted || PluginHost2.ProofPlant == "host-any-plugin";
+
+	private void AttachHost(Is2l.Host.IHostAware aware, InstalledPlugin plugin)
+	{
+		var m = plugin.Manifest;
+		if (!AsksForHost(m))
+		{
+			AddLog($"{m.Name}: it uses the host contract but its plugin.json does not require {Is2l.Host.HostContract.Capability}, so the host was not given to it");
+			return;
+		}
+		if (!MayHaveHost(plugin))
+		{
+			AddLog($"{m.Name}: the host contract is given only to add-ons that come with the app or are signed by a trusted key ({plugin.Signature.Text.TrimEnd('.')}), so it was not given to it");
+			return;
+		}
+		var product = PluginHostHub.Host();
+		try
+		{
+			var said = aware.Attach(product);
+			AddLog($"{m.Name} {m.Version}: host contract {product.ContractVersion} given{(said is { Length: > 0 } ? ": " + said : "")}");
+		}
+		catch (Exception ex)
+		{
+			AddLog($"{m.Name} {m.Version}: it failed while taking the host contract and keeps running without it ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+		}
+	}
+
 	private bool Guard(string marker, string? id)
 	{
 		try
@@ -177,6 +206,8 @@ public sealed class PluginLoader
 				{
 					var instance = (IIs2lPlugin) Activator.CreateInstance(type)!;
 					instance.Register(context);
+					if (instance is Is2l.Host.IHostAware aware)
+						AttachHost(aware, plugin);
 				}
 			}
 			finally
@@ -230,6 +261,8 @@ public sealed class PluginLoader
 				return Default.LoadFromAssemblyName(new AssemblyName(name.Name!));
 			if (name.Name == typeof(IIs2lPlugin).Assembly.GetName().Name)
 				return typeof(IIs2lPlugin).Assembly;
+			if (name.Name == Is2l.Host.HostContract.AssemblyName)
+				return typeof(Is2l.Host.IHost).Assembly;
 			if (resolver?.ResolveAssemblyToPath(name) is { } path)
 				return LoadFromAssemblyPath(path);
 			var local = Path.Combine(folder, name.Name + ".dll");

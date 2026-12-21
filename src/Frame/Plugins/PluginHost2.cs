@@ -26,7 +26,7 @@ public static class PluginHost2
 
 	public static IHostCapabilities Capabilities(string head, bool coreNative)
 	{
-		var offered = Caps.Frozen.Where(c => c != Caps.CoreNative || coreNative);
+		var offered = Caps.Frozen.Where(c => c != Caps.CoreNative || coreNative).Append(Is2l.Host.HostContract.Capability);
 		if (head != PluginApi.HeadDesktop)
 			offered = offered.Where(c => c != Caps.Process);
 		return new HostCapabilities(offered, coreNative);
@@ -410,6 +410,33 @@ public static class PluginHostHub
 
 	public static Task<VerbReply> SendVerbAsync(string verb, JsonElement args, CancellationToken cancellationToken) =>
 		Volatile.Read(ref parts).Verbs is { } verbs ? verbs(verb, args, cancellationToken) : Task.FromResult(VerbReply.NotSupported);
+
+	private static Is2l.Host.IHost? host;
+
+	public static void InstallHost(Is2l.Host.IHost? product) => Volatile.Write(ref host, product);
+
+	public static Is2l.Host.IHost Host() => Volatile.Read(ref host) ?? FrameHost.Shared;
+}
+
+public sealed class FrameHost : Is2l.Host.IHost
+{
+	public static FrameHost Shared { get; } = new();
+
+	public int ContractVersion => Is2l.Host.HostContract.Version;
+
+	public string ProductName => HostInfo.ProductName;
+
+	public string ProductVersion => HostInfo.ProductVersion;
+
+	public string FrameVersion => Isleep2late.Files.Services.FrameVersion.Value;
+
+	public string Head => PluginRegistry.CurrentHead;
+
+	public Is2l.Host.IHostServices Services { get; } = new Is2l.Host.LeaseMap();
+
+	public Is2l.Host.IHostVerbs? Verbs => null;
+
+	public Is2l.Host.IHostFrameTaps? FrameTaps => null;
 }
 
 public sealed class GatedCore : ICoreAccess

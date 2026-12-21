@@ -26,7 +26,7 @@ public sealed record PluginRow(
 
 	public bool FixedContent => !Core && Shown && Installed is null && Builtin is { Kind: PluginKind.Data };
 
-	public bool CanRemove => Installed is not null;
+	public bool CanRemove => Installed is { Seeded: false };
 }
 
 public sealed partial class PluginRegistry
@@ -109,6 +109,13 @@ public sealed partial class PluginRegistry
 		}
 	}
 
+	public void AfterSeeding()
+	{
+		Load();
+		store.LoadedAtStart = new HashSet<string>(installed.Select(p => p.Manifest.Id), StringComparer.OrdinalIgnoreCase);
+		Changed?.Invoke();
+	}
+
 	public void Reload()
 	{
 		Load();
@@ -125,7 +132,7 @@ public sealed partial class PluginRegistry
 			var replacement = ChosenReplacement(b.Id);
 			rows.Add(new PluginRow(b.Id, b.Name, b.Kind, b.Group,
 				replacement?.Manifest.Version ?? BuiltinVersion(b),
-				replacement is null ? PluginRow.SourceBuiltIn : PluginRow.SourceReplaced,
+				replacement is null ? PluginRow.SourceBuiltIn : PluginSeeds.Bundled(replacement.Manifest.Id) is not null ? PluginSeeds.Source(replacement) : PluginRow.SourceReplaced,
 				b.Core, b.Core || !state.Hidden.Contains(b.Id), b.Core || !state.Disabled.Contains(b.Id),
 				replacement is null ? b.Summary : $"{b.Summary} Replaced by {replacement.Manifest.Name} {replacement.Manifest.Version}. {replacement.Signature.Text}{(b.Kind == PluginKind.Part && !PluginParts.BuiltinPartsShipped ? PluginParts.NotYetLive : "")}{(b.Kind == PluginKind.Panel && !ReplacedOut(b) && IsShown(b.Id) && IsShown(replacement.Manifest.Id) ? PanelNotYetLive : "")}{(b.Kind == PluginKind.Part ? PluginParts.SetAside(replacement.Manifest.Id, replacement.Manifest.Version) : "")}",
 				b, replacement));
@@ -133,7 +140,7 @@ public sealed partial class PluginRegistry
 		foreach (var p in installed.Where(p => p.Manifest.Replaces is null || !ReferenceEquals(ChosenReplacement(p.Manifest.Replaces), p)))
 		{
 			var m = p.Manifest;
-			var group = m.Kind switch
+			var group = PluginSeeds.Bundled(m.Id) is not null ? PluginSeeds.Group : m.Kind switch
 			{
 				PluginKind.AutoPilot => BuiltinPlugins.GroupAuto,
 				PluginKind.Part => BuiltinPlugins.GroupParts,
@@ -144,7 +151,7 @@ public sealed partial class PluginRegistry
 				: m.Replaces is { } rep ? $"{m.Summary} Not used: {ChosenReplacement(rep)?.Manifest.Name ?? rep} is the newer replacement of {BuiltinPlugins.Find(rep)?.Name ?? rep}."
 				: m.Summary;
 			summary = $"{summary} {p.Signature.Text}{(state.Disabled.Contains(m.Id) ? TurnedOff : "")}{(m.Kind == PluginKind.Part ? PluginParts.SetAside(m.Id, m.Version) : "")}";
-			rows.Add(new PluginRow(m.Id, m.Name, m.Kind, group, m.Version, PluginRow.SourceInstalled, false,
+			rows.Add(new PluginRow(m.Id, m.Name, m.Kind, group, m.Version, PluginSeeds.Source(p), false,
 				!state.Hidden.Contains(m.Id), !state.Disabled.Contains(m.Id) && m.RunsOn(Head), summary, null, p));
 		}
 		return rows;
@@ -154,7 +161,8 @@ public sealed partial class PluginRegistry
 
 	private InstalledPlugin? ChosenReplacement(string builtinId) =>
 		installed.Where(p => string.Equals(p.Manifest.Replaces, builtinId, StringComparison.OrdinalIgnoreCase) && p.Manifest.RunsOn(Head))
-			.OrderByDescending(p => p.Signature.Trusted)
+			.OrderBy(p => p.Seeded && PluginHost2.ProofPlant != "seed-outranks-user")
+			.ThenByDescending(p => p.Signature.Trusted)
 			.ThenByDescending(p => PluginVersion.Parse(p.Manifest.Version))
 			.ThenBy(p => p.Manifest.Id, StringComparer.OrdinalIgnoreCase)
 			.FirstOrDefault();

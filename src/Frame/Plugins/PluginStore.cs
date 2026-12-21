@@ -13,6 +13,8 @@ public sealed record InstalledPlugin(PluginManifest Manifest, string Folder)
 {
 	public SignatureCheck Signature { get; init; } = SignatureCheck.None;
 
+	public bool Seeded { get; init; }
+
 	public string FilePath(string relative) => Path.Combine(Folder, relative.Replace('/', Path.DirectorySeparatorChar));
 }
 
@@ -142,7 +144,7 @@ public sealed class PluginStore
 						{
 							var sigPath = Path.Combine(verDir, PluginSignature.FileName);
 							var sig = File.Exists(sigPath) ? File.ReadAllBytes(sigPath) : null;
-							list.Add(new InstalledPlugin(manifest, verDir) { Signature = PluginSignature.Verify(manifestBytes, sig, trusted) });
+							list.Add(new InstalledPlugin(manifest, verDir) { Signature = PluginSignature.Verify(manifestBytes, sig, trusted), Seeded = PluginSeeds.Matches(manifest.Id, manifest.Version, Convert.ToHexStringLower(SHA256.HashData(manifestBytes))) });
 						}
 					}
 					catch (Exception ex) when (Unreadable(ex))
@@ -253,7 +255,11 @@ public sealed class PluginStore
 		}
 	}
 
-	public (bool Ok, string Message, InstalledPlugin? Plugin) Install(Stream package, Func<PluginManifest, string?>? expect = null)
+	public (bool Ok, string Message, InstalledPlugin? Plugin) Install(Stream package, Func<PluginManifest, string?>? expect = null) => Install(package, expect, false);
+
+	public (bool Ok, string Message, InstalledPlugin? Plugin) InstallSeed(Stream package) => Install(package, null, true);
+
+	private (bool Ok, string Message, InstalledPlugin? Plugin) Install(Stream package, Func<PluginManifest, string?>? expect, bool seed)
 	{
 		string? createdIdDir = null;
 		lock (gate)
@@ -280,14 +286,22 @@ public sealed class PluginStore
 				var signature = PluginSignature.Verify(manifestBytes, sigBytes, PluginSignature.Trusted(Root));
 				if (signature.State == SignatureState.Bad)
 					return Refuse(signature.Text.TrimEnd('.'));
-				if (OnlySigned && !signature.Trusted)
+				var manifestSha = Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
+				if (seed && !PluginSeeds.Matches(manifest.Id, manifest.Version, manifestSha))
+					return Refuse($"{manifest.Id} {manifest.Version} is not one of the add-ons that come with this app");
+				if (!seed && PluginSeeds.Reserved(manifest.Id) && !PluginSeeds.ReleaseSigned(signature) && PluginHost2.ProofPlant != "seed-reserved-open")
+					return Refuse($"ids that start with {PluginSeeds.ReservedPrefix} belong to the add-ons that come with the app, and an update for one must be signed with the app's release key ({signature.Text.TrimEnd('.')})");
+				if (!seed && PluginSeeds.Bundled(manifest.Id) is { } bundled && PluginVersion.Compare(manifest.Version, bundled.Version) < 0 && PluginHost2.ProofPlant != "seed-below-open")
+					return Refuse($"{bundled.Name} {bundled.Version} comes with the app, and {manifest.Version} is older, so it would never be used");
+				if ((!seed || PluginHost2.ProofPlant == "seed-only-signed") && OnlySigned && !signature.Trusted)
 					return Refuse($"only signed plug-ins are allowed here, and this one is not signed by a trusted key ({signature.Text.TrimEnd('.')})");
 				var before = Installed();
 				var earlierSigned = before.Where(p => string.Equals(p.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase) && HoldsKey(p.Signature))
 					.OrderByDescending(p => PluginVersion.Parse(p.Manifest.Version)).FirstOrDefault();
-				if (earlierSigned is not null && (!HoldsKey(signature) || signature.KeyId != earlierSigned.Signature.KeyId))
+				if ((!seed || PluginHost2.ProofPlant == "seed-same-key") && earlierSigned is not null && (!HoldsKey(signature) || signature.KeyId != earlierSigned.Signature.KeyId))
 					return Refuse($"{manifest.Name} {earlierSigned.Manifest.Version} is installed signed {(earlierSigned.Signature.Owner is { } owner ? "by " + owner : "with a key this app does not trust")} (key {earlierSigned.Signature.KeyId}); a new version must be signed by the same key");
-				var signedRival = manifest.Replaces is null ? null : before.FirstOrDefault(p => p.Signature.Trusted
+				var signedRival = manifest.Replaces is null || (seed && PluginHost2.ProofPlant != "seed-rival-refused") ? null : before.FirstOrDefault(p => p.Signature.Trusted
+					&& (!p.Seeded || PluginHost2.ProofPlant == "seed-rival-refused")
 					&& !string.Equals(p.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase)
 					&& string.Equals(p.Manifest.Replaces, manifest.Replaces, StringComparison.OrdinalIgnoreCase)
 					&& (!signature.Trusted || signature.KeyId != p.Signature.KeyId));
@@ -376,7 +390,7 @@ public sealed class PluginStore
 					File.WriteAllBytes(Path.Combine(staging, PluginSignature.FileName), sigBytes);
 				Directory.Move(staging, finalDir);
 				staging = null;
-				var installed = new InstalledPlugin(manifest, finalDir) { Signature = signature };
+				var installed = new InstalledPlugin(manifest, finalDir) { Signature = signature, Seeded = PluginSeeds.Matches(manifest.Id, manifest.Version, manifestSha) };
 				return (true, $"{manifest.Name} {manifest.Version} is installed.{RestartNote(manifest)}", installed);
 			}
 			catch (InvalidDataException ex)
@@ -540,6 +554,23 @@ public sealed class PluginStore
 				return (false, $"{id} is not installed.");
 			var had = Newest().FirstOrDefault(p => string.Equals(p.Manifest.Id, id, StringComparison.OrdinalIgnoreCase));
 			var name = had?.Manifest.Name is { Length: > 0 } known ? known : id;
+			if (version is null && Installed().Where(p => string.Equals(p.Manifest.Id, id, StringComparison.OrdinalIgnoreCase)).ToList() is { } all && all.Any(p => p.Seeded))
+			{
+				var own = all.Where(p => !p.Seeded).ToList();
+				if (own.Count == 0)
+					return (false, $"{name} comes with the app, so it cannot be removed; hide it instead, or update it from a newer file.");
+				try
+				{
+					foreach (var p in own)
+						Directory.Delete(p.Folder, true);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					return (false, $"{name} was not removed: {Reason(ex.Message)}.");
+				}
+				var kept = all.First(p => p.Seeded).Manifest.Version;
+				return (true, $"{name} {string.Join(", ", own.Select(p => p.Manifest.Version))} was removed; {kept}, which comes with the app, is used again.{((had is null || Head is null || had.Manifest.RunsOn(Head)) && LoadedHere(id) && !AppStarting ? " Restart the app to finish." : "")}");
+			}
 			var loadsHere = (had is null || Head is null || had.Manifest.RunsOn(Head)) && LoadedHere(id);
 			try
 			{
