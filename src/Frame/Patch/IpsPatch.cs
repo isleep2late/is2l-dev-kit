@@ -84,9 +84,9 @@ internal static class IpsPatch
 		var parsed = Parse(patch);
 		var warnings = new List<string>();
 		if (parsed.Is32)
-			warnings.Add("IPS32 patches use 32-bit offsets; some tools expect them inside a program folder rather than applied to a single file.");
+			warnings.Add(HostInfo.Ips32Note);
 		else
-			warnings.Add("IPS carries no checksums and no sizes: nothing in the file can tell whether it is being applied to the right file.");
+			warnings.Add($"IPS carries no checksums and no sizes: nothing in the file can tell whether it is being applied to the right {HostInfo.SourceNoun}.");
 		if (parsed.Truncate is { } t)
 			warnings.Add($"the patch truncates the output to {t:N0} bytes after writing.");
 		return new PatchInfo(

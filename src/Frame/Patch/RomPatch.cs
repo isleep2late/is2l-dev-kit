@@ -19,7 +19,7 @@ public static class RomPatch
 
 	internal static PatchException OverCeiling(string claim, long size, long ceiling, long sourceLength) =>
 		new(PatchFailure.Corrupt,
-			$"{claim} {size:N0} bytes, more than the {ceiling:N0} bytes a patch for this {sourceLength:N0}-byte file could produce; the patch is corrupt or was made for a much larger file");
+			$"{claim} {size:N0} bytes, more than the {ceiling:N0} bytes a patch for this {sourceLength:N0}-byte {HostInfo.SourceNoun} could produce; the patch is corrupt or was made for a much larger file");
 
 	public static PatchFormat Detect(ReadOnlySpan<byte> head)
 	{

@@ -54,9 +54,9 @@ internal static class UpsPatch
 		if (sourceCrc != h.SourceCrc)
 		{
 			if (sourceCrc == h.TargetCrc)
-				throw new PatchException(PatchFailure.AlreadyPatched, $"this file already has the patch applied: its CRC-32 {sourceCrc:X8} is the patch's target CRC-32");
+				throw new PatchException(PatchFailure.AlreadyPatched, $"this {HostInfo.SourceNoun} already has the patch applied: its CRC-32 {sourceCrc:X8} is the patch's target CRC-32");
 			throw new PatchException(PatchFailure.WrongSource,
-				$"wrong source file: the patch was made for a {h.SourceSize:N0}-byte file with CRC-32 {h.SourceCrc:X8}; this file is {source.Length:N0} bytes with CRC-32 {sourceCrc:X8}");
+				$"wrong source {HostInfo.SourceNoun}: the patch was made for a {h.SourceSize:N0}-byte file with CRC-32 {h.SourceCrc:X8}; this file is {source.Length:N0} bytes with CRC-32 {sourceCrc:X8}");
 		}
 
 		using var target = new TargetWriter(targetStream, ceiling);

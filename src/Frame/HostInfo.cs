@@ -1,3 +1,5 @@
+using System;
+
 namespace Isleep2late.Files.Services;
 
 public static class HostInfo
@@ -15,6 +17,12 @@ public static class HostInfo
 	public const string ReCacheVersion = FrameVersion.Value;
 
 	public const string RunningNoun = "core";
+
+	public const string SourceNoun = "file";
+
+	public const string Ips32Note = "IPS32 patches use 32-bit offsets; some tools expect them inside a program folder rather than applied to a single file.";
+
+	public static (long Bytes, string Header)? DeclaredImageSize(ReadOnlySpan<byte> head) => null;
 
 	public const string PackageId = "com.isleep2late.devkit";
 

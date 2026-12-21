@@ -211,7 +211,7 @@ internal static class VcdiffPatch
 			if (count == 0)
 				warnings.Add("the patch has no windows at all: applying it writes an empty file.");
 			else if (withAdler < count && armor.TargetBlake3 is null)
-				warnings.Add($"{count - withAdler} of {count} window(s) carry no Adler-32 (xdelta3 -n): nothing in the file can tell whether the source file is the right one.");
+				warnings.Add($"{count - withAdler} of {count} window(s) carry no Adler-32 (xdelta3 -n): nothing in the file can tell whether the source {HostInfo.SourceNoun} is the right one.");
 		}
 		return new PatchInfo(PatchFormat.Vcdiff, SourceSize: null, targetSize, SourceCrc32: null, TargetCrc32: null, PatchCrc32: null,
 			h.AppHeader, windows, h.SecondaryId, MaxWriteEnd: null, warnings)
@@ -315,7 +315,7 @@ internal static class VcdiffPatch
 		if (armor.SourceBlake3 is { } wantSource)
 		{
 			if (!sourceStream.CanSeek || !sourceStream.CanRead)
-				throw new ArgumentException("the source file stream must be seekable and readable", nameof(sourceStream));
+				throw new ArgumentException($"the source {HostInfo.SourceNoun} stream must be seekable and readable", nameof(sourceStream));
 			sourceStream.Position = 0;
 			var haveSource = Blake3.Hex(Blake3.Hash(sourceStream, ct));
 			sourceStream.Position = 0;
@@ -323,9 +323,9 @@ internal static class VcdiffPatch
 			{
 				if (haveSource == armor.TargetBlake3)
 					throw new PatchException(PatchFailure.AlreadyPatched,
-						$"the file already has the BLAKE3 {Short(haveSource)} that the patch's armor records for its result");
+						$"the {HostInfo.SourceNoun} already has the BLAKE3 {Short(haveSource)} that the patch's armor records for its result");
 				throw new PatchException(PatchFailure.WrongSource,
-					$"wrong source file: its BLAKE3 is {Short(haveSource)} and the patch's armor (xdelta3 3.2) records {Short(wantSource)} for the file it was made from");
+					$"wrong source {HostInfo.SourceNoun}: its BLAKE3 is {Short(haveSource)} and the patch's armor (xdelta3 3.2) records {Short(wantSource)} for the {HostInfo.SourceNoun} it was made from");
 			}
 			sourceOk = true;
 		}
@@ -368,7 +368,7 @@ internal static class VcdiffPatch
 				{
 					if (w.SegmentLength > source.Length - w.SegmentPosition)
 						throw new PatchException(PatchFailure.WrongSource,
-							$"wrong source file: window {windows} needs source bytes up to 0x{segmentEnd:X} and this file is only {source.Length:N0} bytes long");
+							$"wrong source {HostInfo.SourceNoun}: window {windows} needs source bytes up to 0x{segmentEnd:X} and this file is only {source.Length:N0} bytes long");
 					pages ??= pagesHolder.Pages = new SourcePages(sourceStream, source.Length);
 				}
 				else if ((w.Indicator & WinTarget) != 0)
@@ -402,7 +402,7 @@ internal static class VcdiffPatch
 					var actual = Checksums.Adler32(decoded);
 					if (actual != expected)
 						throw new PatchException(PatchFailure.WrongSource,
-							$"wrong source file or corrupt patch: window {windows} decoded to Adler-32 {actual:X8} where the patch expects {expected:X8}, so the file is not the one this patch was made from (or the patch is damaged)");
+							$"wrong source {HostInfo.SourceNoun} or corrupt patch: window {windows} decoded to Adler-32 {actual:X8} where the patch expects {expected:X8}, so the {HostInfo.SourceNoun} is not the one this patch was made from (or the patch is damaged)");
 					verified++;
 				}
 				else
@@ -438,7 +438,7 @@ internal static class VcdiffPatch
 			var haveTarget = Blake3.Hex(targetHash.Finish());
 			if (haveTarget != armor.TargetBlake3)
 				throw PatchReader.Corrupt(
-					$"the patched file ({target.Length:N0} bytes from {windows} window(s)) has the BLAKE3 {Short(haveTarget)} and the patch's armor (xdelta3 3.2) records {Short(armor.TargetBlake3!)}: the patch is damaged or was cut off");
+					$"the patched {HostInfo.SourceNoun} ({target.Length:N0} bytes from {windows} window(s)) has the BLAKE3 {Short(haveTarget)} and the patch's armor (xdelta3 3.2) records {Short(armor.TargetBlake3!)}: the patch is damaged or was cut off");
 			targetOk = true;
 		}
 		else
@@ -446,14 +446,14 @@ internal static class VcdiffPatch
 			var declared = ProofIgnoreDeclaredSize || head is null ? null : DeclaredImageSize(head.AsSpan(0, headLength));
 			if (declared is { } size && target.Length < size.Bytes)
 				throw PatchReader.Corrupt(
-					$"the file this patch built says in its own {size.Header} that it is {size.Bytes:N0} bytes, and the patch's {windows} window(s) wrote only {target.Length:N0}: the file stops at a window boundary before its end, so it was cut off");
+					$"the {HostInfo.SourceNoun} this patch built says in its own {size.Header} that it is {size.Bytes:N0} bytes, and the patch's {windows} window(s) wrote only {target.Length:N0}: the file stops at a window boundary before its end, so it was cut off");
 			if (declared is null && !ProofTrustFullLastWindow && readsSource && target.Length < source.Length && EndsOnFullWindow(windows, firstLength, equalWindows))
 			{
 				var full = $"{windows} full window(s) of {firstLength:N0} bytes{(windows == 1 ? " (xdelta3's default window size)" : "")}";
 				if (ProofIgnoreFillerTail || FillerAfter(source, target.Length, ct) is not { } fill)
 					throw new PatchException(PatchFailure.Corrupt,
-						$"the patch ends after {full}, and the {target.Length:N0} bytes it built are fewer than this {source.Length:N0}-byte file holds, with more than padding after them. xdelta3 makes every window but the last one the same size, so a file cut off between two windows looks like this; so does a complete patch made for a smaller file than this one, or one that really builds a file this much smaller, and without xdelta3 3.2's armor the file cannot tell which") { CauseUnknown = true };
-				mayBeCut = $"it may be cut off, since it ends after {full} as a file cut off between two windows would, and it builds {target.Length:N0} bytes from this {source.Length:N0}-byte file; the rest of the file is only padding (0x{fill:X2} bytes), so a complete patch made for the file without that padding looks the same";
+						$"the patch ends after {full}, and the {target.Length:N0} bytes it built are fewer than this {source.Length:N0}-byte {HostInfo.SourceNoun} holds, with more than padding after them. xdelta3 makes every window but the last one the same size, so a file cut off between two windows looks like this; so does a complete patch made for a smaller {HostInfo.SourceNoun} than this one, or one that really builds a {HostInfo.SourceNoun} this much smaller, and without xdelta3 3.2's armor the file cannot tell which") { CauseUnknown = true };
+				mayBeCut = $"it may be cut off, since it ends after {full} as a file cut off between two windows would, and it builds {target.Length:N0} bytes from this {source.Length:N0}-byte {HostInfo.SourceNoun}; the rest of the {HostInfo.SourceNoun} is only padding (0x{fill:X2} bytes), so a complete patch made for the {HostInfo.SourceNoun} without that padding looks the same";
 			}
 		}
 		target.Complete();
@@ -461,8 +461,8 @@ internal static class VcdiffPatch
 		string? notChecked = null;
 		if (targetHash is null && verified < windows)
 			notChecked = verified == 0 || ProofMixedSaysN
-				? $"{windows - verified} of {windows} window(s) carry no checksum (an xdelta made with xdelta3 -n and without xdelta3 3.2's armor), so nothing checked {(sourceOk == true ? "" : "that this is the file the patch was made for or ")}that the patch file is undamaged"
-				: $"{windows - verified} of {windows} window(s) carry no checksum (the other {verified} passed theirs), so the {uncheckedBytes:N0} bytes those window(s) wrote were not checked: a damaged patch file{(sourceOk == true ? "" : ", or a file that differs there from the one the patch was made for,")} would go unnoticed there";
+				? $"{windows - verified} of {windows} window(s) carry no checksum (an xdelta made with xdelta3 -n and without xdelta3 3.2's armor), so nothing checked {(sourceOk == true ? "" : $"that this is the {HostInfo.SourceNoun} the patch was made for or ")}that the patch file is undamaged"
+				: $"{windows - verified} of {windows} window(s) carry no checksum (the other {verified} passed theirs), so the {uncheckedBytes:N0} bytes those window(s) wrote were not checked: a damaged patch file{(sourceOk == true ? "" : $", or a {HostInfo.SourceNoun} that differs there from the one the patch was made for,")} would go unnoticed there";
 		var named = ProofHideUnchecked ? null : notChecked is not null && mayBeCut is not null ? $"{notChecked}; and {mayBeCut}" : notChecked ?? mayBeCut;
 		return new PatchResult(target.Length, sourceOk, targetOk, null, verified) { PeakBufferBytes = peak, Unchecked = named };
 	}
@@ -498,7 +498,7 @@ internal static class VcdiffPatch
 
 	internal readonly record struct DeclaredSize(long Bytes, string Header);
 
-	internal static DeclaredSize? DeclaredImageSize(ReadOnlySpan<byte> head) => null;
+	internal static DeclaredSize? DeclaredImageSize(ReadOnlySpan<byte> head) => HostInfo.DeclaredImageSize(head) is { } d ? new DeclaredSize(d.Bytes, d.Header) : null;
 
 	private static string Short(string hex) => hex[..16] + "...";
 
