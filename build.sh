@@ -16,7 +16,10 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
                                                    default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
        ./build.sh plugin-pack --trust-line <p256 key.pem> <name>
-       ./build.sh icon                             regenerate src/Desktop/Assets/icon.png and icon.ico
+       ./build.sh icon                             regenerate src/Desktop/Assets/icon.png, icon.ico and icon.icns
+       ./build.sh mac-app [<rid>]                  on a Mac, after desktop: make and sign artifacts/platforms/<rid>/IS2L Dev Kit.app (ad-hoc
+                                                   signature unless IS2L_MAC_SIGN_ID names a Developer ID Application identity)
+       ./build.sh mac-dmg [<rid>]                  on a Mac, after mac-app: make artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg
        ./build.sh clean
 TEXT
 }
@@ -101,6 +104,7 @@ case "$cmd" in
 		pack_example
 		;;
 	sleigh)
+		if [ "${1:-linux}" = macos ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"; fi
 		IS2L_SLEIGH_TARGET="${1:-linux}" bash "$ROOT/native/sleigh/build.sh"
 		;;
 	plugin-pack)
@@ -124,6 +128,15 @@ case "$cmd" in
 		;;
 	icon)
 		python3 "$ROOT/tools/icon/make_icon.py"
+		;;
+	mac-app)
+		rid="${1:-$(host_rid)}"
+		bash "$ROOT/packaging/macos/make-app.sh" "$rid"
+		bash "$ROOT/packaging/macos/sign.sh" "${IS2L_MAC_OUT:-$ROOT/artifacts/platforms/$rid}/IS2L Dev Kit.app"
+		;;
+	mac-dmg)
+		rid="${1:-$(host_rid)}"
+		bash "$ROOT/packaging/macos/make-dmg.sh" "$rid"
 		;;
 	clean)
 		rm -rf "$ROOT/artifacts"

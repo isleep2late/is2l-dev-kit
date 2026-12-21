@@ -67,7 +67,7 @@ You need the .NET SDK 10.0.302 or a later 10.0 feature band (see `global.json`),
 |---|---|---|---|
 | Linux x64 | `./build.sh desktop` | `artifacts/desktop/linux-x64/is2l-dev-kit` | built and run (see Platform status) |
 | Windows x64 | `dotnet publish src/Desktop/Desktop.csproj -c Release -r win-x64 --self-contained` | `is2l-dev-kit.exe` | not built |
-| macOS (arm64/x64) | `dotnet publish src/Desktop/Desktop.csproj -c Release -r osx-arm64 --self-contained` | `is2l-dev-kit` | not built |
+| macOS (arm64/x64) | `dotnet publish src/Desktop/Desktop.csproj -c Release -r osx-arm64 --self-contained` | `is2l-dev-kit` | built from source on Apple Silicon; no published package |
 | Android | `./build.sh android` | `artifacts/android/is2l-dev-kit.apk` | APK built; not installed on a device |
 | iOS | none | | no iOS head in the kit |
 

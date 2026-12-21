@@ -26,7 +26,9 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 | `./build.sh example` | builds `plugins/examples/hello-panel` and packs it to `artifacts/plugins/example.hello-panel-1.0.0.is2lplug`; also packs `plugins/examples/hello-scripts` to `artifacts/plugins/example.hello-scripts-1.0.0.is2lplug` |
 | `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
 | `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
-| `./build.sh icon` | redraws `src/Desktop/Assets/icon.png` and `icon.ico` with `tools/icon/make_icon.py` |
+| `./build.sh icon` | redraws `src/Desktop/Assets/icon.png`, `icon.ico` and `icon.icns` with `tools/icon/make_icon.py` |
+| `./build.sh mac-app [<rid>]` | on a Mac, after `desktop`: makes and signs `artifacts/platforms/<rid>/IS2L Dev Kit.app`; see macOS below |
+| `./build.sh mac-dmg [<rid>]` | on a Mac, after `mac-app`: makes `artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg` |
 | `./build.sh clean` | deletes `artifacts` and every `bin` and `obj` folder |
 | `./build.sh android` | builds the Android frame to `artifacts/android/is2l-dev-kit.apk`; see Android below |
 
@@ -37,7 +39,7 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 artifacts/desktop/linux-x64/is2l-dev-kit
 ```
 
-This is the one system the Dev Kit has been built on: `linux-x64`. 0.0.5-beta was published with `./build.sh desktop` and run on a virtual X display
+0.0.5-beta was built on `linux-x64`. It was published with `./build.sh desktop` and run on a virtual X display
 (Xvfb) with an empty home folder: it opened straight into the frame, took the two examples from the command line
 into the running window, and the Dev Kit Decompiler decompiled a system program. The window needs an X display. It has not been looked at on
 a physical screen, under Wayland without XWayland, or on `linux-arm64`.
@@ -63,11 +65,33 @@ Nothing has been built or run on Windows. What the sources are written to do:
 
 `./build.sh desktop win-x64` from Linux (a cross-publish) has not been tried either.
 
-## macOS (untested)
+## macOS
 
-Nothing has been built or run on macOS. `./build.sh desktop` picks `osx-arm64` or `osx-x64` and publishes a plain
-folder with the `is2l-dev-kit` executable in it. The script does not make an `.app` bundle, does not sign and does not
-notarize; there is no `.icns` icon.
+Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Mac (`osx-x64`) has not been tried.
+
+```bash
+./build.sh sleigh macos
+./build.sh desktop
+./build.sh mac-app
+./build.sh mac-dmg
+```
+
+- `./build.sh sleigh` builds for `linux` unless a target is named, so name `macos` on a Mac. The `macos` target builds
+  for macOS 12.0 and later unless `MACOSX_DEPLOYMENT_TARGET` says otherwise. Without the library the Decompiler panel
+  says it is missing.
+- `./build.sh desktop` publishes `artifacts/desktop/osx-arm64` with the `is2l-dev-kit` executable.
+- `./build.sh mac-app` makes `artifacts/platforms/osx-arm64/IS2L Dev Kit.app` (bundle id
+  `com.isleep2late.devkit.desktop`; it declares macOS 12.0 as its minimum, and only macOS 27 has been tried) and signs it. Data folders that hold no program code move to
+  `Contents/Resources/app` and are linked from `Contents/MacOS`, where the program looks for them.
+- The signature is ad-hoc unless `IS2L_MAC_SIGN_ID` names a Developer ID Application identity. An ad-hoc app runs on
+  the Mac that made it; on another Mac, Gatekeeper refuses a downloaded copy. A public download needs that identity
+  and Apple notarization, and this repository has no notarization step yet.
+- `./build.sh mac-dmg` makes `artifacts/platforms/is2l-dev-kit-<version>-osx-arm64.dmg`. Ship the disk image and not
+  a plain zip: the files in `Contents/MacOS` that are not programs carry their signature as an extended attribute,
+  which a plain zip drops.
+- The data folder is `.is2l-dev-kit` in your home folder.
+
+Opening a `.is2lplug` file from Finder is not wired up; add plug-ins from the Plug-ins page or with `--add-plugin`.
 
 ## Android (compiled only, never run)
 
