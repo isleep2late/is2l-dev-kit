@@ -188,6 +188,19 @@ caught and can end the process.
 You do not write the `files` list; the pack tool does. Every field is described in
 [PACKAGE-FORMAT.md](PACKAGE-FORMAT.md).
 
+### Where the panel sits
+
+A panel that `replaces` a built-in tool takes that tool's place (its tab, its place in the order, its star and its
+hidden state). A new panel can say where it wants to sit, after a row given by its id:
+
+```json
+"extensions": { "view.place": { "after": "files" } }
+```
+
+Hosts that offer `view/1.1` read this key; older hosts ignore it and put the panel at the end, so do not list
+`view/1.1` in `requires` only for this. A plug-in can check `context.Has("view/1.1")` to know whether its place was
+honoured.
+
 ## 7. Build and pack
 
 For the example, from the repository root:

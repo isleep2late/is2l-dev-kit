@@ -259,7 +259,8 @@ public sealed class ShellWindow : Window, IFrameShell
 
 	private TabItem TabFor(FramePanel panel)
 	{
-		if (tabOf.TryGetValue(panel.Key, out var have))
+		var cacheKey = (panel.Added is null ? "" : "+") + panel.Key;
+		if (tabOf.TryGetValue(cacheKey, out var have))
 			return have;
 		var tab = new TabItem { Tag = panel.Key };
 		if (panel.Added is { } added)
@@ -272,7 +273,7 @@ public sealed class ShellWindow : Window, IFrameShell
 			tab.Header = panel.Title;
 			tab.Content = BuiltinContent(panel);
 		}
-		tabOf[panel.Key] = tab;
+		tabOf[cacheKey] = tab;
 		return tab;
 	}
 
