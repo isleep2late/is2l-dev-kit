@@ -36,6 +36,8 @@ public static class Program
 				example = Path.GetFullPath(args[++i]);
 			else if (args[i] == "--probe" && i + 1 < args.Length)
 				probe = Path.GetFullPath(args[++i]);
+			else if (args[i] == "--crash-child" && i + 2 < args.Length)
+				return CrashChild(args[i + 1], args[i + 2]);
 			else
 			{
 				Console.WriteLine("usage: FrameProof [--example <hello-panel package>] [--probe <host-probe package>]");
@@ -65,6 +67,7 @@ public static class Program
 			KitSeams(Path.Combine(root, "seams"));
 			Seeds(Path.Combine(root, "seeds"));
 			HostContractSection(Path.Combine(root, "hostcontract"), probe);
+			HostLimits(Path.Combine(root, "limits"), probe);
 		}
 		catch (Exception ex)
 		{
@@ -1050,7 +1053,7 @@ public static class Program
 		var loader = new PluginLoader(reg, new PluginHostServices());
 		loader.LoadAll();
 		var said = loader.Log.FirstOrDefault(l => l.Contains("host contract", StringComparison.Ordinal)) ?? "(nothing)";
-		var listed = reg.Rows().Any(r => r.Id == "example.host-probe" && r.Group == PluginSeeds.Group && r.Source == "bundled, v1.0.0, updatable");
+		var listed = reg.Rows().Any(r => r.Id == "example.host-probe" && r.Group == PluginSeeds.Group && r.Source == "bundled, v1.0.1, updatable");
 		PluginSeeds.UseForTests(null);
 		var plantedUser = new PluginStore(Path.Combine(root, "probe-user"));
 		var asUser = plantedUser.Install(new MemoryStream(File.ReadAllBytes(probe)));
@@ -1062,6 +1065,266 @@ public static class Program
 			&& listed
 			&& asUser.Ok && userSaid.Contains("was not given", StringComparison.Ordinal),
 			$"X4 the host-probe example, seeded as a bundled add-on, loads and binds to {Is2l.Host.HostContract.AssemblyName} through the loader ({string.Join(" | ", lines)}; {said}); added by the user unsigned it loads without the host ({userSaid})");
+	}
+
+	private static SlotOwner Owner(string id, bool seeded = false, bool trusted = false, bool release = false, params string[] granted) =>
+		new(id, "Test " + id, "1.0.0", seeded, trusted || release, release, granted);
+
+	private sealed class WriterProduct : Is2l.Host.IHostFrameTaps, IWriterFrameTaps
+	{
+		public List<string> Added { get; } = [];
+
+		public IDisposable Add(Is2l.Host.IHostFrameTap tap, bool forThisSessionOnly = false)
+		{
+			if (tap.Slot < Is2l.Host.HostFrameTapSlot.ReadOnly)
+				throw new ArgumentOutOfRangeException(nameof(tap));
+			Added.Add("read " + tap.Slot);
+			return new MemoryStream();
+		}
+
+		public IDisposable AddWriter(Is2l.Host.IHostFrameTap tap, bool forThisSessionOnly)
+		{
+			Added.Add("write " + tap.Slot);
+			return new MemoryStream();
+		}
+	}
+
+	private sealed class SlotTap(int slot) : Is2l.Host.IHostFrameTap
+	{
+		public int Slot => slot;
+
+		public string Name => "tap " + slot;
+
+		public void OnFrame(Is2l.Host.IHostFrame frame)
+		{
+		}
+	}
+
+	private const string EchoSlot = "example.echo";
+
+	private static HostSlot<Func<string, string>> Echo() => PluginSlots.Define<Func<string, string>>(EchoSlot, SlotTrust.Trusted, t => "built-in:" + t);
+
+	private static int CrashChild(string storeRoot, string probe)
+	{
+		Echo();
+		var store = new PluginStore(storeRoot);
+		PluginSeeds.Seed(store, [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+		var reg = new PluginRegistry(store, Desktop);
+		var loader = new PluginLoader(reg, new PluginHostServices());
+		loader.LoadAll();
+		var provider = Echo().Fillers.Count == 1 ? Echo().Current : null;
+		if (provider is null)
+		{
+			Console.WriteLine("crash-child: the probe did not fill " + EchoSlot + ": " + string.Join(" | ", loader.Log));
+			return 3;
+		}
+		var thread = new Thread(() => provider("throw"));
+		thread.Start();
+		thread.Join();
+		return 4;
+	}
+
+	private static void HostLimits(string root, string? probe)
+	{
+		PluginSlots.ClearForTests();
+		PluginSettingsBridge.ClearForTests();
+		try
+		{
+			var trustedSlot = PluginSlots.Define<Func<string, string>>("example.trusted", SlotTrust.Trusted, t => "built-in");
+			var releaseSlot = PluginSlots.Define<Func<string, string>>("example.release", SlotTrust.Release, t => "built-in");
+			bool Refused(SlotOwner o, string slot)
+			{
+				try
+				{
+					PluginSlots.Fill(o, slot, (Func<string, string>) (t => o.Id)).Dispose();
+					return false;
+				}
+				catch (UnauthorizedAccessException)
+				{
+					return true;
+				}
+			}
+			bool Gate() =>
+				Refused(Owner("user.unsigned"), "example.trusted") && !Refused(Owner("seeded.one", seeded: true), "example.trusted") && !Refused(Owner("trusted.one", trusted: true), "example.trusted")
+				&& Refused(Owner("trusted.one", trusted: true), "example.release") && !Refused(Owner("release.one", release: true), "example.release") && !Refused(Owner("seeded.one", seeded: true), "example.release");
+			Check(Gate() && !Planted("slot-trust-open", Gate),
+				"T1 each slot has a trust gate: an unsigned add-on the user added cannot fill a slot, one that comes with the app or is signed by a trusted key can, and a release-only slot also refuses a key that is trusted but not the release key (plant: no trust gate, and the check fails)");
+
+			string writerLine = "";
+			bool Writers()
+			{
+				var product = new WriterProduct();
+				var refusals = new List<string>();
+				bool Try(SlotOwner o, int slot)
+				{
+					try
+					{
+						new GatedFrameTaps(product, o).Add(new SlotTap(slot)).Dispose();
+						return true;
+					}
+					catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentOutOfRangeException)
+					{
+						refusals.Add($"{o.Id}@{slot}: {ex.GetType().Name}");
+						return false;
+					}
+				}
+				var seededWriter = Owner("seeded.writer", seeded: true, granted: Permissions.MemoryWrite);
+				var ok = Try(seededWriter, Is2l.Host.HostFrameTapSlot.Writer)
+					&& !Try(Owner("seeded.nowrite", seeded: true), Is2l.Host.HostFrameTapSlot.Writer)
+					&& !Try(Owner("trusted.writer", trusted: true, granted: Permissions.MemoryWrite), Is2l.Host.HostFrameTapSlot.Writer)
+					&& !Try(Owner("user.writer", granted: Permissions.MemoryWrite), Is2l.Host.HostFrameTapSlot.Writer + 1)
+					&& !Try(seededWriter, 100)
+					&& Try(Owner("user.reader"), Is2l.Host.HostFrameTapSlot.ReadOnly);
+				writerLine = $"added: {string.Join(", ", product.Added)}; refused: {string.Join(", ", refusals)}";
+				return ok && product.Added.SequenceEqual(["write 250", "read 300"]);
+			}
+			var writersOk = Writers();
+			var writerLineReal = writerLine;
+			Check(writersOk && !Planted("writer-trust-open", Writers),
+				$"T2 a frame tap that writes passes a trust gate first: only an add-on that comes with the app or is signed with the release key, and holds {Permissions.MemoryWrite}, gets a writer slot ({Is2l.Host.HostFrameTapSlot.Writer}-{Is2l.Host.HostFrameTapSlot.ReadOnly - 1}); the host's own writer slots below {Is2l.Host.HostFrameTapSlot.Writer} are never given; reading taps pass as before ({writerLineReal}) (plant: no writer gate, and the check fails)");
+
+			string fallbackLine = "";
+			bool Fallback()
+			{
+				var slot = PluginSlots.Define<Func<int, int>>("example.fallback-" + Guid.NewGuid().ToString("N")[..6], SlotTrust.Trusted, n => n + 1000);
+				using var seeded = PluginSlots.Fill(Owner("seeded.adder", seeded: true), slot.Name, (Func<int, int>) (n => n == 2 ? throw new InvalidOperationException("seeded copy fails on 2") : n + 100));
+				using var mine = PluginSlots.Fill(Owner("trusted.adder", trusted: true), slot.Name, (Func<int, int>) (n => n == 1 ? throw new InvalidOperationException("user copy fails on 1") : n + 10));
+				var results = new List<int>();
+				try
+				{
+					results.Add(slot.Call(f => f(0), -1));
+					results.Add(slot.Call(f => f(1), -1));
+					results.Add(slot.Call(f => f(0), -1));
+					results.Add(slot.Call(f => f(2), -1));
+					results.Add(slot.Call(f => f(0), -1));
+				}
+				catch (InvalidOperationException ex)
+				{
+					fallbackLine = "the throw reached the caller: " + ex.Message;
+					return false;
+				}
+				fallbackLine = $"{string.Join(", ", results)}; {string.Join(" | ", slot.Log.Where(l => l.Contains("failed", StringComparison.Ordinal)))}";
+				return results.SequenceEqual([10, 101, 100, 1002, 1000]);
+			}
+			var fallbackOk = Fallback();
+			var fallbackLineReal = fallbackLine;
+			Check(fallbackOk && !Planted("slot-no-fallback", Fallback),
+				$"T3 an add-on that throws in a slot is set aside for the rest of the run and the call goes on to the next copy: the user's own add-on first, then the copy that comes with the app, then the built-in one; the caller never sees the throw ({fallbackLineReal}) (plant: no fallback, and the check fails)");
+
+			var settingsFile = Path.Combine(root, "settings", "addon-settings.json");
+			PluginSettingsBridge.Install(new JsonFileSettings(settingsFile));
+			PluginSettingsBridge.Share("content.sample", "legacy.volume");
+			new JsonFileSettings(settingsFile).Set("legacy.volume", "7");
+			string settingsLine = "";
+			bool Settings()
+			{
+				var seededView = PluginSettingsBridge.For(Owner("example.sample-addon", seeded: true), "content.sample");
+				var userView = PluginSettingsBridge.For(Owner("user.sample-addon"), "content.sample");
+				var read = seededView.Get("legacy.volume");
+				var wrote = seededView.Set("legacy.volume", "8");
+				var own = userView.Set(PluginSettingsBridge.OwnKey("user.sample-addon") + "colour", "blue") && userView.Get(PluginSettingsBridge.OwnKey("user.sample-addon") + "colour") == "blue";
+				var userRead = userView.Get("legacy.volume");
+				var userWrote = userView.Set("legacy.volume", "0");
+				var otherOwn = seededView.Get(PluginSettingsBridge.OwnKey("user.sample-addon") + "colour");
+				var after = new JsonFileSettings(settingsFile).Get("legacy.volume");
+				settingsLine = $"keys {string.Join(",", seededView.Keys)}; read {read}, wrote {wrote}, now {after}; the user's own add-on: keys [{string.Join(",", userView.Keys)}], own key {own}, legacy read {userRead ?? "refused"}, legacy write {userWrote}; another add-on's key {otherOwn ?? "refused"}";
+				return seededView.Keys.SequenceEqual(["legacy.volume"]) && read == "7" && wrote && after == "8" && own && userRead is null && !userWrote && otherOwn is null && userView.Keys.Count == 0;
+			}
+			var settingsOk = Settings();
+			var settingsLineReal = settingsLine;
+			Check(settingsOk && !Planted("settings-open", Settings),
+				$"T4 the settings bridge: an add-on that comes with the app (or is release-signed) reads and writes the setting keys the host shares for the row it replaces, every add-on has its own addon.<id>. keys, and nothing else is readable ({settingsLineReal}) (plant: every key open, and the check fails)");
+
+			string quarantineLine = "";
+			bool Quarantine()
+			{
+				var store = new PluginStore(Path.Combine(root, "q" + Guid.NewGuid().ToString("N")[..6]));
+				var user = Add(store, Data("my.crasher", "1.0.0"));
+				PluginSeeds.Seed(store, [Bundle("example.seed-crasher", "1.0.0")]);
+				var reg = new PluginRegistry(store, Desktop);
+				File.WriteAllText(Path.Combine(store.Root, PluginQuarantine.CrashFile), "my.crasher\n1.0.0\nInvalidOperationException: planted\n");
+				var first = PluginQuarantine.AtStart(reg);
+				var listed = PluginSetAside.List(store);
+				var gone = !store.Installed().Any(p => p.Manifest.Id == "my.crasher");
+				File.WriteAllText(Path.Combine(store.Root, PluginQuarantine.CrashFile), "example.seed-crasher\n1.0.0\nInvalidOperationException: planted\n");
+				var second = PluginQuarantine.AtStart(reg);
+				reg.Reload();
+				var seedOff = reg.Rows().Single(r => r.Id == "example.seed-crasher") is { Enabled: false } && store.Installed().Any(p => p.Manifest.Id == "example.seed-crasher");
+				var restored = listed.Count == 1 ? PluginSetAside.Restore(store, listed[0].Key) : (false, "nothing listed");
+				var back = store.Installed().Any(p => p.Manifest.Id == "my.crasher" && p.Manifest.Version == "1.0.0");
+				quarantineLine = $"{string.Join(" | ", first)} | {string.Join(" | ", second)} | restore: {restored.Item2}";
+				return user.Ok && gone && listed.Count == 1 && listed[0].Kind == PluginSetAside.KindCrashed && seedOff && restored.Item1 && back && !File.Exists(Path.Combine(store.Root, PluginQuarantine.CrashFile));
+			}
+			var quarantineOk = Quarantine();
+			var quarantineLineReal = quarantineLine;
+			Check(quarantineOk && !Planted("quarantine-off", Quarantine),
+				$"T5 a plug-in recorded as having stopped the app after it loaded is set aside at the next start and listed under {PluginSetAside.Group}, where Restore puts it back; one that comes with the app is turned off instead, since the app would copy it again ({quarantineLineReal}) (plant: no quarantine, and the check fails)");
+
+			if (probe is null)
+			{
+				Console.WriteLine("SKIP T6 T7 need --probe <host-probe package> (./build.sh proof passes it)");
+				return;
+			}
+			Echo();
+			var store6 = new PluginStore(Path.Combine(root, "probe6"));
+			var lines6 = PluginSeeds.Seed(store6, [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+			var reg6 = new PluginRegistry(store6, Desktop);
+			var loader6 = new PluginLoader(reg6, new PluginHostServices());
+			loader6.LoadAll();
+			var said6 = loader6.Log.FirstOrDefault(l => l.Contains("host contract", StringComparison.Ordinal)) ?? "(nothing)";
+			var echo = Echo();
+			var normal = echo.Call(f => f("hi"), "none");
+			Exception? thrown = null;
+			try
+			{
+				echo.Current?.Invoke("throw");
+			}
+			catch (InvalidOperationException ex)
+			{
+				thrown = ex;
+			}
+			var blamed = PluginQuarantine.Blame(thrown)?.Manifest.Id;
+			var fell = echo.Call(f => f("throw"), "none");
+			var after6 = echo.Call(f => f("hi"), "none");
+			var recordDir = Path.Combine(root, "probe6-record");
+			Directory.CreateDirectory(recordDir);
+			bool Records() => PluginQuarantine.Record(thrown, recordDir) == "example.host-probe" && File.ReadAllText(Path.Combine(recordDir, PluginQuarantine.CrashFile)).StartsWith("example.host-probe\n", StringComparison.Ordinal);
+			var recorded = Records() ? "example.host-probe" : "nothing";
+			Check(said6.Contains("it fills " + EchoSlot, StringComparison.Ordinal) && normal == "probe:hi" && blamed == "example.host-probe" && fell == "built-in:throw" && after6 == "built-in:hi" && recorded == "example.host-probe" && !Planted("quarantine-off", Records),
+				$"T6 the seeded host-probe fills {EchoSlot} through the host's slots ({said6}); its answer is used ({normal}); when it throws, the built-in answer is used and play goes on ({fell}, then {after6}); the throw is traced to its plug-in ({blamed}) and recorded for the next start ({recorded}) (plant: nothing recorded, and the check fails)");
+
+			var childStore = Path.Combine(root, "child");
+			var self = Environment.ProcessPath;
+			var dll = typeof(Program).Assembly.Location;
+			if (self is null || !File.Exists(dll))
+			{
+				Check(false, "T7 the proof could not start itself as a child process");
+				return;
+			}
+			var psi = new System.Diagnostics.ProcessStartInfo(self) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+			if (!Path.GetFileNameWithoutExtension(self).Equals("FrameProof", StringComparison.OrdinalIgnoreCase))
+				psi.ArgumentList.Add(dll);
+			foreach (var a in new[] { "--crash-child", childStore, probe })
+				psi.ArgumentList.Add(a);
+			using var child = System.Diagnostics.Process.Start(psi)!;
+			var outText = child.StandardOutput.ReadToEndAsync();
+			var errText = child.StandardError.ReadToEndAsync();
+			child.WaitForExit(120_000);
+			var crashed = File.Exists(Path.Combine(childStore, PluginQuarantine.CrashFile)) ? File.ReadAllText(Path.Combine(childStore, PluginQuarantine.CrashFile)).Replace('\n', ' ').Trim() : "(none)";
+			PluginSeeds.Seed(new PluginStore(childStore), [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+			var regChild = new PluginRegistry(new PluginStore(childStore), Desktop);
+			var next = PluginQuarantine.AtStart(regChild);
+			regChild.Reload();
+			var off = regChild.Rows().FirstOrDefault(r => r.Id == "example.host-probe") is { Enabled: false };
+			Check(child.ExitCode != 0 && child.ExitCode != 3 && child.ExitCode != 4 && crashed.StartsWith("example.host-probe 1.0.1 InvalidOperationException", StringComparison.Ordinal) && off,
+				$"T7 a real crash: a child process loads the seeded host-probe and its slot answer throws on a thread of its own, which ends the process (exit {child.ExitCode}); the app's handler wrote '{crashed}', and at the next start the probe, which comes with the app, is turned off ({string.Join(" | ", next)}){(child.ExitCode is 3 or 4 ? "; child said: " + outText.Result.Trim() + errText.Result.Trim()[..Math.Min(300, errText.Result.Trim().Length)] : "")}");
+		}
+		finally
+		{
+			PluginSlots.ClearForTests();
+			PluginSettingsBridge.ClearForTests();
+			PluginSeeds.UseForTests(null);
+		}
 	}
 
 	private static void HostPieces(string root)

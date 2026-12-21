@@ -2,7 +2,7 @@
   "schema": "is2l-plugin/2",
   "id": "example.host-probe",
   "name": "Host probe (example)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "panel",
   "api": 2,
   "frame": "1.0.6",

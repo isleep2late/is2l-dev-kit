@@ -94,7 +94,7 @@ case "$cmd" in
 			dotnet "$ROOT/tools/FrameProof/bin/Release/net10.0/FrameProof.dll" "$@"
 		else
 			pack_example
-			dotnet "$ROOT/tools/FrameProof/bin/Release/net10.0/FrameProof.dll" --example "$ROOT/artifacts/plugins/example.hello-panel-1.0.0.is2lplug" --probe "$ROOT/artifacts/plugins/example.host-probe-1.0.0.is2lplug"
+			dotnet "$ROOT/tools/FrameProof/bin/Release/net10.0/FrameProof.dll" --example "$ROOT/artifacts/plugins/example.hello-panel-1.0.0.is2lplug" --probe "$ROOT/artifacts/plugins/example.host-probe-1.0.1.is2lplug"
 		fi
 		;;
 	example)
