@@ -34,8 +34,32 @@ public static class FramePhone
 		return line;
 	}
 
+	public static IReadOnlyList<BundledAddon> PackagedAddons()
+	{
+		var list = new List<BundledAddon>();
+		try
+		{
+			string index;
+			using (var s = FileSystem.OpenAppPackageFileAsync(PluginSeeds.FolderName + "/" + PluginSeeds.IndexFile).GetAwaiter().GetResult())
+			using (var reader = new StreamReader(s))
+				index = reader.ReadToEnd();
+			foreach (var name in PluginSeeds.IndexNames(index))
+			{
+				using var s = FileSystem.OpenAppPackageFileAsync(PluginSeeds.FolderName + "/" + name).GetAwaiter().GetResult();
+				using var ms = new MemoryStream();
+				s.CopyTo(ms);
+				list.Add(new BundledAddon(name, ms.ToArray()));
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return list;
+	}
+
 	public static void Start()
 	{
+		PluginSeeds.SeedAtStart(PackagedAddons());
 		try
 		{
 			var made = new PluginLoader(PluginRegistry.Shared, new PluginHostServices

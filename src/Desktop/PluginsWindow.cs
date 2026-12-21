@@ -153,9 +153,14 @@ public sealed class PluginsWindow : Window
 			foreach (var row in group)
 				rows.Children.Add(Row(row));
 		}
+		if (filter.Length == 0 && !all.Any(r => r.Group == PluginSeeds.Group))
+		{
+			rows.Children.Add(EditorUi.Heading(PluginSeeds.Group));
+			rows.Children.Add(EditorUi.Caption(PluginSeeds.EmptyNote));
+		}
 		foreach (var problem in registry.Problems)
 			rows.Children.Add(EditorUi.Caption("Not loaded: " + problem));
-		foreach (var line in PluginParts.Messages.Concat(owner.PluginLoadLog))
+		foreach (var line in PluginParts.Messages.Concat(PluginSeeds.Messages).Concat(owner.PluginLoadLog))
 			rows.Children.Add(EditorUi.Caption(line));
 	}
 

@@ -119,9 +119,14 @@ public sealed class PluginsPage : ContentPage
 			foreach (var row in group)
 				rows.Add(Row(row));
 		}
+		if (filter.Length == 0 && !all.Any(r => r.Group == PluginSeeds.Group))
+		{
+			rows.Add(Ui.SectionHeader(PluginSeeds.Group));
+			rows.Add(Ui.Caption(PluginSeeds.EmptyNote));
+		}
 		foreach (var problem in registry.Problems)
 			rows.Add(Ui.Caption("Not loaded: " + problem));
-		foreach (var line in PluginParts.Messages.Concat(FramePhone.Log))
+		foreach (var line in PluginParts.Messages.Concat(PluginSeeds.Messages).Concat(FramePhone.Log))
 			rows.Add(Ui.Caption(line));
 	}
 

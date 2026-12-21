@@ -245,8 +245,12 @@ public static class PluginCommand
 		failed += ExtraReport?.Invoke(output) ?? 0;
 		foreach (var line in PluginParts.Messages)
 			output.WriteLine("resolver " + line);
+		foreach (var line in PluginSeeds.Messages)
+			output.WriteLine("bundled " + line);
 		var loader = new PluginLoader(registry, new PluginHostServices());
 		loader.LoadAll();
+		foreach (var line in loader.Log.Where(l => l.Contains("host contract", StringComparison.Ordinal)))
+			output.WriteLine("host " + line);
 		foreach (var panel in loader.Panels)
 			output.WriteLine($"panel {panel.PluginId} {panel.Spec.Id} \"{panel.Spec.Title}\"");
 		output.WriteLine(registry.Order.Count == 0 ? "order none saved: the panels are in the built-in order" : $"order saved {registry.Order.Count}: {string.Join(",", registry.Order)}");
