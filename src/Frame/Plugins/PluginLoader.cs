@@ -113,6 +113,9 @@ public sealed class PluginLoader
 			AddLog($"the plug-in start guard could not be read: {ex.Message}");
 			marker = null;
 		}
+		foreach (var line in PluginQuarantine.AtStart(registry))
+			AddLog(line);
+		PluginQuarantine.Watch(registry.Store.Root);
 		var everything = registry.Active(PluginKind.Panel).Concat(registry.Active(PluginKind.Core)).Concat(registry.Active(PluginKind.Data)).Concat(registry.Active(PluginKind.AutoPilot)).ToList();
 		Activation = new PluginActivation(everything);
 		var nativeDirs = PluginHost2.NativeDirectories(everything, host.Rid);
@@ -154,7 +157,8 @@ public sealed class PluginLoader
 		var product = PluginHostHub.Host();
 		try
 		{
-			var said = aware.Attach(product);
+			var view = new PluginHostView(product, SlotOwner.Of(plugin, Consent.Granted(m, host.Revoked)), m.Replaces);
+			var said = aware.Attach(view);
 			AddLog($"{m.Name} {m.Version}: host contract {product.ContractVersion} given{(said is { Length: > 0 } ? ": " + said : "")}");
 		}
 		catch (Exception ex)
@@ -238,6 +242,7 @@ public sealed class PluginLoader
 		{
 			this.plugin = plugin;
 			this.rid = rid;
+			PluginQuarantine.Own(this, plugin);
 		}
 
 		public PluginLoadContext(string mainAssembly) : base(Path.GetFileNameWithoutExtension(mainAssembly), false)

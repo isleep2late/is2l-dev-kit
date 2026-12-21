@@ -29,6 +29,10 @@ public interface IHost
 	IHostVerbs? Verbs { get; }
 
 	IHostFrameTaps? FrameTaps { get; }
+
+	IHostSlots? Slots => null;
+
+	IHostSettings? Settings => null;
 }
 
 public interface IHostAware
