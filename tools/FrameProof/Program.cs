@@ -1043,6 +1043,51 @@ public static class Program
 			var testKeyOk = TestKeyTrust();
 			Check(testKeyOk && PluginSignature.TestKey is null && !Planted("test-key-ignored", TestKeyTrust),
 				$"B18 a test release key set by a test build trusts its key as the release key for {PluginSeeds.ReservedPrefix}* updates while it is set: before it is set, and for another key or no signature while it is set, the update is refused; once it is cleared the installed update is no longer trusted and the key is refused again ({testKeyLine}) (plant: the test key ignored, and the check fails)");
+
+			string untrustedLine = "";
+			bool UntrustedUpdateSetAside()
+			{
+				using var test = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+				var release0 = PluginSeeds.ProofReleaseKey;
+				const string id = "is2l.frames-sample";
+				try
+				{
+					var store = Fresh();
+					PluginSeeds.Seed(store, [Bundle(id, "1.0.0")]);
+					PluginSignature.TestKey = PluginSignature.ParseTrustLine("Test release key " + Convert.ToBase64String(test.ExportSubjectPublicKeyInfo()));
+					PluginSeeds.ProofReleaseKey = PluginSignature.TestKey?.Id;
+					var during = Add(store, Pkg(id, "1.0.1", test));
+					var testText = store.Newest().Single(p => p.Manifest.Id == id).Signature.Text;
+					var testStart = PluginSeeds.Seed(store, [Bundle(id, "1.0.0")]);
+					var activeInTest = Active(store, id);
+					PluginSignature.TestKey = null;
+					PluginSeeds.ProofReleaseKey = release0;
+					var lines = PluginSeeds.Seed(store, [Bundle(id, "1.0.0")]);
+					var active = store.Newest().Single(p => p.Manifest.Id == id);
+					var aside = PluginSetAside.List(store);
+					var again = PluginSeeds.Seed(store, [Bundle(id, "1.0.0")]);
+					var store2 = Fresh();
+					PluginSeeds.Seed(store2, [Bundle(id, "1.0.0")]);
+					var signed = Add(store2, Pkg(id, "1.0.1", release));
+					var lines2 = PluginSeeds.Seed(store2, [Bundle(id, "1.0.0")]);
+					var active2 = Active(store2, id);
+					untrustedLine = $"test build: {during.Message} | {testText} | {string.Join(" | ", testStart)}; release build: {string.Join(" | ", lines)}; listed: {(aside.Count == 1 ? PluginSetAside.Line(aside[0]) : aside.Count + " entries")}; next start: {string.Join(" | ", again)}; release-signed 1.0.1: {string.Join(" | ", lines2)}";
+					return during.Ok && activeInTest == "1.0.1" && testText.Contains(PluginSignature.TestKeyNote, StringComparison.Ordinal) && !testText.Contains("trusted by you", StringComparison.Ordinal)
+						&& active.Manifest.Version == "1.0.0" && active.Seeded && store.Installed().Count(p => p.Manifest.Id == id) == 1
+						&& aside.Count == 1 && aside[0].Kind == PluginSetAside.KindUntrustedUpdate && aside[0].Version == "1.0.1" && aside[0].Reason.Contains("does not trust", StringComparison.Ordinal)
+						&& lines.Any(l => l.Contains("set aside", StringComparison.Ordinal)) && again.All(l => !l.Contains("set aside", StringComparison.Ordinal))
+						&& signed.Ok && active2 == "1.0.1" && PluginSetAside.List(store2).Count == 0;
+				}
+				finally
+				{
+					PluginSignature.TestKey = null;
+					PluginSeeds.ProofReleaseKey = release0;
+				}
+			}
+			var untrustedOk = UntrustedUpdateSetAside();
+			var untrustedLineReal = untrustedLine;
+			Check(untrustedOk && PluginSignature.TestKey is null && !Planted("seed-untrusted-update-wins", UntrustedUpdateSetAside),
+				$"B19 an update of a bundled {PluginSeeds.ReservedPrefix}* add-on that the running build does not trust never outranks the bundled copy: a test build installs a test-key 1.0.1 (its row says it is a test build's test key, not \"trusted by you\") and keeps it, a release build on the same store sets it aside with its reason and uses the bundled 1.0.0, and a 1.0.1 signed with the release key still outranks the bundled copy ({untrustedLineReal}) (plant: the untrusted update keeps winning, and the check fails)");
 		}
 		finally
 		{
