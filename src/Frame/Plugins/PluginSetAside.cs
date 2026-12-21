@@ -18,6 +18,7 @@ public static class PluginSetAside
 	public const string Note = "Plug-ins the app moved out of the way instead of deleting them. Restore puts one back; it is used after the next start.";
 	public const string KindSameVersion = "same-version-as-bundled";
 	public const string KindCrashed = "crashed";
+	public const string KindUntrustedUpdate = "update-not-trusted";
 
 	public static string Root(PluginStore store) => Path.Combine(store.Root, FolderName);
 

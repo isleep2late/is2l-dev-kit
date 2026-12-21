@@ -174,6 +174,19 @@ public static class PluginSeeds
 					TryDelete(v.Folder);
 			if (PluginHost2.ProofPlant == "seed-over-newer")
 				versions = store.Installed().Where(p => string.Equals(p.Manifest.Id, seed.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+			var untrusted = versions.Where(p => PluginVersion.Compare(p.Manifest.Version, seed.Version) > 0 && !UpdateTrusted(p)).ToList();
+			if (untrusted.Count > 0 && PluginHost2.ProofPlant != "seed-untrusted-update-wins")
+			{
+				foreach (var u in untrusted)
+				{
+					var (put, putMessage, _) = PluginSetAside.Put(store, u, PluginSetAside.KindUntrustedUpdate, UntrustedReason(u));
+					lines.Add(put
+						? $"bundled {seed.Name} {seed.Version}: the installed {u.Manifest.Version} is an update this build does not trust ({u.Signature.Text.TrimEnd('.')}), so it was set aside, not deleted (Plug-ins, {PluginSetAside.Group}), and the bundled {seed.Version} is used"
+						: $"bundled {seed.Name} {seed.Version}: the installed {u.Manifest.Version} is an update this build does not trust, and it could not be set aside ({putMessage})");
+				}
+				versions = store.Installed().Where(p => string.Equals(p.Manifest.Id, seed.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+				same = versions.FirstOrDefault(p => p.Manifest.Version == seed.Version);
+			}
 			var newer = versions.Where(p => PluginVersion.Compare(p.Manifest.Version, seed.Version) > 0).OrderByDescending(p => PluginVersion.Parse(p.Manifest.Version)).FirstOrDefault();
 			if (same is not null && (Intact(same, seed) || PluginHost2.ProofPlant == "seed-trust-folder"))
 			{
@@ -267,6 +280,11 @@ public static class PluginSeeds
 	}
 
 	private static string KeptKey(string id) => "kept/" + id;
+
+	public static bool UpdateTrusted(InstalledPlugin update) => !Reserved(update.Manifest.Id) || ReleaseSigned(update.Signature);
+
+	public static string UntrustedReason(InstalledPlugin update) =>
+		$"an update of an add-on that comes with the app holds only when it is signed with the release key, and this build does not trust its signature ({update.Signature.Text.TrimEnd('.')}); a test build or a copy put in by hand installs such updates, so the bundled copy is used";
 
 	private static bool Ours(InstalledPlugin same, BundledSeed seed, Dictionary<string, List<string>> record)
 	{

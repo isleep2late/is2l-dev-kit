@@ -43,6 +43,8 @@ public static class PluginSignature
 
 	internal static PluginTrustKey? TestKey;
 
+	public const string TestKeyNote = ", a test build's test key: only this test build trusts it";
+
 	private static IReadOnlyList<(string Owner, string Spki)> BuiltInKeys =>
 	[
 		("isleep2late", "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXOVnNODbTNTTDX2NKUXSHdKuaBTR/KHGODR+ocNhQkW9onZtP2ksHOjOYGQ4nRYHjtE66qoOMm0Jers+37VpTg=="),
@@ -112,7 +114,7 @@ public static class PluginSignature
 			var key = trusted.FirstOrDefault(k => k.PublicKey.AsSpan().SequenceEqual(der));
 			return key is null
 				? new SignatureCheck(SignatureState.UnknownKey, id, null, $"Signed with key {id}, which this app does not trust: who made it is not checked.")
-				: new SignatureCheck(SignatureState.Signed, id, key.Owner, $"Signed by {key.Owner} (key {id}{(key.BuiltIn ? "" : ", trusted by you")}).");
+				: new SignatureCheck(SignatureState.Signed, id, key.Owner, $"Signed by {key.Owner} (key {id}{(key.BuiltIn ? "" : TestKey is { } test && test.Id == key.Id ? TestKeyNote : ", trusted by you")}).");
 		}
 		catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or InvalidOperationException or ArgumentException)
 		{
