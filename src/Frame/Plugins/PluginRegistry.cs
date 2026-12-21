@@ -134,7 +134,7 @@ public sealed partial class PluginRegistry
 				replacement?.Manifest.Version ?? BuiltinVersion(b),
 				replacement is null ? PluginRow.SourceBuiltIn : PluginSeeds.Bundled(replacement.Manifest.Id) is not null ? PluginSeeds.Source(replacement) : PluginRow.SourceReplaced,
 				b.Core, b.Core || !state.Hidden.Contains(b.Id), b.Core || !state.Disabled.Contains(b.Id),
-				replacement is null ? b.Summary : $"{b.Summary} Replaced by {replacement.Manifest.Name} {replacement.Manifest.Version}. {replacement.Signature.Text}{(b.Kind == PluginKind.Part && !PluginParts.BuiltinPartsShipped ? PluginParts.NotYetLive : "")}{(b.Kind == PluginKind.Panel && !ReplacedOut(b) && IsShown(b.Id) && IsShown(replacement.Manifest.Id) ? PanelNotYetLive : "")}{(b.Kind == PluginKind.Part ? PluginParts.SetAside(replacement.Manifest.Id, replacement.Manifest.Version) : "")}",
+				replacement is null ? b.Summary : $"{b.Summary} Replaced by {replacement.Manifest.Name} {replacement.Manifest.Version}. {replacement.Signature.Text}{(b.Kind == PluginKind.Part && !PluginParts.BuiltinPartsShipped ? PluginParts.NotYetLive : "")}{(b.Kind == PluginKind.Panel && !ReplacedOut(b) && IsShown(b.Id) && IsShown(replacement.Manifest.Id) && !PluginSlots.Fills(replacement.Manifest.Id) ? PanelNotYetLive : "")}{(b.Kind == PluginKind.Part ? PluginParts.SetAside(replacement.Manifest.Id, replacement.Manifest.Version) : "")}",
 				b, replacement));
 		}
 		foreach (var p in installed.Where(p => p.Manifest.Replaces is null || !ReferenceEquals(ChosenReplacement(p.Manifest.Replaces), p)))

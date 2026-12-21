@@ -44,6 +44,8 @@ public abstract class HostSlot
 
 	internal abstract IDisposable Add(SlotOwner owner, object provider);
 
+	internal abstract bool FilledBy(string ownerId);
+
 	public string? Refusal(SlotOwner owner)
 	{
 		if (PluginHost2.ProofPlant == "slot-trust-open")
@@ -120,6 +122,12 @@ public sealed class HostSlot<T> : HostSlot where T : class
 		}
 	}
 
+	internal override bool FilledBy(string ownerId)
+	{
+		lock (gate)
+			return fillers.Any(f => f.Fault is null && string.Equals(f.Owner.Id, ownerId, StringComparison.OrdinalIgnoreCase));
+	}
+
 	public T? Current
 	{
 		get
@@ -188,6 +196,16 @@ public static class PluginSlots
 			lock (gate)
 				return slots.Keys.Order(StringComparer.Ordinal).ToList();
 		}
+	}
+
+	public static bool Fills(string ownerId)
+	{
+		if (PluginHost2.ProofPlant == "host-drawn-not-live")
+			return false;
+		List<HostSlot> all;
+		lock (gate)
+			all = slots.Values.ToList();
+		return all.Any(s => s.FilledBy(ownerId));
 	}
 
 	public static void ClearForTests()

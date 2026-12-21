@@ -694,6 +694,28 @@ public static class Program
 			var userLineReal = userLine;
 			Check(userOk && !Planted("seed-outranks-user", UserKeeps),
 				$"PL7 D13: when the user installed their own replacement of a row and a signed bundled add-on replaces the same row, the user's replacement keeps running and takes the row's place ({userLineReal}) (plant: the seed outranks the user's, and the check fails)");
+
+			var drawnLine = "";
+			bool HostDrawn()
+			{
+				var (store, reg) = Fresh();
+				var put = Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				reg.Reload();
+				string Summary() => reg.Rows().First(r => r.Id == FrameBuiltins.MemoryId).Summary;
+				var before = Summary();
+				var slot = PluginSlots.Define<object>("proof.host-drawn", SlotTrust.Trusted);
+				using (PluginSlots.Fill(new SlotOwner(Mine, "Memory next", "1.0.0", true, false, false, []), slot.Name, new object()))
+				{
+					var after = Summary();
+					var offered = reg.IsBuiltinOffered(FrameBuiltins.MemoryId) && !reg.ReplacedOut(BuiltinPlugins.Find(FrameBuiltins.MemoryId)!);
+					drawnLine = $"before the fill: {(before.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) ? "restart note" : "no note")}; filling {slot.Name}: {(after.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) ? "restart note" : "no note")}; the built-in row is {(offered ? "still drawn" : "replaced out")}";
+					return put.Ok && before.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) && !after.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) && offered;
+				}
+			}
+			var drawnOk = HostDrawn();
+			var drawnLineReal = drawnLine;
+			Check(drawnOk && !Planted("host-drawn-not-live", HostDrawn),
+				$"PL8 a replacement of a panel row that registers no panel of its own but fills a host slot is drawn by the host in the row's own panel: the row stays offered and is not told to wait for a restart ({drawnLineReal}) (plant: the fill is not seen, the row says the built-in panel stays until a restart, and the check fails)");
 		}
 		finally
 		{
