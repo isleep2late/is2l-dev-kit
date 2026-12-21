@@ -44,6 +44,7 @@ public static class PluginSeeds
 	public static bool ConsentGranted(PluginManifest m) =>
 		PluginHost2.ProofPlant != "seed-consent-asked"
 		&& Bundled(m.Id) is { } seed && string.Equals(seed.Version, m.Version, StringComparison.Ordinal)
+		&& (string.Equals(seed.ManifestSha256, m.TextSha256, StringComparison.Ordinal) || PluginHost2.ProofPlant == "seed-consent-any-bytes")
 		&& seed.Permissions.ToHashSet(StringComparer.Ordinal).SetEquals(m.Permissions);
 
 	public static bool Reserved(string id) => id.StartsWith(ReservedPrefix, StringComparison.OrdinalIgnoreCase);
@@ -178,9 +179,31 @@ public static class PluginSeeds
 			{
 				lines.Add($"bundled {seed.Name} {seed.Version}: in place");
 			}
+			else if (same is not null && record.TryGetValue(KeptKey(seed.Id), out var kept) && kept.Contains(ManifestSha(same)))
+			{
+				lines.Add($"bundled {seed.Name} {seed.Version}: your own copy of the same version was restored in its place and stays in use");
+				continue;
+			}
 			else if (same is not null && !same.Seeded && same.Signature.Trusted)
 			{
 				lines.Add($"bundled {seed.Name} {seed.Version}: an update signed by {same.Signature.Owner} with the same version is installed; it stays");
+			}
+			else if (same is not null && !Ours(same, seed, record) && PluginHost2.ProofPlant != "seed-deletes-user-copy")
+			{
+				var (put, putMessage, entry) = PluginSetAside.Put(store, same, PluginSetAside.KindSameVersion, $"it has the id and version of the add-on bundled with the app but other files, so the bundled one was installed in its place");
+				if (!put)
+				{
+					lines.Add($"bundled {seed.Name} {seed.Version}: a package you installed has the same id and version but other files, and it could not be set aside ({putMessage}); it stays and the bundled one is not used");
+					continue;
+				}
+				var (ok, message, _) = store.InstallSeed(new MemoryStream(addon.Package));
+				if (!ok)
+				{
+					PluginSetAside.Restore(store, entry!.Key);
+					lines.Add($"bundled {seed.Name} {seed.Version} was not installed ({PluginStore.Reason(message)}); your package with the same version stays in use");
+					continue;
+				}
+				lines.Add($"bundled {seed.Name} {seed.Version} is installed; a package you installed with the same id and version but other files was set aside, not deleted (Plug-ins, {PluginSetAside.Group})");
 			}
 			else if (same is not null)
 			{
@@ -241,6 +264,24 @@ public static class PluginSeeds
 		}
 		WriteRecord(store, record, lines);
 		return lines;
+	}
+
+	private static string KeptKey(string id) => "kept/" + id;
+
+	private static bool Ours(InstalledPlugin same, BundledSeed seed, Dictionary<string, List<string>> record)
+	{
+		var sha = ManifestSha(same);
+		return sha == seed.ManifestSha256 || (record.TryGetValue(seed.Id, out var seeded) && seeded.Contains(sha));
+	}
+
+	public static void Keep(PluginStore store, string id, string manifestSha)
+	{
+		var record = ReadRecord(store);
+		if (!record.TryGetValue(KeptKey(id), out var list))
+			record[KeptKey(id)] = list = [];
+		if (!list.Contains(manifestSha))
+			list.Add(manifestSha);
+		WriteRecord(store, record, []);
 	}
 
 	private static string ManifestSha(InstalledPlugin p)

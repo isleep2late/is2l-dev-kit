@@ -246,7 +246,9 @@ public static class PluginCommand
 		foreach (var line in PluginParts.Messages)
 			output.WriteLine("resolver " + line);
 		foreach (var line in PluginSeeds.Messages)
-			output.WriteLine("bundled " + line);
+			output.WriteLine(line.StartsWith("bundled ", StringComparison.Ordinal) ? line : "bundled " + line);
+		foreach (var entry in PluginSetAside.List(registry.Store))
+			output.WriteLine($"set-aside {entry.Key} {PluginSetAside.Line(entry)}");
 		var loader = new PluginLoader(registry, new PluginHostServices());
 		loader.LoadAll();
 		foreach (var line in loader.Log.Where(l => l.Contains("host contract", StringComparison.Ordinal)))

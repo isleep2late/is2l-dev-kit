@@ -42,6 +42,8 @@ public sealed record PluginManifest(
 
 	public int SchemaVersion { get; init; } = 1;
 
+	public string TextSha256 { get; init; } = "";
+
 	public IReadOnlyList<string> Requires { get; init; } = [];
 
 	public IReadOnlyList<string> Permissions { get; init; } = [];
@@ -295,6 +297,7 @@ public sealed record PluginManifest(
 			return (new PluginManifest(id, name.Trim(), version, kind, api, minFrame, heads, assembly, assemblies, part, replaces, Str(root, "author"), Str(root, "summary"), files)
 			{
 				SchemaVersion = v2 ? 2 : 1,
+				TextSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json))),
 				Requires = requires,
 				Permissions = permissions,
 				Contributes = contributes,
