@@ -29,12 +29,12 @@ public static class PanelOrder
 	public const string Handle = "⠿";
 	public const string HiddenMark = "(hidden)";
 	public const string ResetAllButton = "Reset order and un-star all";
-	public const string ResetPlainQuestion = "Put every panel back in the built-in order? Hidden panels stay hidden.";
-	public const string ResetDoneAll = "The order is back to the built-in layout and no panel is starred.";
+	public const string ResetPlainQuestion = "Put every panel back in the " + HostInfo.DefaultOrderName + " order? Hidden panels stay hidden.";
+	public const string ResetDoneAll = "The order is back to the " + HostInfo.DefaultOrderName + " layout and no panel is starred.";
 
 	public static string ResetQuestion(int favourites) => favourites == 0
 		? ResetPlainQuestion
-		: $"Put every panel back in the built-in order? Hidden panels stay hidden. {favourites} favourite{(favourites == 1 ? "" : "s")} will still lead; \"{ResetAllButton}\" also takes the star{(favourites == 1 ? "" : "s")} away, which gives exactly the built-in layout.";
+		: $"Put every panel back in the {HostInfo.DefaultOrderName} order? Hidden panels stay hidden. {favourites} favourite{(favourites == 1 ? "" : "s")} will still lead; \"{ResetAllButton}\" also takes the star{(favourites == 1 ? "" : "s")} away, which gives exactly the {HostInfo.DefaultOrderName} layout.";
 
 	public static readonly IReadOnlyList<string> ReservedIds = ["tab", "paneltab", "section", "fold"];
 
@@ -160,10 +160,10 @@ public static class PanelOrder
 	public static string IsFavourite(string title) => $"{title} is a favourite, and favourites stay first. Un-star it to move it lower.";
 
 	public static string ResetDone(int favourites) => favourites == 0
-		? "The order is back to the built-in layout."
-		: $"The order is back to the built-in layout. {favourites} favourite{(favourites == 1 ? "" : "s")} still lead{(favourites == 1 ? "s" : "")}; un-star {(favourites == 1 ? "it" : "them")} for the plain layout.";
+		? "The order is back to the " + HostInfo.DefaultOrderName + " layout."
+		: $"The order is back to the {HostInfo.DefaultOrderName} layout. {favourites} favourite{(favourites == 1 ? "" : "s")} still lead{(favourites == 1 ? "s" : "")}; un-star {(favourites == 1 ? "it" : "them")} for the plain layout.";
 
-	public const string ResetNothing = "The panels are already in the built-in order.";
+	public const string ResetNothing = "The panels are already in the " + HostInfo.DefaultOrderName + " order.";
 
 	private static List<OrderRow> Distinct(IReadOnlyList<OrderRow> natural)
 	{
@@ -444,7 +444,7 @@ public sealed partial class PluginRegistry
 		if (!result.Ok)
 			return result.Message;
 		var next = state with { Order = result.Order, Favourites = result.Favourites };
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -458,7 +458,7 @@ public sealed partial class PluginRegistry
 			return stars == 0 ? PanelOrder.ResetNothing : PanelOrder.ResetDone(stars);
 		var next = unstar ? state with { Order = [], Favourites = [] } : state with { Order = [] };
 		var had = state.Favourites.Count;
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -474,7 +474,7 @@ public sealed partial class PluginRegistry
 		if (kept.Count == state.Order.Count)
 			return false;
 		var next = state with { Order = kept };
-		if (store.SavePluginState(next) is not null)
+		if (store.SaveState(next) is not null)
 			return false;
 		state = next;
 		Changed?.Invoke();

@@ -53,7 +53,7 @@ public sealed class PluginConsent
 
 	public bool Approved(PluginManifest m)
 	{
-		if (!NeedsConsent(m) || PluginHost2.ProofPlant == "l1-consent-skip")
+		if (!NeedsConsent(m) || PluginHost2.ProofPlant == "l1-consent-skip" || PluginSeeds.ConsentGranted(m))
 			return true;
 		lock (gate)
 			return approved.Contains(Key(m));

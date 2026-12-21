@@ -143,7 +143,7 @@ public sealed partial class PluginRegistry
 		if (on == IsFavourite(row.Id))
 			return on ? $"{row.Name} is already a favourite." : $"{row.Name} is not a favourite.";
 		var next = state with { Favourites = PluginFavourites.With(state.Favourites, row.Id, on) };
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -157,7 +157,7 @@ public sealed partial class PluginRegistry
 		if (!IsFavourite(id) || Rows().Any(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase)))
 			return false;
 		var next = state with { Favourites = PluginFavourites.With(state.Favourites, id, false) };
-		if (store.SavePluginState(next) is not null)
+		if (store.SaveState(next) is not null)
 			return false;
 		state = next;
 		Changed?.Invoke();
@@ -199,7 +199,7 @@ public sealed partial class PluginRegistry
 
 	public bool Refresh()
 	{
-		var nextState = store.LoadPluginState();
+		var nextState = store.LoadState();
 		var nextInstalled = store.Newest();
 		if (Fingerprint(state, installed) == Fingerprint(nextState, nextInstalled))
 			return false;

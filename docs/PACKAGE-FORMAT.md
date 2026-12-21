@@ -67,9 +67,9 @@ A JSON object, UTF-8. The example's, after packing:
 | `kind` | string | yes | `panel`, `part`, `autopilot`, `data` or `core` (see Kinds); `core` needs `is2l-plugin/2`. Letter case and hyphens are ignored, so `auto-pilot` is read as `autopilot` |
 | `api` | whole number | no, default 1 (2 for `is2l-plugin/2`) | the plug-in API version the plug-in needs; 1 or higher, and 2 or higher for `is2l-plugin/2`. A package that needs a higher API than the frame offers (2) is refused |
 | `frame` | string | no, default `"1.0.6"` | the oldest frame version the plug-in runs on, a number like `1.0.6`. A package that needs a newer frame than the running one is refused |
-| `heads` | array of strings | no | `"desktop"`, `"android"` or both. Empty or missing means every head. A package that does not name the running head still installs (the install answer is the usual one) and is not loaded: the Plug-ins window lists it as "not for this device", and its `plugin` line in `--plugins-report` ends with `not for this device` and has no `panel` line |
+| `heads` | array of strings | no | `"desktop"`, `"android"` or both; isleep2late Files also has the head `"ios"` for iPhone and iPad, where a package that names only `"android"` is not loaded. Empty or missing means every head. A package that does not name the running head still installs (the install answer is the usual one) and is not loaded: the Plug-ins window lists it as "not for this device", and its `plugin` line in `--plugins-report` ends with `not for this device` and has no `panel` line |
 | `assembly` | string | for `panel` and `part` | the path, as listed in `files`, of the assembly to load |
-| `assemblies` | object | no; `panel` only | one assembly per head instead of `assembly`, such as `{"desktop": "MyPanel.dll", "android": "MyPanelPhone.dll"}`; each must be listed in `files`, and every head the package names needs one |
+| `assemblies` | object | no; `panel` only | one assembly per head instead of `assembly`, such as `{"desktop": "MyPanel.dll", "android": "MyPanelPhone.dll"}`; the keys are `desktop`, `android` and `ios`; each must be listed in `files`, and every head the package names needs one (a package that names no `heads` needs one for `desktop` and `android`). On iOS a panel built with the phone toolkit is not refused as built for another app, but iOS cannot run code from a package (UseInterpreter is off), so an `ios` file is for a build compiled into the app |
 | `part` | string | for `part` | the name of the assembly the part replaces |
 | `replaces` | string | for `part`; optional otherwise | the id of the built-in plug-in this one takes the place of (see `replaces`) |
 | `author` | string | no | free text |
@@ -138,8 +138,9 @@ The frame writes nothing until every check has passed, and it says why it refuse
 2. `plugin.sig`, if present, is within its cap and its signature matches `plugin.json`. A signature that does not
    match is always refused.
 3. With "Only signed plug-ins" on: the package is signed by a trusted key.
-4. If a version of this plug-in is installed signed by a trusted key: the new one is signed by the same key. The same
-   holds for another plug-in that replaces the same built-in as an installed, trusted-signed one.
+4. If a version of this plug-in is installed signed, by a trusted key or by a key this frame does not trust: the new
+   one is signed by the same key. The same holds for another plug-in that replaces the same built-in as an installed,
+   trusted-signed one.
 5. No newer version of the plug-in is installed.
 6. For an `is2l-plugin/2` manifest: every capability in `requires` is offered; a package that ships native code is
    signed by a trusted key and this build allows native code; `process.external` is asked for on the desktop only.
@@ -259,8 +260,9 @@ Pack and sign:
 
 The tool refuses a key file that lies inside the folder being packed.
 
-Once a plug-in is installed signed by a trusted key, every later version of it must be signed by the same key. If you
-lose the key, your users must remove the plug-in before they can add a version signed with a new one.
+Once a plug-in is installed signed, every later version of it must be signed by the same key. This holds whether or
+not the user trusts your key, so a stranger cannot "update" your plug-in with a package of their own. If you lose the
+key, your users must remove the plug-in before they can add a version signed with a new one.
 
 ## The update index
 

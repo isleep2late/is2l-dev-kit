@@ -22,7 +22,7 @@ public sealed record HexFindOutcome(IReadOnlyList<HexHitView> Hits, string Sente
 public sealed class HexSession(string workFolder) : IDisposable
 {
 	public const string Title = "Hex Editor";
-	public const string Lead = "Opens any file and shows its bytes. Edits stay in a working copy until Save; the first Save keeps the original beside the file as .bak.";
+	public const string Lead = "Opens any file and shows its bytes. Edits stay in a working copy until Save; the first Save keeps the original as a .bak copy and says where it is.";
 	public const string OpenFirst = "Open a file first.";
 	public const string BusyEdit = "Wait until the running step is done; nothing was changed.";
 	public const long TableLimit = 4L * 1024 * 1024;

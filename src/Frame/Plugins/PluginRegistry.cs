@@ -26,7 +26,7 @@ public sealed record PluginRow(
 
 	public bool FixedContent => !Core && Shown && Installed is null && Builtin is { Kind: PluginKind.Data };
 
-	public bool CanRemove => Installed is not null;
+	public bool CanRemove => Installed is { Seeded: false };
 }
 
 public sealed partial class PluginRegistry
@@ -53,7 +53,7 @@ public sealed partial class PluginRegistry
 		try
 		{
 			loadProblem = null;
-			state = store.LoadPluginState();
+			state = store.LoadState();
 			installed = store.Newest();
 			trustSeen = PluginSignature.TrustStamp(store.Root);
 		}
@@ -79,12 +79,14 @@ public sealed partial class PluginRegistry
 
 	public static PluginRegistry Shared { get; private set; } = new(new PluginStore(), CurrentHead);
 
-	public static string CurrentHead =>
-#if ANDROID || IOS
-		Isleep2late.Plugins.PluginApi.HeadAndroid;
-#else
-		Isleep2late.Plugins.PluginApi.HeadDesktop;
-#endif
+	public static string CurrentHead => HeadFor(Platform.HostPlatform.Os);
+
+	public static string HeadFor(Platform.HostOs os) => os switch
+	{
+		Platform.HostOs.IOS when PluginHost2.ProofPlant != "dk-ios-as-android" => Isleep2late.Plugins.PluginApi.HeadIos,
+		Platform.HostOs.IOS or Platform.HostOs.Android => Isleep2late.Plugins.PluginApi.HeadAndroid,
+		_ => Isleep2late.Plugins.PluginApi.HeadDesktop,
+	};
 
 	public static void UseForTests(PluginRegistry registry) => Shared = registry;
 
@@ -107,6 +109,13 @@ public sealed partial class PluginRegistry
 		}
 	}
 
+	public void AfterSeeding()
+	{
+		Load();
+		store.LoadedAtStart = new HashSet<string>(installed.Select(p => p.Manifest.Id), StringComparer.OrdinalIgnoreCase);
+		Changed?.Invoke();
+	}
+
 	public void Reload()
 	{
 		Load();
@@ -123,7 +132,7 @@ public sealed partial class PluginRegistry
 			var replacement = ChosenReplacement(b.Id);
 			rows.Add(new PluginRow(b.Id, b.Name, b.Kind, b.Group,
 				replacement?.Manifest.Version ?? BuiltinVersion(b),
-				replacement is null ? PluginRow.SourceBuiltIn : PluginRow.SourceReplaced,
+				replacement is null ? PluginRow.SourceBuiltIn : PluginSeeds.Bundled(replacement.Manifest.Id) is not null ? PluginSeeds.Source(replacement) : PluginRow.SourceReplaced,
 				b.Core, b.Core || !state.Hidden.Contains(b.Id), b.Core || !state.Disabled.Contains(b.Id),
 				replacement is null ? b.Summary : $"{b.Summary} Replaced by {replacement.Manifest.Name} {replacement.Manifest.Version}. {replacement.Signature.Text}{(b.Kind == PluginKind.Part && !PluginParts.BuiltinPartsShipped ? PluginParts.NotYetLive : "")}{(b.Kind == PluginKind.Panel && !ReplacedOut(b) && IsShown(b.Id) && IsShown(replacement.Manifest.Id) ? PanelNotYetLive : "")}{(b.Kind == PluginKind.Part ? PluginParts.SetAside(replacement.Manifest.Id, replacement.Manifest.Version) : "")}",
 				b, replacement));
@@ -131,9 +140,9 @@ public sealed partial class PluginRegistry
 		foreach (var p in installed.Where(p => p.Manifest.Replaces is null || !ReferenceEquals(ChosenReplacement(p.Manifest.Replaces), p)))
 		{
 			var m = p.Manifest;
-			var group = m.Kind switch
+			var group = PluginSeeds.Bundled(m.Id) is not null ? PluginSeeds.Group : m.Kind switch
 			{
-				PluginKind.Script => BuiltinPlugins.GroupScripts,
+				PluginKind.AutoPilot => BuiltinPlugins.GroupAuto,
 				PluginKind.Part => BuiltinPlugins.GroupParts,
 				PluginKind.Data => BuiltinPlugins.GroupData,
 				_ => "Added panels",
@@ -142,7 +151,7 @@ public sealed partial class PluginRegistry
 				: m.Replaces is { } rep ? $"{m.Summary} Not used: {ChosenReplacement(rep)?.Manifest.Name ?? rep} is the newer replacement of {BuiltinPlugins.Find(rep)?.Name ?? rep}."
 				: m.Summary;
 			summary = $"{summary} {p.Signature.Text}{(state.Disabled.Contains(m.Id) ? TurnedOff : "")}{(m.Kind == PluginKind.Part ? PluginParts.SetAside(m.Id, m.Version) : "")}";
-			rows.Add(new PluginRow(m.Id, m.Name, m.Kind, group, m.Version, PluginRow.SourceInstalled, false,
+			rows.Add(new PluginRow(m.Id, m.Name, m.Kind, group, m.Version, PluginSeeds.Source(p), false,
 				!state.Hidden.Contains(m.Id), !state.Disabled.Contains(m.Id) && m.RunsOn(Head), summary, null, p));
 		}
 		return rows;
@@ -152,7 +161,8 @@ public sealed partial class PluginRegistry
 
 	private InstalledPlugin? ChosenReplacement(string builtinId) =>
 		installed.Where(p => string.Equals(p.Manifest.Replaces, builtinId, StringComparison.OrdinalIgnoreCase) && p.Manifest.RunsOn(Head))
-			.OrderByDescending(p => p.Signature.Trusted)
+			.OrderBy(p => p.Seeded && PluginHost2.ProofPlant != "seed-outranks-user")
+			.ThenByDescending(p => p.Signature.Trusted)
 			.ThenByDescending(p => PluginVersion.Parse(p.Manifest.Version))
 			.ThenBy(p => p.Manifest.Id, StringComparer.OrdinalIgnoreCase)
 			.FirstOrDefault();
@@ -161,11 +171,11 @@ public sealed partial class PluginRegistry
 
 	public bool ReplacedOut(BuiltinPlugin b)
 	{
-		if (b.Core || b.Kind is not (PluginKind.Panel or PluginKind.Script) || Hidden(b.Id))
+		if (b.Core || b.Kind is not (PluginKind.Panel or PluginKind.AutoPilot) || Hidden(b.Id))
 			return false;
 		if (ChosenReplacement(b.Id) is not { } r || Hidden(r.Manifest.Id))
 			return false;
-		return b.Kind == PluginKind.Script || PanelLive(r.Manifest.Id);
+		return b.Kind == PluginKind.AutoPilot || PanelLive(r.Manifest.Id);
 	}
 
 	private bool Offered(BuiltinPlugin p) => IsShown(p.Id) && !ReplacedOut(p);
@@ -180,7 +190,7 @@ public sealed partial class PluginRegistry
 			if (loaded?.GetName().Version is { } v)
 				return v.ToString(3);
 		}
-		return AppVersion.Value;
+		return HostInfo.ProductVersion;
 	}
 
 	public bool IsShown(string id) =>
@@ -194,6 +204,8 @@ public sealed partial class PluginRegistry
 	public bool IsDesktopTabShown(string header) => BuiltinPlugins.ForDesktopTab(header) is not { } p || Offered(p);
 
 	public bool IsAndroidFoldShown(string fold) => BuiltinPlugins.ForAndroidFold(fold) is not { } p || Offered(p);
+
+	public bool IsAutoModeShown(string mode) => BuiltinPlugins.ForAutoMode(mode) is not { } p || Offered(p);
 
 	public bool IsSetShown(string id) => BuiltinPlugins.Find(id) is { Core: true } || !Hidden(id);
 
@@ -214,7 +226,7 @@ public sealed partial class PluginRegistry
 		else
 			hidden.Add(id);
 		var next = state with { Hidden = hidden, Disabled = disabled };
-		var failed = store.SavePluginState(next);
+		var failed = store.SaveState(next);
 		if (failed is not null)
 			return failed;
 		state = next;
@@ -229,7 +241,7 @@ public sealed partial class PluginRegistry
 			return null;
 		var disabled = new HashSet<string>(state.Disabled, StringComparer.OrdinalIgnoreCase) { id };
 		var next = new PluginState(state.Hidden, disabled);
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return $"{id}: it stopped the app while it loaded last time, but turning it off could not be saved ({PluginStore.Reason(failed)})";
 		state = next;
 		Changed?.Invoke();
@@ -241,7 +253,7 @@ public sealed partial class PluginRegistry
 	public string ShowAll()
 	{
 		var next = PluginState.Empty with { Favourites = state.Favourites, Order = state.Order };
-		if (store.SavePluginState(next) is { } failed)
+		if (store.SaveState(next) is { } failed)
 			return failed;
 		state = next;
 		Changed?.Invoke();
@@ -267,7 +279,7 @@ public sealed partial class PluginRegistry
 		var result = store.Remove(id);
 		if (!result.Ok)
 			return result;
-		state = store.LoadPluginState();
+		state = store.LoadState();
 		installed = store.Newest();
 		var forgotOrder = ForgetOrder(id);
 		if (!ForgetFavourite(id) && !forgotOrder)

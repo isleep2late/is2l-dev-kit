@@ -62,7 +62,7 @@ is back in its usual place. With no star nothing is reordered.
 
 Each added plug-in's row has **Update from file**: pick a package of the same plug-in with a higher version. The
 answer names the installed and the offered version. A file that is another plug-in, or not newer, is refused and
-nothing changes. A plug-in that was installed signed by a trusted key takes only an update signed by the same key.
+nothing changes. A plug-in that was installed signed takes only an update signed by the same key, also when you do not trust that key.
 
 When a plug-in index is set (the address box in the Plug-ins window, then **Use**), **Check plug-in updates** lists
 what the index offers, with **Install** or **Update** on each offer, and each row also gets **Update from index**.

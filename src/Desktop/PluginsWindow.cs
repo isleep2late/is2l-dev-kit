@@ -26,7 +26,7 @@ public sealed class PluginsWindow : Window
 	{
 		this.owner = owner;
 		this.registry = registry;
-		EditorUi.Frame(this, owner.Window, $"{Title_} (frame {AppVersion.Value})", 820, 820);
+		EditorUi.Frame(this, owner.Window, $"{Title_} (frame {FrameVersion.Value})", 820, 820);
 		Content = EditorUi.Scroll(root);
 		registry.Changed += OnChanged;
 		Closed += (_, _) => registry.Changed -= OnChanged;
@@ -153,9 +153,32 @@ public sealed class PluginsWindow : Window
 			foreach (var row in group)
 				rows.Children.Add(Row(row));
 		}
+		if (filter.Length == 0 && !all.Any(r => r.Group == PluginSeeds.Group))
+		{
+			rows.Children.Add(EditorUi.Heading(PluginSeeds.Group));
+			rows.Children.Add(EditorUi.Caption(PluginSeeds.EmptyNote));
+		}
+		if (filter.Length == 0 && PluginSetAside.List(registry.Store) is { Count: > 0 } setAside)
+		{
+			rows.Children.Add(EditorUi.Heading(PluginSetAside.Group));
+			rows.Children.Add(EditorUi.Caption(PluginSetAside.Note));
+			foreach (var entry in setAside)
+			{
+				var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+				grid.Children.Add(EditorUi.Line(PluginSetAside.Line(entry)));
+				var restore = EditorUi.Act("Restore", () =>
+				{
+					EditorUi.Say(status, PluginSetAside.Restore(registry.Store, entry.Key).Message);
+					RenderRows();
+				});
+				Grid.SetColumn(restore, 1);
+				grid.Children.Add(restore);
+				rows.Children.Add(EditorUi.Card(grid));
+			}
+		}
 		foreach (var problem in registry.Problems)
 			rows.Children.Add(EditorUi.Caption("Not loaded: " + problem));
-		foreach (var line in PluginParts.Messages.Concat(owner.PluginLoadLog))
+		foreach (var line in PluginParts.Messages.Concat(PluginSeeds.Messages).Concat(owner.PluginLoadLog))
 			rows.Children.Add(EditorUi.Caption(line));
 	}
 

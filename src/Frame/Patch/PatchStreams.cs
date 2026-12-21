@@ -16,7 +16,7 @@ internal sealed class SourceReader : IDisposable
 	public SourceReader(Stream stream)
 	{
 		if (!stream.CanSeek || !stream.CanRead)
-			throw new ArgumentException("the source file stream must be seekable and readable", nameof(stream));
+			throw new ArgumentException($"the source {HostInfo.SourceNoun} stream must be seekable and readable", nameof(stream));
 		this.stream = stream;
 		Length = stream.Length;
 		window = ArrayPool<byte>.Shared.Rent(WindowSize);
@@ -100,7 +100,7 @@ internal sealed class TargetWriter : IDisposable
 	{
 		if (data.Length > ceiling - Length)
 			throw new PatchException(PatchFailure.Corrupt,
-				$"the decoder was about to write byte {Length + data.Length:N0} of the output, past the {ceiling:N0} bytes a patch for this file could produce; the patch is corrupt or was made for a much larger file");
+				$"the decoder was about to write byte {Length + data.Length:N0} of the output, past the {ceiling:N0} bytes a patch for this {HostInfo.SourceNoun} could produce; the patch is corrupt or was made for a much larger file");
 		crc = Checksums.Crc32Update(crc, data);
 		if (data.Length >= buffer.Length)
 		{
@@ -268,7 +268,7 @@ internal sealed class SourcePages : IDisposable
 			{
 				var read = RandomAccess.Read(file.SafeFileHandle, into[done..], start + done);
 				if (read <= 0)
-					throw new EndOfStreamException($"the source file ended at byte {start + done:N0} while a patch was reading it");
+					throw new EndOfStreamException($"the source {HostInfo.SourceNoun} ended at byte {start + done:N0} while a patch was reading it");
 				done += read;
 			}
 		}

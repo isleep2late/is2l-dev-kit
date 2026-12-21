@@ -17,23 +17,23 @@ public sealed record LoadedPanel(string PluginId, string PluginName, PanelSpec S
 	public string? WrongHead { get; init; }
 }
 
-public sealed record LoadedScript(string PluginId, AutoModeSpec Spec);
+public sealed record LoadedAutoMode(string PluginId, AutoModeSpec Spec);
 
 public sealed class PluginHostServices
 {
-	public Func<PluginGame?> Subject { get; init; } = () => null;
+	public Func<PluginGame?> Game { get; init; } = PluginHostHub.Game;
 
-	public Func<ulong, int, Task<byte[]?>> ReadMemory { get; init; } = (_, _) => Task.FromResult<byte[]?>(null);
+	public Func<ulong, int, Task<byte[]?>> ReadMemory { get; init; } = PluginHostHub.ReadMemoryAsync;
 
-	public Func<string, ICoreAccess?> Core { get; init; } = _ => null;
+	public Func<string, ICoreAccess?> Core { get; init; } = system => PluginHostHub.Core(system);
 
-	public Func<IDocuments?> Documents { get; init; } = () => null;
+	public Func<IDocuments?> Documents { get; init; } = PluginHostHub.Documents;
 
-	public Func<IRe?> Re { get; init; } = () => null;
+	public Func<IRe?> Re { get; init; } = PluginHostHub.Re;
 
 	public Func<string, ProcessRequest, Task<bool>> ConfirmLaunch { get; init; } = (_, _) => Task.FromResult(false);
 
-	public Func<string, JsonElement, CancellationToken, Task<VerbReply>> SendVerb { get; init; } = (_, _, _) => Task.FromResult(VerbReply.NotSupported);
+	public Func<string, JsonElement, CancellationToken, Task<VerbReply>> SendVerb { get; init; } = PluginHostHub.SendVerbAsync;
 
 	public PluginConsent? Consent { get; init; }
 
@@ -47,7 +47,7 @@ public sealed class PluginLoader
 	private readonly PluginRegistry registry;
 	private readonly PluginHostServices host;
 	private readonly List<LoadedPanel> panels = [];
-	private readonly List<LoadedScript> scripts = [];
+	private readonly List<LoadedAutoMode> modes = [];
 	private readonly List<string> log = [];
 	private bool loaded;
 
@@ -58,7 +58,7 @@ public sealed class PluginLoader
 		Isleep2late.Files.Services.Scripting.ScriptConsole.Shared.Attach(ui => new Isleep2late.Files.Services.Scripting.ScriptHost(
 			ui,
 			host.Documents,
-			() => host.Subject() is { } subject ? host.Core(subject.System) : null,
+			() => host.Core(host.Game()?.System ?? ""),
 			host.SendVerb));
 	}
 
@@ -74,7 +74,7 @@ public sealed class PluginLoader
 
 	public IReadOnlyList<InstalledPlugin> LiveCores => Activation?.Filter(registry.Active(PluginKind.Core)) ?? [];
 
-	public IReadOnlyList<LoadedScript> Scripts => scripts;
+	public IReadOnlyList<LoadedAutoMode> AutoModes => modes;
 
 	public IReadOnlyList<string> Log
 	{
@@ -113,7 +113,10 @@ public sealed class PluginLoader
 			AddLog($"the plug-in start guard could not be read: {ex.Message}");
 			marker = null;
 		}
-		var everything = registry.Active(PluginKind.Panel).Concat(registry.Active(PluginKind.Core)).Concat(registry.Active(PluginKind.Data)).Concat(registry.Active(PluginKind.Script)).ToList();
+		foreach (var line in PluginQuarantine.AtStart(registry))
+			AddLog(line);
+		PluginQuarantine.Watch(registry.Store.Root);
+		var everything = registry.Active(PluginKind.Panel).Concat(registry.Active(PluginKind.Core)).Concat(registry.Active(PluginKind.Data)).Concat(registry.Active(PluginKind.AutoPilot)).ToList();
 		Activation = new PluginActivation(everything);
 		var nativeDirs = PluginHost2.NativeDirectories(everything, host.Rid);
 		var before = Isleep2late.Files.Services.Embedded.EmbeddedNativeResolver.ExtraDirectories;
@@ -133,6 +136,36 @@ public sealed class PluginLoader
 	}
 
 	public const string LoadingFile = "loading";
+
+	public static bool AsksForHost(PluginManifest m) => m.Requires.Any(c => c.Equals(Is2l.Host.HostContract.Capability, StringComparison.Ordinal) || c.StartsWith(Is2l.Host.HostContract.Capability + ".", StringComparison.Ordinal));
+
+	public static bool MayHaveHost(InstalledPlugin plugin) => plugin.Seeded || plugin.Signature.Trusted || PluginHost2.ProofPlant == "host-any-plugin";
+
+	private void AttachHost(Is2l.Host.IHostAware aware, InstalledPlugin plugin)
+	{
+		var m = plugin.Manifest;
+		if (!AsksForHost(m))
+		{
+			AddLog($"{m.Name}: it uses the host contract but its plugin.json does not require {Is2l.Host.HostContract.Capability}, so the host was not given to it");
+			return;
+		}
+		if (!MayHaveHost(plugin))
+		{
+			AddLog($"{m.Name}: the host contract is given only to add-ons that come with the app or are signed by a trusted key ({plugin.Signature.Text.TrimEnd('.')}), so it was not given to it");
+			return;
+		}
+		var product = PluginHostHub.Host();
+		try
+		{
+			var view = new PluginHostView(product, SlotOwner.Of(plugin, Consent.Granted(m, host.Revoked)), m.Replaces);
+			var said = aware.Attach(view);
+			AddLog($"{m.Name} {m.Version}: host contract {product.ContractVersion} given{(said is { Length: > 0 } ? ": " + said : "")}");
+		}
+		catch (Exception ex)
+		{
+			AddLog($"{m.Name} {m.Version}: it failed while taking the host contract and keeps running without it ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+		}
+	}
 
 	private bool Guard(string marker, string? id)
 	{
@@ -159,7 +192,7 @@ public sealed class PluginLoader
 		{
 			var file = m.AssemblyFor(registry.Head)!;
 			var path = plugin.FilePath(file);
-			wrong = PluginHead.WrongHead(m.Name, file, PluginHead.BuiltFor(PluginHead.References(path)), registry.Head);
+			wrong = PluginHead.WrongHead(m.Name, file, PluginHead.BuiltFor(PluginHead.References(path), registry.Head), registry.Head);
 			var alc = new PluginLoadContext(path, plugin, host.Rid);
 			var asm = alc.LoadFromAssemblyPath(path);
 			var types = asm.GetExportedTypes().Where(t => typeof(IIs2lPlugin).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false }).ToList();
@@ -177,6 +210,8 @@ public sealed class PluginLoader
 				{
 					var instance = (IIs2lPlugin) Activator.CreateInstance(type)!;
 					instance.Register(context);
+					if (instance is Is2l.Host.IHostAware aware)
+						AttachHost(aware, plugin);
 				}
 			}
 			finally
@@ -184,7 +219,7 @@ public sealed class PluginLoader
 				context.Close();
 			}
 			panels.AddRange(wrong is null ? context.Panels : context.Panels.Select(p => p with { WrongHead = wrong }));
-			scripts.AddRange(context.Scripts);
+			modes.AddRange(context.Modes);
 			if (context.Panels.Count > 0)
 				registry.MarkPanelLive(m.Id);
 			AddLog(wrong ?? $"{m.Name} {m.Version}: loaded");
@@ -207,6 +242,7 @@ public sealed class PluginLoader
 		{
 			this.plugin = plugin;
 			this.rid = rid;
+			PluginQuarantine.Own(this, plugin);
 		}
 
 		public PluginLoadContext(string mainAssembly) : base(Path.GetFileNameWithoutExtension(mainAssembly), false)
@@ -230,6 +266,8 @@ public sealed class PluginLoader
 				return Default.LoadFromAssemblyName(new AssemblyName(name.Name!));
 			if (name.Name == typeof(IIs2lPlugin).Assembly.GetName().Name)
 				return typeof(IIs2lPlugin).Assembly;
+			if (name.Name == Is2l.Host.HostContract.AssemblyName)
+				return typeof(Is2l.Host.IHost).Assembly;
 			if (resolver?.ResolveAssemblyToPath(name) is { } path)
 				return LoadFromAssemblyPath(path);
 			var local = Path.Combine(folder, name.Name + ".dll");
@@ -276,9 +314,17 @@ public sealed class PluginLoader
 
 		public IReadOnlyList<string> DataFiles(string dataType) => PluginHost2.DataFiles(plugin, dataType);
 
-		public ICoreAccess? Core(string system) => owner.host.Core(system) is { } core ? new GatedCore(core, GrantedPermissions) : null;
+		private GatedCore? gatedCore;
 
 		private ReadOnlyDocuments? readOnlyDocuments;
+
+		public ICoreAccess? Core(string system)
+		{
+			if (owner.host.Core(system) is not { } core)
+				return null;
+			lock (this)
+				return gatedCore = GatedCore.Reuse(gatedCore, core, GrantedPermissions);
+		}
 
 		public IDocuments Documents
 		{
@@ -316,7 +362,7 @@ public sealed class PluginLoader
 
 		public string Head => owner.registry.Head;
 
-		public string FrameVersion => AppVersion.Value;
+		public string FrameVersion => PluginApi.FrozenFrame;
 
 		public int ApiVersion => PluginApi.Version;
 
@@ -324,7 +370,7 @@ public sealed class PluginLoader
 
 		public string DataFolder { get; }
 
-		public PluginGame? Game => owner.host.Subject();
+		public PluginGame? Game => owner.host.Game();
 
 		public IReadOnlyDictionary<string, string> Settings => store.Snapshot;
 
@@ -332,7 +378,7 @@ public sealed class PluginLoader
 
 		public List<LoadedPanel> Panels { get; } = [];
 
-		public List<LoadedScript> Scripts { get; } = [];
+		public List<LoadedAutoMode> Modes { get; } = [];
 
 		public void Close() => closed = true;
 
@@ -348,8 +394,8 @@ public sealed class PluginLoader
 		{
 			ArgumentNullException.ThrowIfNull(mode);
 			if (closed)
-				throw new InvalidOperationException("scripts can only be added while the plug-in registers");
-			Scripts.Add(new LoadedScript(PluginId, mode));
+				throw new InvalidOperationException("auto modes can only be added while the plug-in registers");
+			Modes.Add(new LoadedAutoMode(PluginId, mode));
 		}
 
 		public Task<byte[]?> ReadMemoryAsync(ulong address, int length) =>

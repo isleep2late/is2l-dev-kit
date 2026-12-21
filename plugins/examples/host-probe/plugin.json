@@ -1,0 +1,16 @@
+{
+  "schema": "is2l-plugin/2",
+  "id": "example.host-probe",
+  "name": "Host probe (example)",
+  "version": "1.0.1",
+  "kind": "panel",
+  "api": 2,
+  "frame": "1.0.6",
+  "heads": ["desktop", "android"],
+  "requires": {
+    "capabilities": ["host/1"]
+  },
+  "assembly": "HostProbe.dll",
+  "author": "isleep2late",
+  "summary": "An example add-on that binds to Is2l.Host, the host contract, and says so in the plug-in log. It adds no panel."
+}

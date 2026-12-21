@@ -16,12 +16,17 @@
 
 	<Target Name="FrameVersionGuard" BeforeTargets="CoreCompile">
 		<PropertyGroup>
-			<_FrameVersionFile>$(MSBuildThisFileDirectory)../Frame/AppVersion.cs</_FrameVersionFile>
+			<_FrameVersionFile>$(MSBuildThisFileDirectory)../Frame/FrameVersion.cs</_FrameVersionFile>
 			<_FrameVersionText Condition="Exists('$(_FrameVersionFile)')">$([System.IO.File]::ReadAllText('$(_FrameVersionFile)'))</_FrameVersionText>
 			<_FrameVersionHeld>$(_FrameVersionText.Contains('Value = &quot;$(FrameVersion)&quot;'))</_FrameVersionHeld>
+			<_ProductVersionFile>$(MSBuildThisFileDirectory)../Frame/HostInfo.cs</_ProductVersionFile>
+			<_ProductVersionText Condition="Exists('$(_ProductVersionFile)')">$([System.IO.File]::ReadAllText('$(_ProductVersionFile)'))</_ProductVersionText>
+			<_ProductVersionHeld>$(_ProductVersionText.Contains('ProductVersion = &quot;$(KitVersion)&quot;'))</_ProductVersionHeld>
 		</PropertyGroup>
 		<Error Condition="'$(FrameVersion)' == ''" Text="FrameVersion is empty: the root Directory.Build.props sets it and this project did not import it" />
 		<Error Condition="'$(_FrameVersionHeld)' != 'True'" Text="$(_FrameVersionFile) does not say Value = &quot;$(FrameVersion)&quot;, the frame version the root Directory.Build.props sets; change both together" />
+		<Error Condition="'$(KitVersion)' == ''" Text="KitVersion is empty: the root Directory.Build.props sets the product version and this project did not import it" />
+		<Error Condition="'$(_ProductVersionHeld)' != 'True'" Text="$(_ProductVersionFile) does not say ProductVersion = &quot;$(KitVersion)&quot;, the product version the root Directory.Build.props sets; change both together" />
 	</Target>
 
 	<ItemGroup>
@@ -39,5 +44,6 @@
 	</ItemGroup>
 
 	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Isleep2late.Plugins.Sdk.props" />
+	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Is2l.Host.props" />
 
 </Project>

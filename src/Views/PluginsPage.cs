@@ -119,9 +119,32 @@ public sealed class PluginsPage : ContentPage
 			foreach (var row in group)
 				rows.Add(Row(row));
 		}
+		if (filter.Length == 0 && !all.Any(r => r.Group == PluginSeeds.Group))
+		{
+			rows.Add(Ui.SectionHeader(PluginSeeds.Group));
+			rows.Add(Ui.Caption(PluginSeeds.EmptyNote));
+		}
+		if (filter.Length == 0 && PluginSetAside.List(registry.Store) is { Count: > 0 } setAside)
+		{
+			rows.Add(Ui.SectionHeader(PluginSetAside.Group));
+			rows.Add(Ui.Caption(PluginSetAside.Note));
+			foreach (var entry in setAside)
+			{
+				var grid = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 8 };
+				grid.Add(new Label { Text = PluginSetAside.Line(entry), FontSize = 14, TextColor = Ui.Text, LineBreakMode = LineBreakMode.WordWrap });
+				var restore = Ui.Action("Restore");
+				restore.Clicked += (_, _) =>
+				{
+					Say(PluginSetAside.Restore(registry.Store, entry.Key).Message);
+					Render();
+				};
+				grid.Add(restore, 1, 0);
+				rows.Add(grid);
+			}
+		}
 		foreach (var problem in registry.Problems)
 			rows.Add(Ui.Caption("Not loaded: " + problem));
-		foreach (var line in PluginParts.Messages.Concat(FramePhone.Log))
+		foreach (var line in PluginParts.Messages.Concat(PluginSeeds.Messages).Concat(FramePhone.Log))
 			rows.Add(Ui.Caption(line));
 	}
 

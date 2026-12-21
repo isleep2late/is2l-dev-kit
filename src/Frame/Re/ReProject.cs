@@ -38,7 +38,7 @@ public static class SleighPack
 		{
 			var idDir = Path.Combine(store.RootPath, Plugins.PluginStore.InstalledFolder, PluginId);
 			if (!Directory.Exists(idDir) || File.Exists(Path.Combine(idDir, Plugins.PluginStore.RemoveMarker))) return null;
-			if (store.LoadPluginState().Disabled.Contains(PluginId)) return null;
+			if (store.LoadState().Disabled.Contains(PluginId)) return null;
 			string? best = null;
 			Version? bestVersion = null;
 			foreach (var dir in Directory.EnumerateDirectories(idDir))
@@ -56,7 +56,7 @@ public static class SleighPack
 	public static string UnpackTarget => Path.Combine(AppPaths.AppDataDirectory, BundledFolder);
 
 	public static string Stamp(byte[] manifest) =>
-		Convert.ToHexString(SHA256.HashData(manifest)).ToLowerInvariant() + " " + AppVersion.Value;
+		Convert.ToHexString(SHA256.HashData(manifest)).ToLowerInvariant() + " " + HostInfo.ReCacheVersion;
 
 	public static bool UnpackCurrent(string target, byte[] manifest)
 	{

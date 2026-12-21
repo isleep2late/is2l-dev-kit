@@ -25,6 +25,7 @@ public static partial class Program
 			PluginCommand.Usage(Console.Out);
 			return 2;
 		}
+		PluginSeeds.SeedAtStart(PluginSeeds.FromFolder(PluginSeeds.DesktopFolder));
 		PluginParts.Hook(static () => PluginRegistry.Shared, probe: !PluginCommand.Asked(args));
 		if (PluginCommand.Asked(args))
 		{

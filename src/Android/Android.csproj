@@ -27,16 +27,34 @@
 
 	<Target Name="FrameVersionGuard" BeforeTargets="CoreCompile">
 		<PropertyGroup>
-			<_FrameVersionFile>$(MSBuildThisFileDirectory)../Frame/AppVersion.cs</_FrameVersionFile>
+			<_FrameVersionFile>$(MSBuildThisFileDirectory)../Frame/FrameVersion.cs</_FrameVersionFile>
 			<_FrameVersionText Condition="Exists('$(_FrameVersionFile)')">$([System.IO.File]::ReadAllText('$(_FrameVersionFile)'))</_FrameVersionText>
 			<_FrameVersionHeld>$(_FrameVersionText.Contains('Value = &quot;$(FrameVersion)&quot;'))</_FrameVersionHeld>
+			<_ProductVersionFile>$(MSBuildThisFileDirectory)../Frame/HostInfo.cs</_ProductVersionFile>
+			<_ProductVersionText Condition="Exists('$(_ProductVersionFile)')">$([System.IO.File]::ReadAllText('$(_ProductVersionFile)'))</_ProductVersionText>
+			<_ProductVersionHeld>$(_ProductVersionText.Contains('ProductVersion = &quot;$(KitVersion)&quot;'))</_ProductVersionHeld>
 			<_PackageIdFile>$(MSBuildThisFileDirectory)../Frame/HostInfo.cs</_PackageIdFile>
 			<_PackageIdText Condition="Exists('$(_PackageIdFile)')">$([System.IO.File]::ReadAllText('$(_PackageIdFile)'))</_PackageIdText>
 			<_PackageIdHeld>$(_PackageIdText.Contains('PackageId = &quot;$(ApplicationId)&quot;'))</_PackageIdHeld>
 		</PropertyGroup>
 		<Error Condition="'$(FrameVersion)' == ''" Text="FrameVersion is empty: the root Directory.Build.props sets it and this project did not import it" />
 		<Error Condition="'$(_FrameVersionHeld)' != 'True'" Text="$(_FrameVersionFile) does not say Value = &quot;$(FrameVersion)&quot;, the frame version the root Directory.Build.props sets; change both together" />
+		<Error Condition="'$(KitVersion)' == ''" Text="KitVersion is empty: the root Directory.Build.props sets the product version and this project did not import it" />
+		<Error Condition="'$(_ProductVersionHeld)' != 'True'" Text="$(_ProductVersionFile) does not say ProductVersion = &quot;$(KitVersion)&quot;, the product version the root Directory.Build.props sets; change both together" />
 		<Error Condition="'$(_PackageIdHeld)' != 'True'" Text="$(_PackageIdFile) does not say PackageId = &quot;$(ApplicationId)&quot;, the application id of this project; change both together" />
+	</Target>
+
+	<Target Name="KitVersionCodeFromCommit" BeforeTargets="_GetAndroidPackageName">
+		<Exec Command="git log -1 --date=format-local:%25y%25m%25d%25H --format=%25cd" EnvironmentVariables="TZ=UTC"
+		      WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+		      StandardOutputImportance="low" StandardErrorImportance="low">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_KitCommitHour" />
+		</Exec>
+		<PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_KitCommitHour)', '^[0-9]{8}$'))">
+			<ApplicationVersion>$([System.Int32]::Parse('$(_KitCommitHour)'))</ApplicationVersion>
+		</PropertyGroup>
+		<Error Condition="'$(Configuration)' == 'Release' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_KitCommitHour)', '^[0-9]{8}$'))" Text="no commit hour: this APK would get versionCode $(ApplicationVersion) and could not be installed over an earlier build; build the release from a git checkout" />
+		<Message Importance="high" Text="is2l dev kit versionCode $(ApplicationVersion) (commit hour UTC '$(_KitCommitHour)'), application id $(ApplicationId)" />
 	</Target>
 
 	<ItemGroup>
@@ -53,5 +71,6 @@
 	</ItemGroup>
 
 	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Isleep2late.Plugins.Sdk.props" />
+	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Is2l.Host.props" />
 
 </Project>

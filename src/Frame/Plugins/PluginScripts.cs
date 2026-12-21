@@ -9,7 +9,7 @@ namespace Isleep2late.Files.Services.Plugins;
 
 public static class PluginScripts
 {
-	public static readonly IReadOnlyList<PluginKind> Hosts = [PluginKind.Data, PluginKind.Part, PluginKind.Panel, PluginKind.Script];
+	public static readonly IReadOnlyList<PluginKind> Hosts = [PluginKind.Data, PluginKind.Part, PluginKind.Panel, PluginKind.AutoPilot];
 
 	public static IEnumerable<ScriptEntry> Entries(PluginRegistry registry)
 	{

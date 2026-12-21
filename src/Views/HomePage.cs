@@ -40,7 +40,7 @@ public sealed class HomePage : ContentPage
 		body.Add(add);
 		body.Add(arrange);
 		body.Add(plugins);
-		body.Add(Ui.Caption($"{HostInfo.ProductName} {HostInfo.KitVersion} (frame {AppVersion.Value}). {HostInfo.About}"));
+		body.Add(Ui.Caption($"{HostInfo.ProductName} {HostInfo.ProductVersion} (frame {FrameVersion.Value}). {HostInfo.About}"));
 		var pinned = new VerticalStackLayout { Spacing = 4, Padding = new Thickness(12, 8, 12, 4) };
 		pinned.Add(search);
 		pinned.Add(status);

@@ -7,6 +7,7 @@ using Isleep2late.Files.Services.Documents;
 using Isleep2late.Files.Services.HexTool;
 using Isleep2late.Files.Services.Patch;
 using Isleep2late.Files.Services.Plugins;
+using Isleep2late.Files.Services.Re;
 using Isleep2late.Plugins;
 
 namespace Isleep2late.Files.FrameProof;
@@ -28,13 +29,18 @@ public static class Program
 	public static int Main(string[] args)
 	{
 		string? example = null;
+		string? probe = null;
 		for (var i = 0; i < args.Length; i++)
 		{
 			if (args[i] == "--example" && i + 1 < args.Length)
 				example = Path.GetFullPath(args[++i]);
+			else if (args[i] == "--probe" && i + 1 < args.Length)
+				probe = Path.GetFullPath(args[++i]);
+			else if (args[i] == "--crash-child" && i + 2 < args.Length)
+				return CrashChild(args[i + 1], args[i + 2]);
 			else
 			{
-				Console.WriteLine("usage: FrameProof [--example <hello-panel package>]");
+				Console.WriteLine("usage: FrameProof [--example <hello-panel package>] [--probe <host-probe package>]");
 				return 2;
 			}
 		}
@@ -53,6 +59,15 @@ public static class Program
 			Hex(Path.Combine(root, "hex"));
 			Documents(Path.Combine(root, "documents"));
 			Gates(Path.Combine(root, "gates"));
+			Versions(Path.Combine(root, "versions"));
+			AutoPilotKind(Path.Combine(root, "autopilot"));
+			Heads();
+			SameKey(Path.Combine(root, "samekey"));
+			HostPieces(Path.Combine(root, "host"));
+			KitSeams(Path.Combine(root, "seams"));
+			Seeds(Path.Combine(root, "seeds"));
+			HostContractSection(Path.Combine(root, "hostcontract"), probe);
+			HostLimits(Path.Combine(root, "limits"), probe);
 		}
 		catch (Exception ex)
 		{
@@ -62,6 +77,9 @@ public static class Program
 		finally
 		{
 			BuiltinPlugins.UseForTests(null);
+			PluginSeeds.UseForTests(null);
+			PluginSeeds.ProofReleaseKey = null;
+			PluginHostHub.InstallHost(null);
 			PluginHost2.ProofPlant = "";
 			try
 			{
@@ -133,7 +151,7 @@ public static class Program
 		Check(dupes.Count == 0 && all.All(p => PluginManifest.IdOk(p.Id)) && all.Count == 6, $"F1 the frame has six built-in rows with unique, valid ids ({string.Join(", ", all.Select(p => p.Id))})");
 		Check(all.Count(p => p.Core) == 1 && BuiltinPlugins.Find(FrameBuiltins.PluginsId) is { Core: true } && new[] { FrameBuiltins.HexId, FrameBuiltins.FilesId, FrameBuiltins.ReId, FrameBuiltins.MemoryId, FrameBuiltins.ScriptsId }.All(id => BuiltinPlugins.Find(id) is { Core: false, Kind: PluginKind.Panel }),
 			"F2 the Plug-ins list is the frame itself; the five built-in tools are panels and not part of the frame core");
-		Check(AppVersion.Value == "1.0.6" && PluginApi.Version == 2 && PluginManifest.Schema == "is2l-plugin/1" && PluginManifest.Schema2 == "is2l-plugin/2" && PluginSignature.Schema == "is2l-plugin-sig/1"
+		Check(FrameVersion.Value == "1.0.6" && FrameVersion.Value == PluginApi.FrozenFrame && PluginApi.Version == 2 && PluginManifest.Schema == "is2l-plugin/1" && PluginManifest.Schema2 == "is2l-plugin/2" && PluginSignature.Schema == "is2l-plugin-sig/1"
 			&& PluginUpdates.Schema == "is2l-plugin-index/1" && PluginStore.Extension == ".is2lplug" && PluginSignature.Algorithm == "ecdsa-p256-sha256",
 			"F3 the frame version, API version, schema names, package extension and signature algorithm are the shared format's");
 		var store = new PluginStore(root);
@@ -182,8 +200,8 @@ public static class Program
 		var script = Add(store, Package(Manifest("my.steps", "1.0.0", "autopilot", NoteFiles), NoteFiles));
 		var dashed = PluginManifest.Parse(Manifest("my.steps2", "1.0.0", "auto-pilot", NoteFiles));
 		reg.Reload();
-		Check(script.Ok && dashed.Manifest?.Kind == PluginKind.Script && reg.Rows().Single(r => r.Id == "my.steps").Group == BuiltinPlugins.GroupScripts,
-			$"P3 the shared format's fourth kind word is still read, and such a package installs and lists under {BuiltinPlugins.GroupScripts} ({script.Message})");
+		Check(script.Ok && dashed.Manifest?.Kind == PluginKind.AutoPilot && reg.Rows().Single(r => r.Id == "my.steps").Group == BuiltinPlugins.GroupAuto,
+			$"P3 the shared format's fourth kind word is still read, and such a package installs and lists under {BuiltinPlugins.GroupAuto} ({script.Message})");
 		var up = Add(store, Data("my.notes", "1.1.0"));
 		reg.Reload();
 		Check(up.Ok && reg.Rows().Single(r => r.Id == "my.notes").Version == "1.1.0" && Directory.Exists(Path.Combine(store.InstalledRoot, "my.notes", "1.0.0")),
@@ -260,7 +278,7 @@ public static class Program
 		Check(!missing.Ok, $"P24 removing a plug-in that is not installed says so ({missing.Message})");
 		reg.SetShown("my.steps", false);
 		var hiddenRow = reg.Rows().Single(r => r.Id == "my.steps");
-		Check(!hiddenRow.Shown && !reg.Active(PluginKind.Script).Any() && new PluginRegistry(store, Desktop).Rows().Single(r => r.Id == "my.steps").Shown == false,
+		Check(!hiddenRow.Shown && !reg.Active(PluginKind.AutoPilot).Any() && new PluginRegistry(store, Desktop).Rows().Single(r => r.Id == "my.steps").Shown == false,
 			"P25 an added plug-in can be hidden: it is no longer active, and stays hidden after a restart");
 		using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(store.Root, PluginStore.StateFile)));
 		Check(doc.RootElement.GetProperty("schema").GetString() == "is2l-plugin-state/1" && doc.RootElement.GetProperty("hidden").EnumerateArray().Any(e => e.GetString() == "my.steps") && doc.RootElement.TryGetProperty("disabled", out _),
@@ -552,7 +570,7 @@ public static class Program
 		var asked = 0;
 		var host = new PluginLoader(real, new PluginHostServices
 		{
-			Subject = () => new PluginGame("file", "sample.bin", ""),
+			Game = () => new PluginGame("file", "sample.bin", ""),
 			ReadMemory = (address, length) =>
 			{
 				asked++;
@@ -560,7 +578,7 @@ public static class Program
 			},
 		});
 		host.LoadAll();
-		Check(added.Ok && host.Panels.Count == 1 && host.Panels[0] is { PluginId: "example.hello-panel", Spec.Id: "hello", Spec.Title: "Hello plug-in" } && host.Scripts.Count == 0,
+		Check(added.Ok && host.Panels.Count == 1 && host.Panels[0] is { PluginId: "example.hello-panel", Spec.Id: "hello", Spec.Title: "Hello plug-in" } && host.AutoModes.Count == 0,
 			$"L4 the packed hello-panel example installs from its file and registers its one panel ({added.Message})");
 		Check(host.Log.Any(l => l.Contains("registered on desktop, frame 1.0.6, API 2", StringComparison.Ordinal)) && host.Log.Any(l => l.EndsWith("1.0.0: loaded", StringComparison.Ordinal))
 			&& Directory.Exists(Path.Combine(real.Store.Root, "data", "example.hello-panel")),
@@ -605,6 +623,1005 @@ public static class Program
 
 	private static bool Planted(string plant, Func<bool> check) =>
 		Planted(() => PluginHost2.ProofPlant = plant, () => PluginHost2.ProofPlant = "", check);
+
+	private sealed class TickCore : ICoreAccess
+	{
+		private EventHandler<long>? tick;
+		public bool Ticking => tick is not null;
+		public void Fire(long frame) => tick?.Invoke(this, frame);
+		public string System => "file";
+		public IViewHook View => null!;
+		public IInputHook Input => null!;
+		public IMemoryHook Memory => null!;
+		public ISavesHook Saves => null!;
+		public IDebugHook Debug => null!;
+		public IVideoTap? Video => null;
+		public event EventHandler<PluginGame>? GameLoaded { add { } remove { } }
+		public event EventHandler? StateLoaded { add { } remove { } }
+		public event EventHandler? Reset { add { } remove { } }
+		public event EventHandler<long>? FrameTick { add => tick += value; remove => tick -= value; }
+	}
+
+	private static void KitSeams(string root)
+	{
+		string[] rids = ["linux-x64", "linux-arm64", "win-x64", "osx-arm64", "osx-x64"];
+		var downloads = rids.Select(GhidraBridge.JavaFor).Append(GhidraBridge.Ghidra).ToList();
+		Check(downloads.All(d => d is { Sha256.Length: 64, Bytes: > 0 } && d.Url.Scheme == "https" && !d.Url.AbsoluteUri.Contains("latest", StringComparison.OrdinalIgnoreCase)),
+			$"R1 the Ghidra download and the Java runtime download for each of {rids.Length} systems name a fixed release with its size and SHA-256, never a 'latest' link ({string.Join(", ", downloads.Select(d => d?.Url.Host + " " + d?.Bytes))})");
+
+		var home = Path.Combine(root, "home");
+		var plan = GhidraBridge.PlanWithJava(home, "linux-x64");
+		Check(plan.Folder == Path.Combine(home, HostInfo.DataFolderName, "tools") && GhidraBridge.SearchFolders(home).Where(f => f.StartsWith(home + Path.DirectorySeparatorChar + ".", StringComparison.Ordinal)).All(f => f.StartsWith(Path.Combine(home, HostInfo.DataFolderName), StringComparison.Ordinal)),
+			$"R2 Ghidra and Java go into the host's own data folder ({plan.Folder})");
+
+		bool Refuses()
+		{
+			var fetched = 0;
+			var unpinned = new GhidraInstallPlan([new GhidraDownload("Java (unpinned)", new Uri("https://example.invalid/latest.tar.gz"), 10, "")], Path.Combine(root, "dl"));
+			try
+			{
+				Wait(GhidraBridge.InstallAsync(unpinned, true, (u, c) => { fetched++; return Task.FromResult<Stream>(new MemoryStream(new byte[10])); }, null, CancellationToken.None));
+			}
+			catch (Exception ex) when (ex is InvalidDataException or IOException)
+			{
+			}
+			return fetched == 0;
+		}
+		var refuses = Refuses();
+		var refusesPlanted = Planted(() => GhidraBridge.ProofSkipPin = true, () => GhidraBridge.ProofSkipPin = false, Refuses);
+		Check(refuses && !refusesPlanted, "R3 a download with no pinned SHA-256 is refused before anything is fetched (plant: the pin check skipped, and the check fails)");
+
+		(long Read, bool Stopped, bool Left) Capped()
+		{
+			var body = new CountingStream(1_000_000);
+			var pinned = new GhidraInstallPlan([new GhidraDownload("Java (pinned)", new Uri("https://example.invalid/java.tar.gz"), 4096, new string('0', 64))], Path.Combine(root, "dl-cap"));
+			var stopped = false;
+			try
+			{
+				Wait(GhidraBridge.InstallAsync(pinned, true, (u, c) => Task.FromResult<Stream>(body), null, CancellationToken.None));
+			}
+			catch (InvalidDataException ex)
+			{
+				stopped = ex.Message.Contains("longer than its pinned", StringComparison.Ordinal);
+			}
+			return (body.Served, stopped, Directory.Exists(pinned.Folder) && Directory.EnumerateFileSystemEntries(pinned.Folder).Any());
+		}
+		var capped = Capped();
+		var cappedPlanted = Planted(() => GhidraBridge.ProofNoByteCap = true, () => GhidraBridge.ProofNoByteCap = false, () => { var c = Capped(); return c.Stopped && c.Read <= 4097; });
+		Check(capped.Stopped && capped.Read <= 4097 && !capped.Left && !cappedPlanted,
+			$"R3b a download stops at its pinned byte count: a server that sends 1,000,000 bytes for a 4,096-byte pin is read for {capped.Read:N0} bytes, refused, and leaves nothing behind (plant: no byte cap, and the check fails)");
+
+		var ips = IpsPatch.Inspect("PATCHEOF"u8);
+		var ips32 = IpsPatch.Inspect("IPS32EEOF"u8);
+		Check(ips.Warnings.Any(w => w.EndsWith($"the right {HostInfo.SourceNoun}.", StringComparison.Ordinal)) && ips32.Warnings.Contains(HostInfo.Ips32Note)
+			&& HostInfo.DeclaredImageSize(new byte[0x200]) is null,
+			$"P1 the patch decoders name what they patch through the host ('{HostInfo.SourceNoun}'), and the host decides which image headers declare a size");
+	}
+
+	private static (string Path, byte[] Bytes)[] SignedFiles(string manifest, (string Path, byte[] Bytes)[] files, ECDsa? key) =>
+		key is null ? files : [.. files, (PluginSignature.FileName, Encoding.UTF8.GetBytes(PluginSignature.Sign(Encoding.UTF8.GetBytes(manifest), key)))];
+
+	private static string Two(string manifest) => manifest.Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal);
+
+	private static byte[] Pkg(string id, string version, ECDsa? key = null, string extra = "", bool two = false)
+	{
+		var text = Manifest(id, version, "data", NoteFiles, extra);
+		if (two)
+			text = Two(text);
+		return Package(text, SignedFiles(text, NoteFiles, key));
+	}
+
+	private static BundledAddon Bundle(string id, string version, ECDsa? key = null, string extra = "", bool two = false) =>
+		new(id + "-" + version + PluginStore.Extension, Pkg(id, version, key, extra, two));
+
+	private static void Seeds(string root)
+	{
+		using var release = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		BuiltinPlugins.UseForTests([.. FrameBuiltins.Rows, BuiltinPlugins.Content("content.sample", "Sample content", "A sample content row.")]);
+		PluginSeeds.ProofReleaseKey = PluginSignature.KeyId(release.ExportSubjectPublicKeyInfo());
+		var n = 0;
+		PluginStore Fresh()
+		{
+			PluginSeeds.UseForTests(null);
+			var store = new PluginStore(Path.Combine(root, "s" + ++n));
+			File.WriteAllText(Path.Combine(store.Root, PluginSignature.TrustFile), "Release " + Convert.ToBase64String(release.ExportSubjectPublicKeyInfo()) + "\n");
+			return store;
+		}
+		string Active(PluginStore store, string id) => store.Newest().FirstOrDefault(p => string.Equals(p.Manifest.Id, id, StringComparison.OrdinalIgnoreCase))?.Manifest.Version ?? "none";
+		const string Seeded = "example.seeded";
+		try
+		{
+			string firstLine = "";
+			bool FirstStart()
+			{
+				var store = Fresh();
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				firstLine = string.Join(" | ", lines);
+				var reg = new PluginRegistry(store, Desktop);
+				var row = reg.Rows().FirstOrDefault(r => r.Id == Seeded);
+				var removed = store.Remove(Seeded);
+				return row is { Group: PluginSeeds.Group, Source: "bundled, v1.0.0, updatable", CanRemove: false, Installed.Seeded: true } && !removed.Ok && Active(store, Seeded) == "1.0.0";
+			}
+			var firstStartOk = FirstStart();
+			var firstLineReal = firstLine;
+			Check(firstStartOk && !Planted("seed-skip", FirstStart),
+				$"B1 first start: a bundled add-on is copied into the store, listed under {PluginSeeds.Group} as \"bundled, v1.0.0, updatable\", and cannot be removed, only hidden or updated ({firstLineReal}) (plant: no seeding, and the check fails)");
+
+			string upLine = "";
+			bool Upgrade()
+			{
+				var store = Fresh();
+				var keep = Add(store, Data("my.keep", "1.0.0"));
+				PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.1.0")]);
+				upLine = string.Join(" | ", lines);
+				var versions = store.Installed().Where(p => p.Manifest.Id == Seeded).Select(p => p.Manifest.Version).Order(StringComparer.Ordinal).ToList();
+				return keep.Ok && Active(store, Seeded) == "1.1.0" && versions.SequenceEqual(["1.1.0"]) && Active(store, "my.keep") == "1.0.0"
+					&& store.Newest().Single(p => p.Manifest.Id == Seeded).Seeded;
+			}
+			var upgradeOk = Upgrade();
+			var upLineReal = upLine;
+			Check(upgradeOk && !Planted("seed-no-upgrade", Upgrade),
+				$"B2 an app with a newer bundled version installs it over the earlier seed, removes the earlier seed and leaves other plug-ins alone ({upLineReal}) (plant: no upgrade over a seed, and the check fails)");
+
+			string belowLine = "";
+			bool Below()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle(Seeded, "1.1.0")]);
+				var lowerWithSeed = Add(store, Pkg(Seeded, "1.0.5"));
+				Directory.Delete(store.Installed().Single(p => p.Manifest.Id == Seeded).Folder, true);
+				var lower = Add(store, Pkg(Seeded, "1.0.5"));
+				belowLine = lower.Message;
+				var higher = Add(store, Pkg(Seeded, "1.2.0"));
+				return !lowerWithSeed.Ok && !lower.Ok && lower.Message.Contains("comes with the app", StringComparison.Ordinal) && higher.Ok && Active(store, Seeded) == "1.2.0";
+			}
+			var belowOk = Below();
+			var belowLineReal = belowLine;
+			Check(belowOk && !Planted("seed-below-open", Below),
+				$"B3 a version below the bundled one is refused even when the seed's folder is gone, and a higher one installs ({belowLineReal}) (plant: versions below the seed allowed, and the check fails)");
+
+			string tamperLine = "";
+			bool Tampered()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var folder = store.Installed().Single(p => p.Manifest.Id == Seeded).Folder;
+				var file = Path.Combine(folder, "notes", "sample.json");
+				File.WriteAllText(file, "{\"note\":\"changed by someone\"}");
+				File.WriteAllText(Path.Combine(folder, "extra.dll"), "planted");
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				tamperLine = string.Join(" | ", lines);
+				var again = store.Installed().Single(p => p.Manifest.Id == Seeded);
+				return File.ReadAllBytes(Path.Combine(again.Folder, "notes", "sample.json")).AsSpan().SequenceEqual(Note) && !File.Exists(Path.Combine(again.Folder, "extra.dll")) && again.Seeded
+					&& tamperLine.Contains("copied again", StringComparison.Ordinal);
+			}
+			var tamperedOk = Tampered();
+			var tamperLineReal = tamperLine;
+			Check(tamperedOk && !Planted("seed-trust-folder", Tampered),
+				$"B4 a seed whose files no longer match the copy inside the app is copied again at the next start ({tamperLineReal}) (plant: the folder is trusted as it is, and the check fails)");
+
+			string refusedLine = "";
+			bool RefusalKeepsOld()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var text = Manifest(Seeded, "1.1.0", "data", NoteFiles);
+				var broken = new BundledAddon("broken" + PluginStore.Extension, Package(text, [("notes/sample.json", Encoding.UTF8.GetBytes("{\"note\":\"not what plugin.json lists\"}"))]));
+				var lines = PluginSeeds.Seed(store, [broken]);
+				refusedLine = string.Join(" | ", lines);
+				var active = store.Newest().FirstOrDefault(p => p.Manifest.Id == Seeded);
+				return active is { Manifest.Version: "1.0.0" } && File.Exists(Path.Combine(active.Folder, "notes", "sample.json")) && refusedLine.Contains("stays in use", StringComparison.Ordinal);
+			}
+			var refusalKeepsOldOk = RefusalKeepsOld();
+			var refusedLineReal = refusedLine;
+			Check(refusalKeepsOldOk && !Planted("seed-remove-first", RefusalKeepsOld),
+				$"B5 when a newer bundled version is refused, the installed version stays active and whole ({refusedLineReal}) (plant: the old version is removed before the new one installs, and the check fails)");
+
+			string keptLine = "";
+			bool NothingLost()
+			{
+				var store = Fresh();
+				var reg = new PluginRegistry(store, Desktop);
+				var mine = Add(store, Data("my.keep", "1.0.0"));
+				var mineNewer = Add(store, Pkg(Seeded, "2.0.0"));
+				reg.Reload();
+				reg.SetFavourite("my.keep", true);
+				reg.SetShown(FrameBuiltins.HexId, false);
+				var state = File.ReadAllText(Path.Combine(store.Root, PluginStore.StateFile));
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				keptLine = string.Join(" | ", lines);
+				return mine.Ok && mineNewer.Ok && Active(store, "my.keep") == "1.0.0" && Active(store, Seeded) == "2.0.0" && !store.Newest().Single(p => p.Manifest.Id == Seeded).Seeded
+					&& File.ReadAllText(Path.Combine(store.Root, PluginStore.StateFile)) == state;
+			}
+			var nothingLostOk = NothingLost();
+			var keptLineReal = keptLine;
+			Check(nothingLostOk && !Planted("seed-over-newer", NothingLost),
+				$"B6 seeding never loses a user's plug-ins: other plug-ins, a newer version the user installed, favourites and hidden rows all stay ({keptLineReal}) (plant: the seed is put over a newer version, and the check fails)");
+
+			string outrankLine = "";
+			bool UserOutranks()
+			{
+				var store = Fresh();
+				var reg = new PluginRegistry(store, Desktop);
+				var mine = Add(store, Pkg("my.content", "1.0.0", null, ",\"replaces\":\"content.sample\""));
+				var lines = PluginSeeds.Seed(store, [Bundle("example.content-seed", "3.0.0", release, ",\"replaces\":\"content.sample\"")]);
+				reg.Reload();
+				var row = reg.Rows().Single(r => r.Id == "content.sample");
+				outrankLine = $"{string.Join(" | ", lines)}; content.sample is {row.Source} {row.Version}";
+				var active = reg.Active(PluginKind.Data).Select(p => p.Manifest.Id).ToList();
+				return mine.Ok && store.Newest().Any(p => p.Manifest.Id == "example.content-seed" && p.Seeded && p.Signature.Trusted)
+					&& row is { Source: PluginRow.SourceReplaced, Version: "1.0.0" } && active.Contains("my.content") && !active.Contains("example.content-seed");
+			}
+			var userOutranksOk = UserOutranks();
+			var outrankLineReal = outrankLine;
+			Check(userOutranksOk && !Planted("seed-outranks-user", UserOutranks),
+				$"B7 a replacement the user installed keeps running when a signed bundled add-on replaces the same row ({outrankLineReal}) (plant: the seed outranks the user's replacement, and the check fails)");
+
+			string besideLine = "";
+			bool Beside()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle("example.content-seed", "3.0.0", release, ",\"replaces\":\"content.sample\"")]);
+				var mine = Add(store, Pkg("my.content", "1.0.0", null, ",\"replaces\":\"content.sample\""));
+				besideLine = mine.Message;
+				var reg = new PluginRegistry(store, Desktop);
+				return mine.Ok && reg.Active(PluginKind.Data).Any(p => p.Manifest.Id == "my.content");
+			}
+			var besideOk = Beside();
+			var besideLineReal = besideLine;
+			Check(besideOk && !Planted("seed-rival-refused", Beside),
+				$"B8 a user's own replacement installs next to a signed bundled add-on for the same row, and runs ({besideLineReal}) (plant: the seed counts as a signed rival, and the check fails)");
+
+			string onlyLine = "";
+			bool OnlySignedExempt()
+			{
+				var store = Fresh();
+				var on = store.SetOnlySigned(true);
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var user = Add(store, Data("my.unsigned", "1.0.0"));
+				onlyLine = $"{string.Join(" | ", lines)}; {user.Message}";
+				return store.OnlySigned && Active(store, Seeded) == "1.0.0" && !user.Ok;
+			}
+			var onlySignedExemptOk = OnlySignedExempt();
+			var onlyLineReal = onlyLine;
+			Check(onlySignedExemptOk && !Planted("seed-only-signed", OnlySignedExempt),
+				$"B9 with only signed plug-ins allowed, an unsigned bundled add-on is still installed and an unsigned user package is still refused ({onlyLineReal}) (plant: seeds held to the only-signed rule, and the check fails)");
+
+			bool Consent()
+			{
+				var store = Fresh();
+				const string perms = ",\"permissions\":[\"documents.read\"]";
+				PluginSeeds.Seed(store, [Bundle("example.seed-reads", "1.0.0", null, perms, true)]);
+				var consent = new PluginConsent(store.Root);
+				var seeded = store.Newest().Single(p => p.Manifest.Id == "example.seed-reads").Manifest;
+				var stranger2 = PluginManifest.Parse(Two(Manifest("my.reads", "1.0.0", "data", NoteFiles, perms))).Manifest!;
+				var moreAsked = PluginManifest.Parse(Two(Manifest("example.seed-reads", "1.0.0", "data", NoteFiles, ",\"permissions\":[\"documents.read\",\"documents.write\"]"))).Manifest!;
+				return PluginConsent.NeedsConsent(seeded) && consent.Approved(seeded) && consent.Granted(seeded).Contains(Isleep2late.Plugins.Permissions.DocumentsRead)
+					&& !consent.Approved(stranger2) && !consent.Approved(moreAsked) && !File.Exists(Path.Combine(store.Root, PluginConsent.FileName));
+			}
+			Check(Consent() && !Planted("seed-consent-asked", Consent),
+				"B10 a bundled add-on's permissions are granted without a prompt; the same permissions from another package, or more permissions under the seed's id, still ask (plant: seeds ask too, and the check fails)");
+
+			string reservedLine = "";
+			bool Reserved()
+			{
+				var store = Fresh();
+				var unsigned = Add(store, Pkg("is2l.sample", "1.0.0"));
+				var unknown = Add(store, Pkg("is2l.sample", "1.0.0", stranger));
+				var released = Add(store, Pkg("is2l.sample", "1.0.0", release));
+				var notReserved = Add(store, Pkg("my.is2l-fan", "1.0.0", stranger));
+				reservedLine = $"{unsigned.Message} | {unknown.Message}";
+				return !unsigned.Ok && !unknown.Ok && unknown.Message.Contains("release key", StringComparison.Ordinal) && released.Ok && notReserved.Ok;
+			}
+			var reservedOk = Reserved();
+			var reservedLineReal = reservedLine;
+			Check(reservedOk && !Planted("seed-reserved-open", Reserved),
+				$"B11 ids that start with {PluginSeeds.ReservedPrefix} accept only packages signed with the release key: unsigned and unknown-key packages are refused ({reservedLineReal}) (plant: the prefix not reserved, and the check fails)");
+
+			string takeoverLine = "";
+			(bool Ok, string Line) Takeover()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle("is2l.frames-sample", "1.0.0")]);
+				var first = Add(store, Pkg("is2l.frames-sample", "1.0.1", stranger));
+				var update = Add(store, Pkg("is2l.frames-sample", "1.0.1", release));
+				var afterUpdate = Active(store, "is2l.frames-sample");
+				var reseed = PluginSeeds.Seed(store, [Bundle("is2l.frames-sample", "1.0.2")]);
+				var afterSeed = Active(store, "is2l.frames-sample");
+				var later = Add(store, Pkg("is2l.frames-sample", "1.0.3", other));
+				return (!first.Ok && update.Ok && afterUpdate == "1.0.1" && afterSeed == "1.0.2" && !later.Ok,
+					$"{first.Message} | update {afterUpdate} | {string.Join(" | ", reseed)} | {later.Message}");
+			}
+			var takeover = Takeover();
+			takeoverLine = takeover.Line;
+			Check(takeover.Ok && !Planted("seed-reserved-open", () => Takeover().Ok),
+				$"B12 an unsigned bundled {PluginSeeds.ReservedPrefix}* add-on cannot be taken over by the first key that signs an update; the release key's update installs ({takeoverLine}) (plant: the prefix not reserved, and the check fails)");
+			Check(takeover.Ok && !Planted("seed-same-key", () => Takeover().Ok),
+				"B13 a newer bundled version goes in over a release-signed update of the same add-on: the app's own copy is not held to the same-key rule (plant: seeds held to the same-key rule, and the check fails)");
+
+			string sameKeyLine = "";
+			bool SameKeyWins()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var a = Add(store, Pkg(Seeded, "1.1.0", stranger));
+				var b = Add(store, Pkg(Seeded, "1.2.0", other));
+				var c = Add(store, Pkg(Seeded, "1.2.0", stranger));
+				sameKeyLine = $"{b.Message}";
+				return a.Ok && !b.Ok && c.Ok && Active(store, Seeded) == "1.2.0";
+			}
+			var sameKeyWinsOk = SameKeyWins();
+			var sameKeyLineReal = sameKeyLine;
+			Check(sameKeyWinsOk && !Planted(() => PluginStore.ProofSameKeyTrustedOnly = true, () => PluginStore.ProofSameKeyTrustedOnly = false, SameKeyWins),
+				$"B14 outside the reserved prefix the same-key rule holds over a seed: an update signed by a key the app does not know installs, and then only that key may update it ({sameKeyLineReal}) (plant: only trusted keys pin, and the check fails)");
+
+			string removeLine = "";
+			bool RemoveUpdate()
+			{
+				var store = Fresh();
+				PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				Add(store, Pkg(Seeded, "1.5.0"));
+				var reg = new PluginRegistry(store, Desktop);
+				var row = reg.Rows().Single(r => r.Id == Seeded);
+				var gone = store.Remove(Seeded);
+				removeLine = $"{row.Source}; {gone.Message}";
+				return row is { CanRemove: true, Source: "bundled v1.0.0, updated to v1.5.0" } && gone.Ok && Active(store, Seeded) == "1.0.0" && store.Newest().Single(p => p.Manifest.Id == Seeded).Seeded;
+			}
+			Check(RemoveUpdate(), $"B15 removing an update of a bundled add-on removes only the update and the bundled version is used again ({removeLine})");
+
+			string asideLine = "";
+			bool SameVersionKept()
+			{
+				var store = Fresh();
+				var mine = Add(store, Pkg(Seeded, "1.0.0", null, ",\"summary\":\"my own build\""));
+				var mineSha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(store.Installed().Single(p => p.Manifest.Id == Seeded).Folder, PluginManifest.FileName))));
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var listed = PluginSetAside.List(store);
+				var entry = listed.SingleOrDefault(e => e.Id == Seeded);
+				var kept = entry is not null && File.Exists(Path.Combine(entry.Folder, PluginManifest.FileName))
+					&& Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(entry.Folder, PluginManifest.FileName)))) == mineSha;
+				var seededNow = store.Newest().Single(p => p.Manifest.Id == Seeded).Seeded;
+				var restored = entry is null ? (false, "nothing listed") : PluginSetAside.Restore(store, entry.Key);
+				var again = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var active = store.Newest().Single(p => p.Manifest.Id == Seeded);
+				var activeSha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(active.Folder, PluginManifest.FileName))));
+				asideLine = $"{string.Join(" | ", lines)}; listed: {(entry is null ? "none" : PluginSetAside.Line(entry))}; restore: {restored.Item2}; next start: {string.Join(" | ", again)}";
+				return mine.Ok && kept && seededNow && restored.Item1 && !active.Seeded && activeSha == mineSha && PluginSetAside.List(store).Count == 0
+					&& again.Any(l => l.Contains("your own copy", StringComparison.Ordinal));
+			}
+			var sameVersionKeptOk = SameVersionKept();
+			var asideLineReal = asideLine;
+			Check(sameVersionKeptOk && !Planted("seed-deletes-user-copy", SameVersionKept),
+				$"B16 a package the user installed with the id and version of a new bundled add-on but other bytes is set aside, not deleted: it is listed under {PluginSetAside.Group}, Restore puts it back in place of the bundled copy, and the next start leaves it in use ({asideLineReal}) (plant: the user's copy is deleted, and the check fails)");
+
+			bool ConsentBytes()
+			{
+				var store = Fresh();
+				const string perms = ",\"permissions\":[\"documents.read\"]";
+				PluginSeeds.Seed(store, [Bundle("example.seed-reads", "1.0.0", null, perms, true)]);
+				var consent = new PluginConsent(store.Root);
+				var seeded = store.Newest().Single(p => p.Manifest.Id == "example.seed-reads").Manifest;
+				var lookalike = PluginManifest.Parse(Two(Manifest("example.seed-reads", "1.0.0", "data", NoteFiles, perms + ",\"summary\":\"other bytes\""))).Manifest!;
+				return consent.Approved(seeded) && lookalike.Permissions.SequenceEqual(seeded.Permissions) && lookalike.TextSha256 != seeded.TextSha256 && !consent.Approved(lookalike);
+			}
+			Check(ConsentBytes() && !Planted("seed-consent-any-bytes", ConsentBytes),
+				"B17 the pre-granted consent of a bundled add-on is bound to the SHA-256 of its plugin.json: a package with the same id, version and permissions but other manifest bytes still asks (plant: any bytes with the seed's id, version and permissions, and the check fails)");
+
+			string testKeyLine = "";
+			bool TestKeyTrust()
+			{
+				using var test = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+				var release0 = PluginSeeds.ProofReleaseKey;
+				try
+				{
+					var store = Fresh();
+					PluginSeeds.Seed(store, [Bundle("is2l.frames-sample", "1.0.0")]);
+					var before = Add(store, Pkg("is2l.frames-sample", "1.0.1", test));
+					PluginSignature.TestKey = PluginSignature.ParseTrustLine("Test release key " + Convert.ToBase64String(test.ExportSubjectPublicKeyInfo()));
+					PluginSeeds.ProofReleaseKey = PluginSignature.TestKey?.Id;
+					var strangerTry = Add(store, Pkg("is2l.frames-sample", "1.0.1", stranger));
+					var unsignedTry = Add(store, Pkg("is2l.frames-sample", "1.0.1"));
+					var during = Add(store, Pkg("is2l.frames-sample", "1.0.1", test));
+					var active = Active(store, "is2l.frames-sample");
+					var trustedOn = store.Newest().Single(p => p.Manifest.Id == "is2l.frames-sample").Signature.Trusted;
+					PluginSignature.TestKey = null;
+					PluginSeeds.ProofReleaseKey = release0;
+					var trustedOff = store.Newest().Single(p => p.Manifest.Id == "is2l.frames-sample").Signature.Trusted;
+					var offTry = Add(Fresh(), Pkg("is2l.frames-sample", "1.0.1", test));
+					testKeyLine = $"{before.Message} | {strangerTry.Message} | {unsignedTry.Message} | {during.Message}";
+					return !before.Ok && !strangerTry.Ok && !unsignedTry.Ok && during.Ok && active == "1.0.1" && trustedOn && !trustedOff && !offTry.Ok;
+				}
+				finally
+				{
+					PluginSignature.TestKey = null;
+					PluginSeeds.ProofReleaseKey = release0;
+				}
+			}
+			var testKeyOk = TestKeyTrust();
+			Check(testKeyOk && PluginSignature.TestKey is null && !Planted("test-key-ignored", TestKeyTrust),
+				$"B18 a test release key set by a test build trusts its key as the release key for {PluginSeeds.ReservedPrefix}* updates while it is set: before it is set, and for another key or no signature while it is set, the update is refused; once it is cleared the installed update is no longer trusted and the key is refused again ({testKeyLine}) (plant: the test key ignored, and the check fails)");
+		}
+		finally
+		{
+			BuiltinPlugins.UseForTests(null);
+			PluginSeeds.UseForTests(null);
+			PluginSeeds.ProofReleaseKey = null;
+			PluginSignature.TestKey = null;
+		}
+	}
+
+	private static void HostContractSection(string root, string? probe)
+	{
+		var caps = PluginHost2.Capabilities(Desktop, true);
+		var asks = PluginManifest.Parse(Two(Manifest("my.host-user", "1.0.0", "data", NoteFiles, ",\"requires\":{\"capabilities\":[\"host/1\"]}"))).Manifest!;
+		var plain = PluginManifest.Parse(Two(Manifest("my.plain", "1.0.0", "data", NoteFiles))).Manifest!;
+		Check(caps.Has(Is2l.Host.HostContract.Capability) && PluginHost2.Admit(asks, SignatureCheck.None, Desktop, true) is null && PluginLoader.AsksForHost(asks) && !PluginLoader.AsksForHost(plain),
+			$"X1 the frame offers {Is2l.Host.HostContract.Capability} (the {Is2l.Host.HostContract.AssemblyName} contract, version {Is2l.Host.HostContract.Version}) and a package that requires it is admitted");
+
+		var signed = new SignatureCheck(SignatureState.Signed, "0000000000000000", "Test owner", "Signed by Test owner.");
+		bool Gate() =>
+			PluginLoader.MayHaveHost(new InstalledPlugin(asks, root) { Seeded = true })
+			&& PluginLoader.MayHaveHost(new InstalledPlugin(asks, root) { Signature = signed })
+			&& !PluginLoader.MayHaveHost(new InstalledPlugin(asks, root));
+		Check(Gate() && !Planted("host-any-plugin", Gate),
+			"X2 the host contract goes only to add-ons that come with the app or are signed by a trusted key, never to an unsigned package the user added (plant: every plug-in gets it, and the check fails)");
+
+		var host = PluginHostHub.Host();
+		var mark = new object();
+		bool leased;
+		using (host.Services.Scope(mark))
+			leased = ReferenceEquals(host.Services.Get<object>(), mark);
+		Check(host.ContractVersion == Is2l.Host.HostContract.Version && host.ProductName == HostInfo.ProductName && host.FrameVersion == FrameVersion.Value && leased && host.Services.Get<object>() is null,
+			$"X3 with no product host installed the frame's own host answers: {host.ProductName} {host.ProductVersion}, frame {host.FrameVersion}, and its services lease and release");
+
+		if (probe is null)
+		{
+			Console.WriteLine("SKIP X4 needs --probe <host-probe package> (./build.sh proof passes it)");
+			return;
+		}
+		var store = new PluginStore(Path.Combine(root, "probe"));
+		var lines = PluginSeeds.Seed(store, [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+		var reg = new PluginRegistry(store, Desktop);
+		var loader = new PluginLoader(reg, new PluginHostServices());
+		loader.LoadAll();
+		var said = loader.Log.FirstOrDefault(l => l.Contains("host contract", StringComparison.Ordinal)) ?? "(nothing)";
+		var listed = reg.Rows().Any(r => r.Id == "example.host-probe" && r.Group == PluginSeeds.Group && r.Source == "bundled, v1.0.1, updatable");
+		PluginSeeds.UseForTests(null);
+		var plantedUser = new PluginStore(Path.Combine(root, "probe-user"));
+		var asUser = plantedUser.Install(new MemoryStream(File.ReadAllBytes(probe)));
+		var userReg = new PluginRegistry(plantedUser, Desktop);
+		var userLoader = new PluginLoader(userReg, new PluginHostServices());
+		userLoader.LoadAll();
+		var userSaid = userLoader.Log.FirstOrDefault(l => l.Contains("host contract", StringComparison.Ordinal)) ?? "(nothing)";
+		Check(said.Contains("host contract 1 given: is2l-host-probe: bound to Is2l.Host contract 1", StringComparison.Ordinal) && said.Contains("went in and out", StringComparison.Ordinal)
+			&& listed
+			&& asUser.Ok && userSaid.Contains("was not given", StringComparison.Ordinal),
+			$"X4 the host-probe example, seeded as a bundled add-on, loads and binds to {Is2l.Host.HostContract.AssemblyName} through the loader ({string.Join(" | ", lines)}; {said}); added by the user unsigned it loads without the host ({userSaid})");
+	}
+
+	private static SlotOwner Owner(string id, bool seeded = false, bool trusted = false, bool release = false, params string[] granted) =>
+		new(id, "Test " + id, "1.0.0", seeded, trusted || release, release, granted);
+
+	private sealed class WriterProduct : Is2l.Host.IHostFrameTaps, IWriterFrameTaps
+	{
+		public List<string> Added { get; } = [];
+
+		public IDisposable Add(Is2l.Host.IHostFrameTap tap, bool forThisSessionOnly = false)
+		{
+			if (tap.Slot < Is2l.Host.HostFrameTapSlot.ReadOnly)
+				throw new ArgumentOutOfRangeException(nameof(tap));
+			Added.Add("read " + tap.Slot);
+			return new MemoryStream();
+		}
+
+		public IDisposable AddWriter(Is2l.Host.IHostFrameTap tap, bool forThisSessionOnly)
+		{
+			Added.Add("write " + tap.Slot);
+			return new MemoryStream();
+		}
+	}
+
+	private sealed class SlotTap(int slot) : Is2l.Host.IHostFrameTap
+	{
+		public int Slot => slot;
+
+		public string Name => "tap " + slot;
+
+		public void OnFrame(Is2l.Host.IHostFrame frame)
+		{
+		}
+	}
+
+	private const string EchoSlot = "example.echo";
+
+	private static HostSlot<Func<string, string>> Echo() => PluginSlots.Define<Func<string, string>>(EchoSlot, SlotTrust.Trusted, t => "built-in:" + t);
+
+	private static int CrashChild(string storeRoot, string probe)
+	{
+		Echo();
+		var store = new PluginStore(storeRoot);
+		PluginSeeds.Seed(store, [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+		var reg = new PluginRegistry(store, Desktop);
+		var loader = new PluginLoader(reg, new PluginHostServices());
+		loader.LoadAll();
+		var provider = Echo().Fillers.Count == 1 ? Echo().Current : null;
+		if (provider is null)
+		{
+			Console.WriteLine("crash-child: the probe did not fill " + EchoSlot + ": " + string.Join(" | ", loader.Log));
+			return 3;
+		}
+		var thread = new Thread(() => provider("throw"));
+		thread.Start();
+		thread.Join();
+		return 4;
+	}
+
+	private static void HostLimits(string root, string? probe)
+	{
+		PluginSlots.ClearForTests();
+		PluginSettingsBridge.ClearForTests();
+		try
+		{
+			var trustedSlot = PluginSlots.Define<Func<string, string>>("example.trusted", SlotTrust.Trusted, t => "built-in");
+			var releaseSlot = PluginSlots.Define<Func<string, string>>("example.release", SlotTrust.Release, t => "built-in");
+			bool Refused(SlotOwner o, string slot)
+			{
+				try
+				{
+					PluginSlots.Fill(o, slot, (Func<string, string>) (t => o.Id)).Dispose();
+					return false;
+				}
+				catch (UnauthorizedAccessException)
+				{
+					return true;
+				}
+			}
+			bool Gate() =>
+				Refused(Owner("user.unsigned"), "example.trusted") && !Refused(Owner("seeded.one", seeded: true), "example.trusted") && !Refused(Owner("trusted.one", trusted: true), "example.trusted")
+				&& Refused(Owner("trusted.one", trusted: true), "example.release") && !Refused(Owner("release.one", release: true), "example.release") && !Refused(Owner("seeded.one", seeded: true), "example.release");
+			Check(Gate() && !Planted("slot-trust-open", Gate),
+				"T1 each slot has a trust gate: an unsigned add-on the user added cannot fill a slot, one that comes with the app or is signed by a trusted key can, and a release-only slot also refuses a key that is trusted but not the release key (plant: no trust gate, and the check fails)");
+
+			string writerLine = "";
+			bool Writers()
+			{
+				var product = new WriterProduct();
+				var refusals = new List<string>();
+				bool Try(SlotOwner o, int slot)
+				{
+					try
+					{
+						new GatedFrameTaps(product, o).Add(new SlotTap(slot)).Dispose();
+						return true;
+					}
+					catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentOutOfRangeException)
+					{
+						refusals.Add($"{o.Id}@{slot}: {ex.GetType().Name}");
+						return false;
+					}
+				}
+				var seededWriter = Owner("seeded.writer", seeded: true, granted: Permissions.MemoryWrite);
+				var ok = Try(seededWriter, Is2l.Host.HostFrameTapSlot.Writer)
+					&& !Try(Owner("seeded.nowrite", seeded: true), Is2l.Host.HostFrameTapSlot.Writer)
+					&& !Try(Owner("trusted.writer", trusted: true, granted: Permissions.MemoryWrite), Is2l.Host.HostFrameTapSlot.Writer)
+					&& !Try(Owner("user.writer", granted: Permissions.MemoryWrite), Is2l.Host.HostFrameTapSlot.Writer + 1)
+					&& !Try(seededWriter, 100)
+					&& Try(Owner("user.reader"), Is2l.Host.HostFrameTapSlot.ReadOnly);
+				writerLine = $"added: {string.Join(", ", product.Added)}; refused: {string.Join(", ", refusals)}";
+				return ok && product.Added.SequenceEqual(["write 250", "read 300"]);
+			}
+			var writersOk = Writers();
+			var writerLineReal = writerLine;
+			Check(writersOk && !Planted("writer-trust-open", Writers),
+				$"T2 a frame tap that writes passes a trust gate first: only an add-on that comes with the app or is signed with the release key, and holds {Permissions.MemoryWrite}, gets a writer slot ({Is2l.Host.HostFrameTapSlot.Writer}-{Is2l.Host.HostFrameTapSlot.ReadOnly - 1}); the host's own writer slots below {Is2l.Host.HostFrameTapSlot.Writer} are never given; reading taps pass as before ({writerLineReal}) (plant: no writer gate, and the check fails)");
+
+			string fallbackLine = "";
+			bool Fallback()
+			{
+				var slot = PluginSlots.Define<Func<int, int>>("example.fallback-" + Guid.NewGuid().ToString("N")[..6], SlotTrust.Trusted, n => n + 1000);
+				using var seeded = PluginSlots.Fill(Owner("seeded.adder", seeded: true), slot.Name, (Func<int, int>) (n => n == 2 ? throw new InvalidOperationException("seeded copy fails on 2") : n + 100));
+				using var mine = PluginSlots.Fill(Owner("trusted.adder", trusted: true), slot.Name, (Func<int, int>) (n => n == 1 ? throw new InvalidOperationException("user copy fails on 1") : n + 10));
+				var results = new List<int>();
+				try
+				{
+					results.Add(slot.Call(f => f(0), -1));
+					results.Add(slot.Call(f => f(1), -1));
+					results.Add(slot.Call(f => f(0), -1));
+					results.Add(slot.Call(f => f(2), -1));
+					results.Add(slot.Call(f => f(0), -1));
+				}
+				catch (InvalidOperationException ex)
+				{
+					fallbackLine = "the throw reached the caller: " + ex.Message;
+					return false;
+				}
+				fallbackLine = $"{string.Join(", ", results)}; {string.Join(" | ", slot.Log.Where(l => l.Contains("failed", StringComparison.Ordinal)))}";
+				return results.SequenceEqual([10, 101, 100, 1002, 1000]);
+			}
+			var fallbackOk = Fallback();
+			var fallbackLineReal = fallbackLine;
+			Check(fallbackOk && !Planted("slot-no-fallback", Fallback),
+				$"T3 an add-on that throws in a slot is set aside for the rest of the run and the call goes on to the next copy: the user's own add-on first, then the copy that comes with the app, then the built-in one; the caller never sees the throw ({fallbackLineReal}) (plant: no fallback, and the check fails)");
+
+			string framesLine = "";
+			bool Frames()
+			{
+				var slot = PluginSlots.Define<Is2l.Host.IGameFrameProvider>(Is2l.Host.HostFrames.Slot + "-" + Guid.NewGuid().ToString("N")[..6], SlotTrust.Trusted, new SampleFrames("built-in", false));
+				var before = slot.Call(p => p.Art(new Is2l.Host.HostFrameRequest("plain", "sample") { PictureWidth = 8, PictureHeight = 6 }), new Is2l.Host.HostFrameAnswer(null, "empty"));
+				using var seeded = PluginSlots.Fill(Owner("seeded.frames", seeded: true), slot.Name, new SampleFrames("seeded", false));
+				var choices = slot.Call(p => p.Choices("sample"), []);
+				var from = slot.Call(p => p.Art(new Is2l.Host.HostFrameRequest("plain", "sample") { PictureWidth = 8, PictureHeight = 6 }), new Is2l.Host.HostFrameAnswer(null, "empty"));
+				string? refused = null;
+				try
+				{
+					PluginSlots.Fill(Owner("stranger.frames"), slot.Name, new SampleFrames("stranger", false));
+				}
+				catch (UnauthorizedAccessException ex)
+				{
+					refused = ex.Message;
+				}
+				using var broken = PluginSlots.Fill(Owner("trusted.frames", trusted: true), slot.Name, new SampleFrames("broken", true));
+				Is2l.Host.HostFrameAnswer after;
+				try
+				{
+					after = slot.Call(p => p.Art(new Is2l.Host.HostFrameRequest("plain", "sample") { PictureWidth = 8, PictureHeight = 6 }), new Is2l.Host.HostFrameAnswer(null, "empty"));
+				}
+				catch (InvalidOperationException ex)
+				{
+					framesLine = "the throw reached the caller: " + ex.Message;
+					return false;
+				}
+				framesLine = $"built-in {before.Art?.Source}, filled {from.Art?.Source} with {string.Join("/", choices.Select(c => c.Id))}, stranger {(refused is null ? "let in" : "refused")}, after a throw {after.Art?.Source}";
+				return before.Art?.Source == "built-in" && from.Art is { Source: "seeded", Width: 12, Height: 10, Screen: { X: 2, Y: 2, W: 8, H: 6 } } && choices.Count == 2 && choices[0].Id == Is2l.Host.HostFrames.None
+					&& refused is not null && after.Art?.Source == "seeded" && slot.Log.Any(l => l.Contains("failed", StringComparison.Ordinal));
+			}
+			var framesOk = Frames();
+			var framesLineReal = framesLine;
+			Check(framesOk && !Planted("slot-no-fallback", Frames) && !Planted("slot-trust-open", Frames),
+				$"T8 the frames contract in Is2l.Host: a provider of {nameof(Is2l.Host.IGameFrameProvider)} fills {Is2l.Host.HostFrames.Slot}, lists its choices with None first and gives art with its screen rectangle for a picture size; an untrusted one is refused; one that throws is passed over for the copy that comes with the app ({framesLineReal}) (plants: no fallback, open trust, and the check fails)");
+
+			var settingsFile = Path.Combine(root, "settings", "addon-settings.json");
+			PluginSettingsBridge.Install(new JsonFileSettings(settingsFile));
+			PluginSettingsBridge.Share("content.sample", "legacy.volume");
+			new JsonFileSettings(settingsFile).Set("legacy.volume", "7");
+			string settingsLine = "";
+			bool Settings()
+			{
+				var seededView = PluginSettingsBridge.For(Owner("example.sample-addon", seeded: true), "content.sample");
+				var userView = PluginSettingsBridge.For(Owner("user.sample-addon"), "content.sample");
+				var read = seededView.Get("legacy.volume");
+				var wrote = seededView.Set("legacy.volume", "8");
+				var own = userView.Set(PluginSettingsBridge.OwnKey("user.sample-addon") + "colour", "blue") && userView.Get(PluginSettingsBridge.OwnKey("user.sample-addon") + "colour") == "blue";
+				var userRead = userView.Get("legacy.volume");
+				var userWrote = userView.Set("legacy.volume", "0");
+				var otherOwn = seededView.Get(PluginSettingsBridge.OwnKey("user.sample-addon") + "colour");
+				var after = new JsonFileSettings(settingsFile).Get("legacy.volume");
+				settingsLine = $"keys {string.Join(",", seededView.Keys)}; read {read}, wrote {wrote}, now {after}; the user's own add-on: keys [{string.Join(",", userView.Keys)}], own key {own}, legacy read {userRead ?? "refused"}, legacy write {userWrote}; another add-on's key {otherOwn ?? "refused"}";
+				return seededView.Keys.SequenceEqual(["legacy.volume"]) && read == "7" && wrote && after == "8" && own && userRead is null && !userWrote && otherOwn is null && userView.Keys.Count == 0;
+			}
+			var settingsOk = Settings();
+			var settingsLineReal = settingsLine;
+			Check(settingsOk && !Planted("settings-open", Settings),
+				$"T4 the settings bridge: an add-on that comes with the app (or is release-signed) reads and writes the setting keys the host shares for the row it replaces, every add-on has its own addon.<id>. keys, and nothing else is readable ({settingsLineReal}) (plant: every key open, and the check fails)");
+
+			string quarantineLine = "";
+			bool Quarantine()
+			{
+				var store = new PluginStore(Path.Combine(root, "q" + Guid.NewGuid().ToString("N")[..6]));
+				var user = Add(store, Data("my.crasher", "1.0.0"));
+				PluginSeeds.Seed(store, [Bundle("example.seed-crasher", "1.0.0")]);
+				var reg = new PluginRegistry(store, Desktop);
+				File.WriteAllText(Path.Combine(store.Root, PluginQuarantine.CrashFile), "my.crasher\n1.0.0\nInvalidOperationException: planted\n");
+				var first = PluginQuarantine.AtStart(reg);
+				var listed = PluginSetAside.List(store);
+				var gone = !store.Installed().Any(p => p.Manifest.Id == "my.crasher");
+				File.WriteAllText(Path.Combine(store.Root, PluginQuarantine.CrashFile), "example.seed-crasher\n1.0.0\nInvalidOperationException: planted\n");
+				var second = PluginQuarantine.AtStart(reg);
+				reg.Reload();
+				var seedOff = reg.Rows().Single(r => r.Id == "example.seed-crasher") is { Enabled: false } && store.Installed().Any(p => p.Manifest.Id == "example.seed-crasher");
+				var restored = listed.Count == 1 ? PluginSetAside.Restore(store, listed[0].Key) : (false, "nothing listed");
+				var back = store.Installed().Any(p => p.Manifest.Id == "my.crasher" && p.Manifest.Version == "1.0.0");
+				quarantineLine = $"{string.Join(" | ", first)} | {string.Join(" | ", second)} | restore: {restored.Item2}";
+				return user.Ok && gone && listed.Count == 1 && listed[0].Kind == PluginSetAside.KindCrashed && seedOff && restored.Item1 && back && !File.Exists(Path.Combine(store.Root, PluginQuarantine.CrashFile));
+			}
+			var quarantineOk = Quarantine();
+			var quarantineLineReal = quarantineLine;
+			Check(quarantineOk && !Planted("quarantine-off", Quarantine),
+				$"T5 a plug-in recorded as having stopped the app after it loaded is set aside at the next start and listed under {PluginSetAside.Group}, where Restore puts it back; one that comes with the app is turned off instead, since the app would copy it again ({quarantineLineReal}) (plant: no quarantine, and the check fails)");
+
+			if (probe is null)
+			{
+				Console.WriteLine("SKIP T6 T7 need --probe <host-probe package> (./build.sh proof passes it)");
+				return;
+			}
+			Echo();
+			var store6 = new PluginStore(Path.Combine(root, "probe6"));
+			var lines6 = PluginSeeds.Seed(store6, [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+			var reg6 = new PluginRegistry(store6, Desktop);
+			var loader6 = new PluginLoader(reg6, new PluginHostServices());
+			loader6.LoadAll();
+			var said6 = loader6.Log.FirstOrDefault(l => l.Contains("host contract", StringComparison.Ordinal)) ?? "(nothing)";
+			var echo = Echo();
+			var normal = echo.Call(f => f("hi"), "none");
+			Exception? thrown = null;
+			try
+			{
+				echo.Current?.Invoke("throw");
+			}
+			catch (InvalidOperationException ex)
+			{
+				thrown = ex;
+			}
+			var blamed = PluginQuarantine.Blame(thrown)?.Manifest.Id;
+			var fell = echo.Call(f => f("throw"), "none");
+			var after6 = echo.Call(f => f("hi"), "none");
+			var recordDir = Path.Combine(root, "probe6-record");
+			Directory.CreateDirectory(recordDir);
+			bool Records() => PluginQuarantine.Record(thrown, recordDir) == "example.host-probe" && File.ReadAllText(Path.Combine(recordDir, PluginQuarantine.CrashFile)).StartsWith("example.host-probe\n", StringComparison.Ordinal);
+			var recorded = Records() ? "example.host-probe" : "nothing";
+			Check(said6.Contains("it fills " + EchoSlot, StringComparison.Ordinal) && normal == "probe:hi" && blamed == "example.host-probe" && fell == "built-in:throw" && after6 == "built-in:hi" && recorded == "example.host-probe" && !Planted("quarantine-off", Records),
+				$"T6 the seeded host-probe fills {EchoSlot} through the host's slots ({said6}); its answer is used ({normal}); when it throws, the built-in answer is used and play goes on ({fell}, then {after6}); the throw is traced to its plug-in ({blamed}) and recorded for the next start ({recorded}) (plant: nothing recorded, and the check fails)");
+
+			var childStore = Path.Combine(root, "child");
+			var self = Environment.ProcessPath;
+			var dll = typeof(Program).Assembly.Location;
+			if (self is null || !File.Exists(dll))
+			{
+				Check(false, "T7 the proof could not start itself as a child process");
+				return;
+			}
+			var psi = new System.Diagnostics.ProcessStartInfo(self) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+			if (!Path.GetFileNameWithoutExtension(self).Equals("FrameProof", StringComparison.OrdinalIgnoreCase))
+				psi.ArgumentList.Add(dll);
+			foreach (var a in new[] { "--crash-child", childStore, probe })
+				psi.ArgumentList.Add(a);
+			using var child = System.Diagnostics.Process.Start(psi)!;
+			var outText = child.StandardOutput.ReadToEndAsync();
+			var errText = child.StandardError.ReadToEndAsync();
+			child.WaitForExit(120_000);
+			var crashed = File.Exists(Path.Combine(childStore, PluginQuarantine.CrashFile)) ? File.ReadAllText(Path.Combine(childStore, PluginQuarantine.CrashFile)).Replace('\n', ' ').Trim() : "(none)";
+			PluginSeeds.Seed(new PluginStore(childStore), [new BundledAddon(Path.GetFileName(probe), File.ReadAllBytes(probe))]);
+			var regChild = new PluginRegistry(new PluginStore(childStore), Desktop);
+			var next = PluginQuarantine.AtStart(regChild);
+			regChild.Reload();
+			var off = regChild.Rows().FirstOrDefault(r => r.Id == "example.host-probe") is { Enabled: false };
+			Check(child.ExitCode != 0 && child.ExitCode != 3 && child.ExitCode != 4 && crashed.StartsWith("example.host-probe 1.0.1 InvalidOperationException", StringComparison.Ordinal) && off,
+				$"T7 a real crash: a child process loads the seeded host-probe and its slot answer throws on a thread of its own, which ends the process (exit {child.ExitCode}); the app's handler wrote '{crashed}', and at the next start the probe, which comes with the app, is turned off ({string.Join(" | ", next)}){(child.ExitCode is 3 or 4 ? "; child said: " + outText.Result.Trim() + errText.Result.Trim()[..Math.Min(300, errText.Result.Trim().Length)] : "")}");
+		}
+		finally
+		{
+			PluginSlots.ClearForTests();
+			PluginSettingsBridge.ClearForTests();
+			PluginSeeds.UseForTests(null);
+		}
+	}
+
+	private static void HostPieces(string root)
+	{
+		var core = new TickCore();
+		var granted = new List<string>();
+		var gated = new GatedCore(core, granted);
+		var idle = !core.Ticking && gated.RelayCount == 0;
+		var seen = new List<object?>();
+		EventHandler<long> handler = (sender, frame) => seen.Add(sender);
+		gated.FrameTick += handler;
+		var during = core.Ticking && gated.RelayCount == 1;
+		core.Fire(7);
+		gated.FrameTick -= handler;
+		core.Fire(8);
+		var same = GatedCore.Reuse(gated, core, granted);
+		var fresh = GatedCore.Reuse(gated, new TickCore(), granted);
+		Check(idle && during && !core.Ticking && gated.RelayCount == 0 && seen.Count == 1 && ReferenceEquals(seen[0], gated) && ReferenceEquals(same, gated) && !ReferenceEquals(fresh, gated),
+			"C1 wrapping a core for a plug-in subscribes nothing until the plug-in does; its handler sees the gated core, is dropped on remove, and a wrapper is reused for the same core");
+
+		bool Verbs()
+		{
+			PluginVerbs.Install(["auth"], ["verbs"], ["outside"], op => op is "custom" or "verbs");
+			try
+			{
+				return PluginVerbs.Permission("auth") is null && PluginVerbs.Permission("outside") is null && PluginVerbs.Permission("verbs") == ""
+					&& PluginVerbs.Permission("custom") == Isleep2late.Plugins.Permissions.Debug && PluginVerbs.Permission("peek") == Isleep2late.Plugins.Permissions.MemoryRead
+					&& PluginVerbs.Refusal("custom", []) is { Ok: false } && PluginVerbs.Refusal("auth", []) == VerbReply.NotSupported;
+			}
+			finally
+			{
+				PluginVerbs.Uninstall();
+			}
+		}
+		var verbs = Verbs();
+		Check(verbs && !Planted("ca-registered-ungated", Verbs) && !PluginVerbs.Installed,
+			"C2 a host's own verbs can be marked refused, outside the opened subject or free; any other verb the host registered needs the debug permission (plant: registered verbs ungated, and the check fails)");
+
+		bool Closed() =>
+			!PluginVerbs.Installed
+			&& PluginVerbs.Permission("ping") == "" && PluginVerbs.Permission("status") == ""
+			&& PluginVerbs.Permission("peek") == Isleep2late.Plugins.Permissions.MemoryRead && PluginVerbs.Permission("press") == Isleep2late.Plugins.Permissions.InputInject
+			&& PluginVerbs.Permission("pause") == Isleep2late.Plugins.Permissions.Debug
+			&& PluginVerbs.Permission("openthing") is null && PluginVerbs.Permission("custom") is null && PluginVerbs.Permission("auth") is null
+			&& PluginVerbs.Refusal("openthing", [Isleep2late.Plugins.Permissions.Debug]) == VerbReply.NotSupported
+			&& PluginVerbs.Refusal("peek", []) is { Ok: false } && PluginVerbs.Refusal("ping", []) is null;
+		var closed = Closed();
+		var closedPlanted = Planted("dk-verbs-open", Closed);
+		Check(closed && !closedPlanted,
+			"C5 until a host installs its verb lists, the plug-in verbs fail closed: ping and status stay free, the frame's own verbs need their permission, and any other verb (openthing, a host verb nobody listed) is refused even with every permission (plant: verbs open before Install, and the check fails)");
+
+		Check(HostInfo.RelayName.Length > 0 && PluginOpenRelay.PipeName(root).Contains(HostInfo.RelayName + "-", StringComparison.Ordinal)
+			&& Isleep2late.Files.Services.Re.SleighPack.Stamp([1, 2, 3]).EndsWith(" " + HostInfo.ReCacheVersion, StringComparison.Ordinal),
+			$"C6 the open-file relay is named from HostInfo.RelayName and the decompiler bundle stamp (SleighPack) ends with HostInfo.ReCacheVersion, so a host keeps its own names ({PluginOpenRelay.PipeName(root)}, {Isleep2late.Files.Services.Re.SleighPack.Stamp([1, 2, 3])})");
+
+		var nothing = new PluginHostServices();
+		var before = nothing.Core("file") is null && Wait(nothing.ReadMemory(0, 4)) is null && nothing.Game() is null && Wait(nothing.SendVerb("ping", default, CancellationToken.None)) == VerbReply.NotSupported;
+		var subject = new PluginGame("file", "sample.bin", "");
+		PluginHostHub.Install(_ => core, null, null, () => subject, null);
+		var wired = new PluginHostServices();
+		var after = ReferenceEquals(wired.Core("file"), core) && ReferenceEquals(wired.Game(), subject) && PluginHostHub.Installed;
+		PluginHostHub.Clear();
+		Check(before && after && !PluginHostHub.Installed && new PluginHostServices().Core("file") is null,
+			"C3 a loader's host services default to the host hub: nothing until the host installs its core and game, and nothing again after Clear");
+
+		var cache = Path.Combine(root, "cache");
+		var inside = Path.Combine(cache, new string('a', 32), new string('b', 32), "picked.is2lplug");
+		Directory.CreateDirectory(Path.GetDirectoryName(inside)!);
+		File.WriteAllBytes(inside, [1]);
+		var outside = Path.Combine(root, "elsewhere.is2lplug");
+		File.WriteAllBytes(outside, [1]);
+		bool Picker() => PluginPanelActions.PickerCopy(cache, inside) == Path.GetFullPath(inside) && PluginPanelActions.PickerCopy(cache, outside) is null && PluginPanelActions.PickerCopy(cache, cache) is null;
+		var picker = Picker();
+		var pickerPlanted = Planted(() => PluginPanelActions.ProofPickerCopyKept = true, () => PluginPanelActions.ProofPickerCopyKept = false, Picker);
+		var dropped = PluginPanelActions.DropPickerCopy(cache, inside) && !File.Exists(inside) && File.Exists(outside) && !PluginPanelActions.DropPickerCopy(cache, outside);
+		Check(picker && !pickerPlanted && dropped,
+			"C4 only a file inside the picker's cache folder counts as a picker copy, and dropping it deletes that copy and never a file elsewhere (plant: picker copies kept, and the check fails)");
+	}
+
+	private static void SameKey(string root)
+	{
+		using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		byte[] Signed(string version, ECDsa? key)
+		{
+			var text = Manifest("my.thirdparty", version, "data", NoteFiles);
+			return key is null ? Package(text, NoteFiles) : Package(text, [.. NoteFiles, (PluginSignature.FileName, Encoding.UTF8.GetBytes(PluginSignature.Sign(Encoding.UTF8.GetBytes(text), key)))]);
+		}
+		(bool First, bool Unsigned, bool OtherKey, bool SameKey, string Message) Run(string where)
+		{
+			var store = new PluginStore(Path.Combine(root, where));
+			var first = Add(store, Signed("1.0.0", stranger));
+			var unsigned = Add(store, Signed("1.1.0", null));
+			var otherKey = Add(store, Signed("1.2.0", other));
+			var same = Add(store, Signed("1.3.0", stranger));
+			return (first.Ok, unsigned.Ok, otherKey.Ok, same.Ok, otherKey.Message);
+		}
+		var real = Run("real");
+		var planted = Planted(() => PluginStore.ProofSameKeyTrustedOnly = true, () => PluginStore.ProofSameKeyTrustedOnly = false, () => Run("plant") is { First: true, Unsigned: false, OtherKey: false, SameKey: true });
+		Check(real is { First: true, Unsigned: false, OtherKey: false, SameKey: true } && real.Message.Contains("with a key this app does not trust", StringComparison.Ordinal) && !planted,
+			$"J1 a plug-in signed by a key the frame does not trust is pinned to that key: an unsigned update and one signed by another key are refused, the same key's update installs ({real.Message}) (plant: only trusted keys pin, and the check fails)");
+	}
+
+	private static void Heads()
+	{
+		var native = PluginManifest.Parse(Manifest("my.native", "1.0.0", "data", NoteFiles, ",\"permissions\":[\"native\"]").Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal)).Manifest!;
+		var signed = new SignatureCheck(SignatureState.Signed, "0000000000000000", "Test owner", "Signed by Test owner.");
+		(string Head, string? Refusal) On(Isleep2late.Files.Services.Platform.HostOs os)
+		{
+			Isleep2late.Files.Services.Platform.HostPlatform.ProofOs = os;
+			try
+			{
+				var head = PluginRegistry.CurrentHead;
+				return (head, PluginHost2.Admit(native, signed, head, true));
+			}
+			finally
+			{
+				Isleep2late.Files.Services.Platform.HostPlatform.ProofOs = null;
+			}
+		}
+		bool Right()
+		{
+			var ios = On(Isleep2late.Files.Services.Platform.HostOs.IOS);
+			var android = On(Isleep2late.Files.Services.Platform.HostOs.Android);
+			var linux = On(Isleep2late.Files.Services.Platform.HostOs.Linux);
+			var windows = On(Isleep2late.Files.Services.Platform.HostOs.Windows);
+			var mac = On(Isleep2late.Files.Services.Platform.HostOs.MacOS);
+			return ios.Head == "ios" && ios.Refusal is { } r && r.Contains("iPhone and iPad cannot load", StringComparison.Ordinal)
+				&& android is { Head: "android", Refusal: null } && linux is { Head: "desktop", Refusal: null } && windows.Head == "desktop" && mac.Head == "desktop"
+				&& PluginHead.Toolkit(ios.Head) == PluginHead.PhoneToolkit && PluginHead.Toolkit(android.Head) == PluginHead.PhoneToolkit && PluginHead.Toolkit(linux.Head) == PluginHead.DesktopToolkit;
+		}
+		var ok = Right();
+		var planted = Planted("dk-ios-as-android", Right);
+		var ios = On(Isleep2late.Files.Services.Platform.HostOs.IOS);
+		bool Wording()
+		{
+			const string Ios = PluginApi.HeadIos;
+			var phoneOnIos = PluginHead.BuiltFor(["System.Runtime", "Microsoft.Maui.Controls"], Ios);
+			var deskOnIos = PluginHead.WrongHead("Sample", "Sample.dll", PluginHead.BuiltFor(["Avalonia.Controls"], Ios), Ios);
+			var failed = PluginHead.FailedToOpen("Sample", new TypeLoadException("could not load Avalonia.Controls.UserControl"), Ios);
+			var iosAssembly = PluginManifest.Parse(Manifest("my.three", "1.0.0", "panel", [("Desk.dll", Note), ("Phone.dll", Note), ("Pad.dll", Note)],
+				",\"heads\":[\"desktop\",\"android\",\"ios\"],\"assemblies\":{\"desktop\":\"Desk.dll\",\"android\":\"Phone.dll\",\"ios\":\"Pad.dll\"}")).Manifest;
+			var twoHeads = PluginManifest.Parse(Manifest("my.two", "1.0.0", "panel", [("Desk.dll", Note), ("Phone.dll", Note)],
+				",\"assemblies\":{\"desktop\":\"Desk.dll\",\"android\":\"Phone.dll\"}")).Manifest;
+			var unknown = PluginManifest.Parse(Manifest("my.web", "1.0.0", "panel", [("Desk.dll", Note)], ",\"assemblies\":{\"desktop\":\"Desk.dll\",\"web\":\"Desk.dll\"}")).Error ?? "";
+			return phoneOnIos == Ios
+				&& PluginHead.WrongHead("Sample", "Sample.dll", phoneOnIos, Ios) is null
+				&& PluginHead.WrongHead("Sample", "Sample.dll", PluginApi.HeadAndroid, Ios) is null
+				&& deskOnIos is { } d && d.Contains("built for the desktop app and this is the iPhone and iPad app", StringComparison.Ordinal)
+				&& PluginHead.Other(Ios) == Desktop && PluginHead.Other(PluginApi.HeadAndroid) == Desktop && PluginHead.Other(Desktop) == PluginApi.HeadAndroid
+				&& failed.Contains("built for the desktop app and this is the iPhone and iPad app", StringComparison.Ordinal)
+				&& PluginHead.BuiltFor(["Microsoft.Maui.Controls"]) == PluginApi.HeadAndroid
+				&& PluginHead.WrongHead("Sample", "Sample.dll", Desktop, PluginApi.HeadAndroid) is { } a && a.Contains("built for the desktop app and this is the phone app", StringComparison.Ordinal)
+				&& PluginManifest.KnownHeads.Contains(Ios) && iosAssembly?.AssemblyFor(Ios) == "Pad.dll" && twoHeads is not null
+				&& unknown.Contains("the heads are desktop, android and ios", StringComparison.Ordinal);
+		}
+		var worded = Wording();
+		var wordedPlanted = Planted("dk-ios-wronghead", Wording);
+		Check(worded && !wordedPlanted,
+			"I2 on iOS a panel built with the phone toolkit is not refused as built for another app, a desktop-built panel is refused as built for the desktop app on the iPhone and iPad app, \"assemblies\" may name an ios file, and a panel with no \"heads\" still needs files only for desktop and android (plant: iOS not counted as a phone head, the old wording, and the check fails)");
+
+		Check(ok && !planted && PluginRegistry.CurrentHead == Desktop,
+			$"I1 on iOS the frame reports the head \"ios\" and refuses a trusted package's native code there, and its panels use the phone toolkit; Android reports \"android\", Linux, Windows and macOS \"desktop\" ({ios.Head}: {ios.Refusal}) (plant: iOS reported as android, the old bug, and the check fails)");
+	}
+
+	private static void AutoPilotKind(string root)
+	{
+		BuiltinPlugins.UseForTests([
+			.. FrameBuiltins.Rows,
+			BuiltinPlugins.Mode("mode.sample", "Sample mode", "SampleMode", "A sample auto-pilot mode row."),
+		]);
+		try
+		{
+			var modeFiles = new[] { ("modes/sample.json", Note) };
+			bool Replaces(string where)
+			{
+				var store = new PluginStore(Path.Combine(root, where));
+				var reg = new PluginRegistry(store, Desktop);
+				var added = Add(store, Package(Manifest("my.mode", "1.0.0", "autopilot", modeFiles, ",\"replaces\":\"mode.sample\""), modeFiles));
+				reg.Reload();
+				var row = reg.Rows().SingleOrDefault(r => r.Id == "mode.sample");
+				return added.Ok && BuiltinPlugins.Find("mode.sample") is { Kind: PluginKind.AutoPilot, Group: BuiltinPlugins.GroupAuto, AutoMode: "SampleMode" }
+					&& row is { Source: PluginRow.SourceReplaced, Version: "1.0.0" } && !reg.IsAutoModeShown("SampleMode") && reg.IsAutoModeShown("NoSuchMode")
+					&& PluginContent.AutoScripts(reg).Any(s => s.Path.EndsWith(Path.Combine("modes", "sample.json"), StringComparison.Ordinal));
+			}
+			var real = Replaces("real");
+			var planted = Planted("dk-autopilot-kind", () => Replaces("plant"));
+			Check(real && !planted,
+				"K1 a kind autopilot package that replaces an auto-pilot mode row installs as its replacement, the built-in mode steps aside and the package's scripts are listed (plant: the word autopilot read as another kind, and the check fails)");
+			var store = new PluginStore(Path.Combine(root, "kinds"));
+			var reg = new PluginRegistry(store, Desktop);
+			var asPanel = Add(store, Package(Manifest("my.mode-panel", "1.0.0", "panel", modeFiles, ",\"assembly\":\"modes/sample.json\",\"replaces\":\"mode.sample\""), modeFiles));
+			var plain = Add(store, Package(Manifest("my.mode-plain", "1.0.0", "auto-pilot", modeFiles), modeFiles));
+			reg.Reload();
+			var hidden = reg.SetShown("mode.sample", false);
+			var off = !reg.IsAutoModeShown("SampleMode");
+			reg.ShowAll();
+			Check(!asPanel.Ok && asPanel.Message.Contains("AutoPilot", StringComparison.Ordinal) && plain.Ok && reg.Rows().Single(r => r.Id == "my.mode-plain").Group == BuiltinPlugins.GroupAuto
+				&& off && reg.IsAutoModeShown("SampleMode"),
+				$"K2 a panel package cannot replace an auto-pilot mode row; an autopilot package without replaces lists under {BuiltinPlugins.GroupAuto}; hiding the mode row hides its mode and Show all brings it back ({asPanel.Message} | {hidden})");
+		}
+		finally
+		{
+			BuiltinPlugins.UseForTests(null);
+		}
+	}
+
+	private static void Versions(string root)
+	{
+		bool FrameAccepted(string where)
+		{
+			var store = new PluginStore(Path.Combine(root, where + "-" + Guid.NewGuid().ToString("N")[..6]));
+			var at = Add(store, Data("my.frame106", "1.0.0", ",\"frame\":\"" + PluginApi.FrozenFrame + "\""));
+			var two = Add(store, Package(Manifest("my.frame106b", "1.0.0", "data", NoteFiles, ",\"frame\":\"" + PluginApi.FrozenFrame + "\"").Replace("\"schema\":\"is2l-plugin/1\"", "\"schema\":\"is2l-plugin/2\",\"api\":2", StringComparison.Ordinal), NoteFiles));
+			var above = Add(store, Data("my.frame107", "1.0.0", ",\"frame\":\"1.0.7\""));
+			return at.Ok && two.Ok && !above.Ok && above.Message.Contains("this is frame " + PluginApi.FrozenFrame, StringComparison.Ordinal);
+		}
+		var accepted = FrameAccepted("real");
+		var planted = Planted(() => PluginStore.ProofFrameIsProduct = true, () => PluginStore.ProofFrameIsProduct = false, () => FrameAccepted("plant"));
+		Check(accepted && !planted && FrameVersion.Value == PluginApi.FrozenFrame,
+			$"N1 with product version {HostInfo.ProductVersion}, packages for frame {PluginApi.FrozenFrame} (schema /1 and /2) install and one for frame 1.0.7 is refused naming the frame, not the product (plant: the frame check reads the product version, and the check fails)");
+		var row = new PluginRegistry(new PluginStore(Path.Combine(root, "rows")), Desktop).Rows().Single(r => r.Id == FrameBuiltins.HexId);
+		Check(row.Version == HostInfo.ProductVersion && PluginRegistry.BuiltinVersion(BuiltinPlugins.Find(FrameBuiltins.HexId)!) == HostInfo.ProductVersion,
+			$"N2 a built-in tool row shows the product version it ships in ({row.Version}), while packages are checked against frame {FrameVersion.Value}");
+	}
 
 	private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
@@ -827,3 +1844,51 @@ public static class Program
 		Check(DocumentsGated() && !Planted("dk-documents-writable", DocumentsGated), "G3 with documents.read alone a plug-in gets read-only documents: it can pick, open and diff, and every write, save and patch export is refused; with documents.write it gets the documents service (plant: no documents.write check, and the check fails)");
 	}
 }
+
+internal sealed class CountingStream(long length) : Stream
+{
+	public long Served { get; private set; }
+
+	public override bool CanRead => true;
+
+	public override bool CanSeek => false;
+
+	public override bool CanWrite => false;
+
+	public override long Length => length;
+
+	public override long Position { get => Served; set => throw new NotSupportedException(); }
+
+	public override void Flush()
+	{
+	}
+
+	public override int Read(byte[] buffer, int offset, int count)
+	{
+		var n = (int)Math.Min(count, length - Served);
+		Array.Clear(buffer, offset, n);
+		Served += n;
+		return n;
+	}
+
+	public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+	public override void SetLength(long value) => throw new NotSupportedException();
+
+	public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
+
+internal sealed class SampleFrames(string name, bool broken) : Is2l.Host.IGameFrameProvider
+{
+	public IReadOnlyList<Is2l.Host.HostFrameChoice> Choices(string system) => broken ? throw new InvalidOperationException(name + " fails") : [new(Is2l.Host.HostFrames.None, "None"), new("plain", "Plain")];
+
+	public Is2l.Host.HostFrameAnswer Art(Is2l.Host.HostFrameRequest request)
+	{
+		if (broken)
+			throw new InvalidOperationException(name + " fails");
+		var w = request.PictureWidth + 4;
+		var h = request.PictureHeight + 4;
+		return new(new Is2l.Host.HostFrameArt(w, h, new uint[w * h], new Is2l.Host.HostRect(2, 2, request.PictureWidth, request.PictureHeight), 1, name, true), null);
+	}
+}
+
