@@ -1328,6 +1328,55 @@ public static class Program
 			Check(framesOk && !Planted("slot-no-fallback", Frames) && !Planted("slot-trust-open", Frames),
 				$"T8 the frames contract in Is2l.Host: a provider of {nameof(Is2l.Host.IGameFrameProvider)} fills {Is2l.Host.HostFrames.Slot}, lists its choices with None first and gives art with its screen rectangle for a picture size; an untrusted one is refused; one that throws is passed over for the copy that comes with the app ({framesLineReal}) (plants: no fallback, open trust, and the check fails)");
 
+			string tapLine = "";
+			bool TapAssist()
+			{
+				var slot = PluginSlots.Define<Is2l.Host.ITapAssist>(Is2l.Host.HostTapAssist.Slot + "-" + Guid.NewGuid().ToString("N")[..6], SlotTrust.Trusted, new SampleTapAssist("built-in", false));
+				var held = new List<uint>();
+				var said = new List<string>();
+				var parts = new Is2l.Host.HostTapAssistParts(_ => Task.FromResult<Is2l.Host.HostLuma?>(new Is2l.Host.HostLuma(4, 2, new byte[8])), k => held.Add(k), said.Add) { IntroRead = (_, n, _) => Task.FromResult<byte[]?>(new byte[n]) };
+				var picture = new Is2l.Host.HostLuma(4, 2, new byte[8]);
+				bool Tapped(Is2l.Host.ITapAssistRun? run) => run is not null && run.Tap(new Is2l.Host.HostTap(1, 1, 4, 2) { Single = true });
+				var before = slot.Call(p => Tapped(p.Create(parts)), false);
+				var beforeText = slot.Call(p => p.TextAt(picture, 1, 1, false), true);
+				using var seeded = PluginSlots.Fill(Owner("seeded.tap", seeded: true), slot.Name, new SampleTapAssist("seeded", false));
+				var run = slot.Call(p => p.Create(parts), null);
+				var tapped = Tapped(run);
+				var heldFirst = held.ToList();
+				run?.Cancel(Is2l.Host.HostTapCancel.PadPressed);
+				var dialog = slot.Call(p => p.DialogOn(picture), null);
+				var steady = dialog is not null && slot.Call(p => p.DialogSteady(picture, picture, dialog), false);
+				string? refused = null;
+				try
+				{
+					PluginSlots.Fill(Owner("stranger.tap"), slot.Name, new SampleTapAssist("stranger", false));
+				}
+				catch (UnauthorizedAccessException ex)
+				{
+					refused = ex.Message;
+				}
+				using var broken = PluginSlots.Fill(Owner("trusted.tap", trusted: true), slot.Name, new SampleTapAssist("broken", true));
+				bool after;
+				Is2l.Host.ITapAssistRun? afterRun;
+				try
+				{
+					afterRun = slot.Call(p => p.Create(parts), null);
+					after = Tapped(afterRun);
+				}
+				catch (InvalidOperationException ex)
+				{
+					tapLine = "the throw reached the caller: " + ex.Message;
+					return false;
+				}
+				tapLine = $"built-in tap {before}, text {beforeText}; seeded tap {tapped}, held [{string.Join(",", heldFirst)}], said [{string.Join(" | ", said)}], dialog {dialog?.X0},{dialog?.Y0}-{dialog?.X1},{dialog?.Y1} steady {steady}; stranger {(refused is null ? "let in" : "refused")}; after a throw {(afterRun as SampleTapRun)?.From ?? "none"} tap {after}";
+				return !before && !beforeText && tapped && heldFirst.SequenceEqual([1u, 0u]) && said.Contains("seeded: pad") && dialog is { X0: 0, Y0: 0, X1: 4, Y1: 2, Paper: 200 } && steady
+					&& refused is not null && after && (afterRun as SampleTapRun)?.From == "seeded" && slot.Log.Any(l => l.Contains("failed", StringComparison.Ordinal));
+			}
+			var tapOk = TapAssist();
+			var tapLineReal = tapLine;
+			Check(tapOk && !Planted("slot-no-fallback", TapAssist) && !Planted("slot-trust-open", TapAssist),
+				$"T9 the tap-assist contract in Is2l.Host: a provider of {nameof(Is2l.Host.ITapAssist)} fills {Is2l.Host.HostTapAssist.Slot}; it makes a run from (grab, hold, say, introRead) that taps, holds keys and speaks, cancels on a pad press, and reads a dialog and its steadiness from a luma picture; the built-in answer is \"unavailable\"; an untrusted one is refused; one that throws is passed over for the copy that comes with the app ({tapLineReal}) (plants: no fallback, open trust, and the check fails)");
+
 			var settingsFile = Path.Combine(root, "settings", "addon-settings.json");
 			PluginSettingsBridge.Install(new JsonFileSettings(settingsFile));
 			PluginSettingsBridge.Share("content.sample", "legacy.volume");
@@ -1921,6 +1970,78 @@ internal sealed class CountingStream(long length) : Stream
 	public override void SetLength(long value) => throw new NotSupportedException();
 
 	public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
+
+internal sealed class SampleTapRun(string from, Is2l.Host.HostTapAssistParts parts) : Is2l.Host.ITapAssistRun
+{
+	public string From => from;
+
+	public bool Tap(Is2l.Host.HostTap tap)
+	{
+		parts.Hold(1);
+		parts.Hold(0);
+		parts.Say(from + ": tapped " + tap.X + "," + tap.Y);
+		return true;
+	}
+
+	public void Cancel(Is2l.Host.HostTapCancel why)
+	{
+		if (why == Is2l.Host.HostTapCancel.PadPressed)
+			parts.Say(from + ": pad");
+	}
+
+	public void TextBoxNext(bool on, bool only)
+	{
+	}
+
+	public Is2l.Host.HostCorner? HintAt => Is2l.Host.HostCorner.TopRight;
+
+	public bool Busy => false;
+}
+
+internal sealed class SampleTapAssist(string name, bool broken) : Is2l.Host.ITapAssist
+{
+	private void Fail()
+	{
+		if (broken)
+			throw new InvalidOperationException(name + " fails");
+	}
+
+	public Is2l.Host.ITapAssistRun? Create(Is2l.Host.HostTapAssistParts parts)
+	{
+		Fail();
+		return name == "built-in" ? null : new SampleTapRun(name, parts);
+	}
+
+	public bool TextAt(Is2l.Host.HostLuma picture, double x, double y, bool loose)
+	{
+		Fail();
+		return name != "built-in";
+	}
+
+	public bool BlockAt(Is2l.Host.HostLuma picture, double x, double y, bool paperOnly)
+	{
+		Fail();
+		return false;
+	}
+
+	public Is2l.Host.HostTapDialog? DialogOn(Is2l.Host.HostLuma picture)
+	{
+		Fail();
+		return name == "built-in" ? null : new(0, 0, picture.Width, picture.Height, 200, [(0, 1)]);
+	}
+
+	public bool ChoiceBesides(Is2l.Host.HostLuma picture, Is2l.Host.HostTapDialog dialog)
+	{
+		Fail();
+		return false;
+	}
+
+	public bool DialogSteady(Is2l.Host.HostLuma before, Is2l.Host.HostLuma now, Is2l.Host.HostTapDialog dialog)
+	{
+		Fail();
+		return before.Width == now.Width;
+	}
 }
 
 internal sealed class SampleFrames(string name, bool broken) : Is2l.Host.IGameFrameProvider
