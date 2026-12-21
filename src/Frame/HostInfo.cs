@@ -22,6 +22,8 @@ public static class HostInfo
 
 	public const string Ips32Note = "IPS32 patches use 32-bit offsets; some tools expect them inside a program folder rather than applied to a single file.";
 
+	public const string Ips32Name = "IPS32 (an IPS with 32-bit offsets)";
+
 	public static (long Bytes, string Header)? DeclaredImageSize(ReadOnlySpan<byte> head) => null;
 
 	public const string PackageId = "com.isleep2late.devkit";

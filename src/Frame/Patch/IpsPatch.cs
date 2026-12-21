@@ -204,7 +204,7 @@ internal static class IpsPatch
 		{
 			index++;
 			if (IsIps32(patch))
-				throw new PatchException(PatchFailure.Unsupported, $"patch {index} is IPS32 (a Switch exefs patch), which cannot be merged into an IPS");
+				throw new PatchException(PatchFailure.Unsupported, $"patch {index} is {HostInfo.Ips32Name}, which cannot be merged into an IPS");
 			var parsed = Parse(patch);
 			if (parsed.Truncate is { } t)
 				throw new PatchException(PatchFailure.Unsupported, $"patch {index} truncates the output to {t:N0} bytes, which has no meaning in a merged patch");

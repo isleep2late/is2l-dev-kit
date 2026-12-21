@@ -29,6 +29,8 @@ public static class GhidraBridge
 
 	internal static bool ProofSkipConfirm;
 	internal static bool ProofSkipPin;
+
+	internal static bool ProofNoByteCap;
 	internal static bool ProofAnyOs;
 	internal static bool ProofLaunchAnyway;
 
@@ -189,6 +191,8 @@ public static class GhidraBridge
 			throw new InvalidOperationException("Ghidra is only downloaded after you confirm the download size.");
 		if (!ProofSkipPin && plan.Downloads.FirstOrDefault(d => d.Sha256.Length != 64) is { } unpinned)
 			throw new InvalidDataException($"{unpinned.Name} has no pinned SHA-256; nothing was downloaded.");
+		if (!ProofSkipPin && plan.Downloads.FirstOrDefault(d => d.Bytes <= 0) is { } unsized)
+			throw new InvalidDataException($"{unsized.Name} has no pinned size; nothing was downloaded.");
 		Directory.CreateDirectory(plan.Folder);
 		long done = 0;
 		foreach (var d in plan.Downloads)
@@ -200,16 +204,24 @@ public static class GhidraBridge
 			{
 				using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 				var buf = new byte[1 << 16];
+				long got = 0;
 				int n;
-				while ((n = await src.ReadAsync(buf, ct)) > 0)
+				while ((n = await src.ReadAsync(buf.AsMemory(0, (int)Math.Min(buf.Length, ProofNoByteCap ? buf.Length : d.Bytes - got + 1)), ct)) > 0)
 				{
+					got += n;
+					if (got > d.Bytes && !ProofNoByteCap)
+					{
+						dst.Close();
+						File.Delete(part);
+						throw new InvalidDataException($"{d.Name} is longer than its pinned {d.Bytes:N0} bytes; the download was stopped and nothing was installed.");
+					}
 					sha.AppendData(buf, 0, n);
 					await dst.WriteAsync(buf.AsMemory(0, n), ct);
 					done += n;
 					if (plan.TotalBytes > 0) progress?.Report((double)done / plan.TotalBytes);
 				}
-				var got = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
-				if (!string.Equals(got, d.Sha256, StringComparison.OrdinalIgnoreCase))
+				var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+				if (!string.Equals(hash, d.Sha256, StringComparison.OrdinalIgnoreCase))
 				{
 					dst.Close();
 					File.Delete(part);

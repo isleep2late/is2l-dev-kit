@@ -11,7 +11,7 @@ public static class HostFrameTapSlot
 
 public interface IHostFrameTaps
 {
-	IDisposable Add(IHostFrameTap tap, bool forThisGameOnly = false);
+	IDisposable Add(IHostFrameTap tap, bool forThisSessionOnly = false);
 }
 
 public interface IHostFrameTap

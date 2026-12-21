@@ -668,6 +668,26 @@ public static class Program
 		var refusesPlanted = Planted(() => GhidraBridge.ProofSkipPin = true, () => GhidraBridge.ProofSkipPin = false, Refuses);
 		Check(refuses && !refusesPlanted, "R3 a download with no pinned SHA-256 is refused before anything is fetched (plant: the pin check skipped, and the check fails)");
 
+		(long Read, bool Stopped, bool Left) Capped()
+		{
+			var body = new CountingStream(1_000_000);
+			var pinned = new GhidraInstallPlan([new GhidraDownload("Java (pinned)", new Uri("https://example.invalid/java.tar.gz"), 4096, new string('0', 64))], Path.Combine(root, "dl-cap"));
+			var stopped = false;
+			try
+			{
+				Wait(GhidraBridge.InstallAsync(pinned, true, (u, c) => Task.FromResult<Stream>(body), null, CancellationToken.None));
+			}
+			catch (InvalidDataException ex)
+			{
+				stopped = ex.Message.Contains("longer than its pinned", StringComparison.Ordinal);
+			}
+			return (body.Served, stopped, Directory.Exists(pinned.Folder) && Directory.EnumerateFileSystemEntries(pinned.Folder).Any());
+		}
+		var capped = Capped();
+		var cappedPlanted = Planted(() => GhidraBridge.ProofNoByteCap = true, () => GhidraBridge.ProofNoByteCap = false, () => { var c = Capped(); return c.Stopped && c.Read <= 4097; });
+		Check(capped.Stopped && capped.Read <= 4097 && !capped.Left && !cappedPlanted,
+			$"R3b a download stops at its pinned byte count: a server that sends 1,000,000 bytes for a 4,096-byte pin is read for {capped.Read:N0} bytes, refused, and leaves nothing behind (plant: no byte cap, and the check fails)");
+
 		var ips = IpsPatch.Inspect("PATCHEOF"u8);
 		var ips32 = IpsPatch.Inspect("IPS32EEOF"u8);
 		Check(ips.Warnings.Any(w => w.EndsWith($"the right {HostInfo.SourceNoun}.", StringComparison.Ordinal)) && ips32.Warnings.Contains(HostInfo.Ips32Note)
@@ -948,6 +968,44 @@ public static class Program
 				return row is { CanRemove: true, Source: "bundled v1.0.0, updated to v1.5.0" } && gone.Ok && Active(store, Seeded) == "1.0.0" && store.Newest().Single(p => p.Manifest.Id == Seeded).Seeded;
 			}
 			Check(RemoveUpdate(), $"B15 removing an update of a bundled add-on removes only the update and the bundled version is used again ({removeLine})");
+
+			string asideLine = "";
+			bool SameVersionKept()
+			{
+				var store = Fresh();
+				var mine = Add(store, Pkg(Seeded, "1.0.0", null, ",\"summary\":\"my own build\""));
+				var mineSha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(store.Installed().Single(p => p.Manifest.Id == Seeded).Folder, PluginManifest.FileName))));
+				var lines = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var listed = PluginSetAside.List(store);
+				var entry = listed.SingleOrDefault(e => e.Id == Seeded);
+				var kept = entry is not null && File.Exists(Path.Combine(entry.Folder, PluginManifest.FileName))
+					&& Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(entry.Folder, PluginManifest.FileName)))) == mineSha;
+				var seededNow = store.Newest().Single(p => p.Manifest.Id == Seeded).Seeded;
+				var restored = entry is null ? (false, "nothing listed") : PluginSetAside.Restore(store, entry.Key);
+				var again = PluginSeeds.Seed(store, [Bundle(Seeded, "1.0.0")]);
+				var active = store.Newest().Single(p => p.Manifest.Id == Seeded);
+				var activeSha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(active.Folder, PluginManifest.FileName))));
+				asideLine = $"{string.Join(" | ", lines)}; listed: {(entry is null ? "none" : PluginSetAside.Line(entry))}; restore: {restored.Item2}; next start: {string.Join(" | ", again)}";
+				return mine.Ok && kept && seededNow && restored.Item1 && !active.Seeded && activeSha == mineSha && PluginSetAside.List(store).Count == 0
+					&& again.Any(l => l.Contains("your own copy", StringComparison.Ordinal));
+			}
+			var sameVersionKeptOk = SameVersionKept();
+			var asideLineReal = asideLine;
+			Check(sameVersionKeptOk && !Planted("seed-deletes-user-copy", SameVersionKept),
+				$"B16 a package the user installed with the id and version of a new bundled add-on but other bytes is set aside, not deleted: it is listed under {PluginSetAside.Group}, Restore puts it back in place of the bundled copy, and the next start leaves it in use ({asideLineReal}) (plant: the user's copy is deleted, and the check fails)");
+
+			bool ConsentBytes()
+			{
+				var store = Fresh();
+				const string perms = ",\"permissions\":[\"documents.read\"]";
+				PluginSeeds.Seed(store, [Bundle("example.seed-reads", "1.0.0", null, perms, true)]);
+				var consent = new PluginConsent(store.Root);
+				var seeded = store.Newest().Single(p => p.Manifest.Id == "example.seed-reads").Manifest;
+				var lookalike = PluginManifest.Parse(Two(Manifest("example.seed-reads", "1.0.0", "data", NoteFiles, perms + ",\"summary\":\"other bytes\""))).Manifest!;
+				return consent.Approved(seeded) && lookalike.Permissions.SequenceEqual(seeded.Permissions) && lookalike.TextSha256 != seeded.TextSha256 && !consent.Approved(lookalike);
+			}
+			Check(ConsentBytes() && !Planted("seed-consent-any-bytes", ConsentBytes),
+				"B17 the pre-granted consent of a bundled add-on is bound to the SHA-256 of its plugin.json: a package with the same id, version and permissions but other manifest bytes still asks (plant: any bytes with the seed's id, version and permissions, and the check fails)");
 		}
 		finally
 		{
@@ -1040,7 +1098,7 @@ public static class Program
 		}
 		var verbs = Verbs();
 		Check(verbs && !Planted("ca-registered-ungated", Verbs) && !PluginVerbs.Installed,
-			"C2 a host's own verbs can be marked refused, outside the game or free; any other verb the host registered needs the debug permission (plant: registered verbs ungated, and the check fails)");
+			"C2 a host's own verbs can be marked refused, outside the opened subject or free; any other verb the host registered needs the debug permission (plant: registered verbs ungated, and the check fails)");
 
 		bool Closed() =>
 			!PluginVerbs.Installed
@@ -1450,4 +1508,37 @@ public static class Program
 		}
 		Check(DocumentsGated() && !Planted("dk-documents-writable", DocumentsGated), "G3 with documents.read alone a plug-in gets read-only documents: it can pick, open and diff, and every write, save and patch export is refused; with documents.write it gets the documents service (plant: no documents.write check, and the check fails)");
 	}
+}
+
+internal sealed class CountingStream(long length) : Stream
+{
+	public long Served { get; private set; }
+
+	public override bool CanRead => true;
+
+	public override bool CanSeek => false;
+
+	public override bool CanWrite => false;
+
+	public override long Length => length;
+
+	public override long Position { get => Served; set => throw new NotSupportedException(); }
+
+	public override void Flush()
+	{
+	}
+
+	public override int Read(byte[] buffer, int offset, int count)
+	{
+		var n = (int)Math.Min(count, length - Served);
+		Array.Clear(buffer, offset, n);
+		Served += n;
+		return n;
+	}
+
+	public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+	public override void SetLength(long value) => throw new NotSupportedException();
+
+	public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

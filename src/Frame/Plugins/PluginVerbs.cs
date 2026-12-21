@@ -26,17 +26,17 @@ public static class PluginVerbs
 
 	public static IReadOnlyList<string> FreeRegistered { get; private set; } = [];
 
-	public static IReadOnlyList<string> OutsideTheGame { get; private set; } = [];
+	public static IReadOnlyList<string> OutsideTheSubject { get; private set; } = [];
 
 	private static Func<string, bool> registered = _ => false;
 
 	public static bool Installed { get; private set; }
 
-	public static void Install(IReadOnlyList<string> refused, IReadOnlyList<string> freeRegistered, IReadOnlyList<string> outsideTheGame, Func<string, bool> isRegistered)
+	public static void Install(IReadOnlyList<string> refused, IReadOnlyList<string> freeRegistered, IReadOnlyList<string> outsideTheSubject, Func<string, bool> isRegistered)
 	{
 		Refused = refused;
 		FreeRegistered = freeRegistered;
-		OutsideTheGame = outsideTheGame;
+		OutsideTheSubject = outsideTheSubject;
 		registered = isRegistered;
 		Installed = true;
 	}
@@ -45,7 +45,7 @@ public static class PluginVerbs
 	{
 		Refused = [];
 		FreeRegistered = [];
-		OutsideTheGame = [];
+		OutsideTheSubject = [];
 		registered = _ => false;
 		Installed = false;
 	}
@@ -58,7 +58,7 @@ public static class PluginVerbs
 		var space = op.IndexOf(' ');
 		if (space > 0)
 			op = op[..space];
-		if (op.Length == 0 || Refused.Contains(op, StringComparer.Ordinal) || OutsideTheGame.Contains(op, StringComparer.Ordinal))
+		if (op.Length == 0 || Refused.Contains(op, StringComparer.Ordinal) || OutsideTheSubject.Contains(op, StringComparer.Ordinal))
 			return null;
 		return op switch
 		{
