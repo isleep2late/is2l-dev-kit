@@ -69,12 +69,16 @@ public sealed class HostSlot<T> : HostSlot where T : class
 	private readonly List<Filler> fillers = [];
 	private readonly List<string> log = [];
 	private long order;
+	private int revision;
+	private string? builtInFault;
 
 	internal HostSlot(string name, SlotTrust trust, string? permission, T? builtIn) : base(name, trust, permission) => BuiltIn = builtIn;
 
 	public T? BuiltIn { get; }
 
 	public override Type Contract => typeof(T);
+
+	public int Revision => Volatile.Read(ref revision);
 
 	public IReadOnlyList<string> Log
 	{
@@ -104,6 +108,7 @@ public sealed class HostSlot<T> : HostSlot where T : class
 		lock (gate)
 		{
 			fillers.Add(filler);
+			revision++;
 			log.Add($"{owner.Name} {owner.Version} fills {Name}");
 		}
 		return new Release(this, filler);
@@ -118,7 +123,10 @@ public sealed class HostSlot<T> : HostSlot where T : class
 			if (Interlocked.Exchange(ref done, 1) != 0)
 				return;
 			lock (slot.gate)
+			{
 				slot.fillers.Remove(filler);
+				slot.revision++;
+			}
 		}
 	}
 
@@ -153,14 +161,58 @@ public sealed class HostSlot<T> : HostSlot where T : class
 			catch (Exception ex) when (PluginHost2.ProofPlant != "slot-no-fallback")
 			{
 				lock (gate)
-				{
-					next.Fault = $"{ex.GetType().Name}: {PluginStore.Reason(ex.Message)}";
-					var after = Ordered().FirstOrDefault(f => f.Fault is null);
-					log.Add($"{next.Owner.Name} {next.Owner.Version} failed in {Name} ({next.Fault}); {(after is not null ? $"{after.Owner.Name} {after.Owner.Version}{(after.Owner.Seeded ? ", the copy that comes with the app," : "")} is used" : BuiltIn is not null ? "the built-in one is used" : "the slot is empty now")} until the app starts again");
-				}
+					FaultLocked(next, ex);
 			}
 		}
 		return BuiltIn is { } b ? call(b) : none;
+	}
+
+	private string FaultLocked(Filler filler, Exception ex)
+	{
+		filler.Fault = $"{ex.GetType().Name}: {PluginStore.Reason(ex.Message)}";
+		revision++;
+		var after = Ordered().FirstOrDefault(f => f.Fault is null);
+		var line = $"{filler.Owner.Name} {filler.Owner.Version} failed in {Name} ({filler.Fault}); {(after is not null ? $"{after.Owner.Name} {after.Owner.Version}{(after.Owner.Seeded ? ", the copy that comes with the app," : "")} is used" : BuiltIn is not null ? "the built-in one is used" : "the slot is empty now")} until the app starts again";
+		log.Add(line);
+		return line;
+	}
+
+	public IReadOnlyList<T> Each()
+	{
+		lock (gate)
+		{
+			var all = Ordered().Where(f => f.Fault is null).Select(f => f.Provider).ToList();
+			if (BuiltIn is { } own)
+				all.Add(own);
+			return all;
+		}
+	}
+
+	public string By(T provider)
+	{
+		lock (gate)
+			return fillers.FirstOrDefault(f => ReferenceEquals(f.Provider, provider)) is { Owner: { } owner } ? $"{owner.Name} {owner.Version}" : "the built-in one";
+	}
+
+	public string Fault(T provider, Exception ex)
+	{
+		lock (gate)
+		{
+			if (fillers.FirstOrDefault(f => ReferenceEquals(f.Provider, provider)) is { } filler)
+				return filler.Fault is null ? FaultLocked(filler, ex) : filler.Fault;
+			builtInFault = $"the built-in one failed in {Name} ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})";
+			log.Add(builtInFault);
+			return builtInFault;
+		}
+	}
+
+	public string? BuiltInFault
+	{
+		get
+		{
+			lock (gate)
+				return builtInFault;
+		}
 	}
 
 	public void Call(Action<T> call) => Call(p => { call(p); return true; }, false);

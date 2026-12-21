@@ -36,6 +36,8 @@ public static class HostInfo
 
 	public const string DefaultOrderName = "built-in";
 
+	public static readonly string[] ProductCapabilities = [];
+
 	public static string? PermissionText(string permission) => null;
 
 	public const string About =

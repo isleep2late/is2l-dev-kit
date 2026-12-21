@@ -69,6 +69,7 @@ public static class Program
 			Seeds(Path.Combine(root, "seeds"));
 			HostContractSection(Path.Combine(root, "hostcontract"), probe);
 			HostLimits(Path.Combine(root, "limits"), probe);
+			PanelProof.Run(Check);
 		}
 		catch (Exception ex)
 		{

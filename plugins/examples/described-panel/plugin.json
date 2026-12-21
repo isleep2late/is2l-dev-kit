@@ -1,0 +1,16 @@
+{
+  "schema": "is2l-plugin/2",
+  "id": "example.described-panel",
+  "name": "Described panel (example)",
+  "version": "1.0.0",
+  "kind": "panel",
+  "api": 2,
+  "frame": "1.0.6",
+  "heads": ["desktop", "android"],
+  "requires": {
+    "capabilities": ["host/1", "panel/1"]
+  },
+  "assembly": "DescribedPanel.dll",
+  "author": "isleep2late",
+  "summary": "An example panel that describes itself and lets the host draw it: one assembly without Avalonia or MAUI, shown on the desktop and on Android."
+}

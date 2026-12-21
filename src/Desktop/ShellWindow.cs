@@ -277,11 +277,14 @@ public sealed class ShellWindow : Window, IFrameShell
 		return tab;
 	}
 
-	private static Control Build(LoadedPanel panel)
+	private Control Build(LoadedPanel panel)
 	{
 		try
 		{
-			return panel.Spec.Create() as Control ?? Problem($"{panel.PluginName}: the panel is not a desktop control.");
+			var made = panel.Spec.Create();
+			if (made is Is2l.Host.IPanelProvider described)
+				return new ScrollViewer { Content = new Isleep2late.Render.DesktopPanelView(described, Isleep2late.Render.DesktopPanelView.HeadFor(() => this, Say, log: line => Say($"{panel.PluginName}: {line}"))) { Margin = new Thickness(16) } };
+			return made as Control ?? Problem($"{panel.PluginName}: the panel is not a desktop control.");
 		}
 		catch (Exception ex)
 		{

@@ -136,7 +136,8 @@ public sealed class HomePage : ContentPage
 		View content;
 		try
 		{
-			content = panel.Spec.Create() as View ?? Problem($"{panel.PluginName}: the panel is not a phone view.");
+			var made = panel.Spec.Create();
+			content = made is Is2l.Host.IPanelProvider described ? PhonePanelAsk.ViewOf(panel, described) : made as View ?? Problem($"{panel.PluginName}: the panel is not a phone view.");
 		}
 		catch (Exception ex)
 		{

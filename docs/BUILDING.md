@@ -23,7 +23,7 @@ for. The Android build restores `Microsoft.Maui.Controls` 10.0.100 instead.
 |---|---|
 | `./build.sh desktop [<rid>]` | publishes the desktop frame, self-contained, to `artifacts/desktop/<rid>`. Without `<rid>` it picks this machine's: `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64` or `win-arm64` |
 | `./build.sh proof` | builds `tools/FrameProof`, packs the example and runs the frame's checks against it; exit code 0 only when every check holds |
-| `./build.sh example` | builds `plugins/examples/hello-panel` and packs it to `artifacts/plugins/example.hello-panel-1.0.0.is2lplug`; also packs `plugins/examples/hello-scripts` to `artifacts/plugins/example.hello-scripts-1.0.0.is2lplug` |
+| `./build.sh example` | builds `plugins/examples/hello-panel` and packs it to `artifacts/plugins/example.hello-panel-1.0.0.is2lplug`; also packs `plugins/examples/hello-scripts` to `artifacts/plugins/example.hello-scripts-1.0.0.is2lplug`, and builds and packs the `host-probe` and `described-panel` examples |
 | `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
 | `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
 | `./build.sh icon` | redraws `src/Desktop/Assets/icon.png` and `icon.ico` with `tools/icon/make_icon.py` |

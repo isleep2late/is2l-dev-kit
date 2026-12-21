@@ -26,7 +26,7 @@ public static class PluginHost2
 
 	public static IHostCapabilities Capabilities(string head, bool coreNative)
 	{
-		var offered = Caps.Frozen.Where(c => c != Caps.CoreNative || coreNative).Append(Is2l.Host.HostContract.Capability).Append(PanelPlacement.Capability);
+		var offered = Caps.Frozen.Where(c => c != Caps.CoreNative || coreNative).Append(Is2l.Host.HostContract.Capability).Append(PanelPlacement.Capability).Append(Is2l.Host.HostPanels.Capability).Concat(HostInfo.ProductCapabilities);
 		if (head != PluginApi.HeadDesktop)
 			offered = offered.Where(c => c != Caps.Process);
 		return new HostCapabilities(offered, coreNative);

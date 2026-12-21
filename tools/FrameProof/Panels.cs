@@ -1,0 +1,317 @@
+using Is2l.Host;
+using Isleep2late.Files.Services;
+using Isleep2late.Files.Services.Plugins;
+using Isleep2late.Plugins;
+
+namespace Isleep2late.Files.FrameProof;
+
+internal static class PanelProof
+{
+	private sealed class FakeView(string id, PanelNodeKind kind)
+	{
+		public readonly string Id = id;
+		public readonly PanelNodeKind Kind = kind;
+		public readonly List<FakeView> Children = [];
+		public string Text = "";
+		public bool Focused;
+		public string Typed = "";
+	}
+
+	private sealed class FakeDrawer : PanelDrawer<FakeView>
+	{
+		public readonly List<FakeView> Root = [];
+		public bool Fires;
+
+		protected override FakeView Make(PanelNode node) => new(node.Id, node.Kind);
+
+		protected override void Set(FakeView view, PanelNode node, PanelNode? was)
+		{
+			view.Text = node.Text;
+			if (node.Kind == PanelNodeKind.Entry && (was is null || was.Revision != node.Revision || was.Value != node.Value && !view.Focused))
+				view.Typed = node.Value ?? "";
+			if (node.Kind == PanelNodeKind.Switch && Fires)
+				Said(new PanelAct(node.Id, PanelActKind.Toggle) { On = node.On });
+		}
+
+		protected override void Insert(FakeView? parent, int index, FakeView child) => (parent?.Children ?? Root).Insert(index, child);
+
+		protected override void Remove(FakeView? parent, FakeView child)
+		{
+			child.Focused = false;
+			(parent?.Children ?? Root).Remove(child);
+		}
+
+		public string Shape => string.Join(",", Root.Select(Of));
+
+		private static string Of(FakeView v) => v.Id + (v.Children.Count == 0 ? "" : "(" + string.Join(",", v.Children.Select(Of)) + ")");
+	}
+
+	private sealed class NoAsk : IPanelAsk
+	{
+		public Task<bool> Confirm(string title, string text, string yes, string no) => Task.FromResult(false);
+
+		public Task<string?> Prompt(string title, string text, string initial) => Task.FromResult<string?>(null);
+
+		public Task<IReadOnlyList<IPanelFile>> PickFiles(string title, IReadOnlyList<string> patterns, bool many) => Task.FromResult<IReadOnlyList<IPanelFile>>([]);
+
+		public Task<string?> PickFolder(string title) => Task.FromResult<string?>(null);
+
+		public void Status(string line)
+		{
+		}
+	}
+
+	private sealed class Screen(Func<IReadOnlyList<PanelNode>> view, Func<PanelAct, Task>? act = null) : IPanelScreen
+	{
+		public bool Closed;
+
+		public IReadOnlyList<PanelNode> View() => view();
+
+		public Task ActAsync(PanelAct a, CancellationToken token) => act?.Invoke(a) ?? Task.CompletedTask;
+
+		public void Dispose() => Closed = true;
+	}
+
+	private sealed class Provider(Func<string, IPanelParts, IPanelScreen?> open) : IPanelProvider
+	{
+		public int Opens;
+
+		public int Contract => HostPanels.Contract;
+
+		public IPanelScreen? Open(string surface, IPanelParts parts)
+		{
+			Opens++;
+			return open(surface, parts);
+		}
+	}
+
+	private static PanelNode Text(string id, string text = "") => new(id, PanelNodeKind.Text) { Text = text.Length == 0 ? id : text };
+
+	private static Provider Says(string line, Func<PanelAct, Task>? act = null) =>
+		new((_, _) => new Screen(() => [Text("line", line), new PanelNode("press", PanelNodeKind.Button) { Text = "Press" }], act));
+
+	private static SlotOwner Who(string id, bool seeded) => new(id, id, "1.0.0", seeded, true, false, []);
+
+	private static bool Planted(string plant, Func<bool> check)
+	{
+		PluginHost2.ProofPlant = plant;
+		try
+		{
+			return check();
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+		finally
+		{
+			PluginHost2.ProofPlant = "";
+		}
+	}
+
+	private static int slots;
+
+	private static HostSlot<IPanelProvider> Slot(IPanelProvider? builtIn) => PluginSlots.Define(HostPanels.SlotOf("proof-" + ++slots), SlotTrust.Trusted, builtIn);
+
+	private static (PanelSurface Surface, List<string> Log, List<string> Drawn) Seat(HostSlot<IPanelProvider> slot, string surface = "section")
+	{
+		var log = new List<string>();
+		var drawn = new List<string>();
+		var made = new PanelSurface(slot, surface, new PanelHead("desktop", new NoAsk(), work => work()) { Log = log.Add }, tree => drawn.Add(string.Join("|", PanelTree.All(tree).Select(n => n.Text))));
+		return (made, log, drawn);
+	}
+
+	public static void Run(Action<bool, string> check)
+	{
+		check(PanelTree.Problem([Text("a"), new PanelNode("g", PanelNodeKind.Group) { Children = [Text("a")] }]) is { } twice && twice.Contains("used twice", StringComparison.Ordinal) && PanelTree.Problem([Text(" ")]) is not null && PanelTree.Problem([Text("a"), Text("b")]) is null,
+			"PN1 a described panel whose tree uses an id twice, or leaves one empty, is refused with the id");
+
+		PanelNode[] Tree(string status, bool extra) =>
+		[
+			Text("head"),
+			.. extra ? [Text("extra")] : Array.Empty<PanelNode>(),
+			new("row", PanelNodeKind.Row) { Children = [new("entry", PanelNodeKind.Entry) { Value = "kept" }, new("go", PanelNodeKind.Button) { Text = "Go" }] },
+			Text("status", status),
+		];
+		var equal = new FakeDrawer();
+		equal.Draw(Tree("one", false));
+		var (made, changes) = (equal.Made, equal.Changes);
+		equal.Draw(Tree("one", false));
+		check(made == 5 && equal.Made == made && equal.Changes == changes, $"PN2 drawing an equal tree again makes no view and no change ({made} views made once, {equal.Changes - changes} changes the second time)");
+
+		var focusLine = "";
+		bool Focus()
+		{
+			var d = new FakeDrawer();
+			d.Draw(Tree("one", false));
+			var entry = d.ViewOf("entry")!;
+			entry.Focused = true;
+			entry.Typed = "half a wor";
+			d.Draw(Tree("two", true));
+			d.Draw(Tree("three", false));
+			var same = ReferenceEquals(entry, d.ViewOf("entry")) && entry is { Focused: true, Typed: "half a wor" };
+			focusLine = $"{d.Shape}, {d.ViewOf("status")!.Text}, typed \"{d.ViewOf("entry")!.Typed}\"";
+			return same && d.Shape == "head,row(entry,go),status" && d.ViewOf("status")!.Text == "three";
+		}
+		var focus = Focus();
+		var focusReal = focusLine;
+		check(focus && !Planted("panel-rebuild-all", Focus), $"PN3 a focused entry keeps its view and the text being typed while lines around it come, go and change ({focusReal}) (plant: every draw makes all views again, and the check fails)");
+
+		var fired = 0;
+		bool Quiet()
+		{
+			fired = 0;
+			var d = new FakeDrawer { Fires = true, Act = _ => fired++ };
+			d.Draw([new PanelNode("s", PanelNodeKind.Switch) { On = false }]);
+			d.Draw([new PanelNode("s", PanelNodeKind.Switch) { On = true }]);
+			return fired == 0;
+		}
+		check(Quiet() && !Planted("panel-self-firing", Quiet), "PN4 setting a switch from the tree raises no act (plant: the guard is off, and the check fails)");
+
+		var moves = new FakeDrawer();
+		moves.Draw([Text("a"), Text("b"), Text("c")]);
+		var b = moves.ViewOf("b");
+		moves.Draw([Text("c"), Text("b"), Text("d")]);
+		var snap = new FakeDrawer();
+		snap.Draw([new PanelNode("s", PanelNodeKind.Switch) { On = true }]);
+		var before = snap.Changes;
+		snap.Touch("s");
+		snap.Draw([new PanelNode("s", PanelNodeKind.Switch) { On = true }]);
+		check(moves.Shape == "c,b,d" && ReferenceEquals(b, moves.ViewOf("b")) && moves.ViewOf("a") is null && snap.Changes == before + 1, $"PN5 lines are moved by id without being made again ({moves.Shape}), and a control the user changed is set back when the tree still says the old value");
+
+		var strange = new PanelNode("later", (PanelNodeKind) 90) { Text = "from a later contract" };
+		check(!FakeDrawer.Known(strange.Kind) && PanelTree.Print([strange]) == "90 later \"from a later contract\"\n", "PN6 a node of a kind this host does not know prints its text");
+
+		var nullLine = "";
+		bool NextOnNull()
+		{
+			var slot = Slot(Says("built-in"));
+			using var only = PluginSlots.Fill(Who("user.partial", false), slot.Name, new Provider((s, _) => s == "page" ? new Screen(() => [Text("line", "user page")]) : null));
+			using var seeded = PluginSlots.Fill(Who("seed.whole", true), slot.Name, Says("seed"));
+			var (section, _, a) = Seat(slot);
+			var (page, _, p) = Seat(slot, "page");
+			section.DrawNow();
+			page.DrawNow();
+			nullLine = $"section: {a[^1]}, page: {p[^1]}";
+			return a[^1] == "seed|Press" && p[^1] == "user page" && slot.Fillers.All(f => f.Fault is null);
+		}
+		var nullOk = NextOnNull();
+		var nullReal = nullLine;
+		check(nullOk && !Planted("panel-null-blank", NextOnNull), $"PN7 a provider that has no screen for a surface is passed over without a fault: the next one draws it ({nullReal}) (plant: the surface stays blank, and the check fails)");
+
+		string Fall(IPanelProvider bad)
+		{
+			var slot = Slot(Says("built-in"));
+			using var filled = PluginSlots.Fill(Who("seed.bad", true), slot.Name, bad);
+			var (surface, log, drawn) = Seat(slot);
+			surface.DrawNow();
+			surface.DrawNow();
+			return $"{drawn[^1]}; {log.Count(l => l.Contains(" failed ", StringComparison.Ordinal))} line; {log[^1][(log[^1].LastIndexOf(':') + 2)..]}; faulted {slot.Fillers[0].Fault is not null}";
+		}
+		const string Fell = "built-in|Press; 1 line; drawn by the built-in one; faulted True";
+		var opens = Fall(new Provider((_, _) => throw new InvalidOperationException("no")));
+		var views = Fall(new Provider((_, _) => new Screen(() => throw new InvalidOperationException("no"))));
+		var doubled = Fall(new Provider((_, _) => new Screen(() => [Text("x"), Text("x")])));
+		check(opens == Fell && views == Fell && doubled == Fell, $"PN8 a provider that throws while it opens, throws while it describes itself or uses an id twice is set aside until restart with one failure line, the built-in copy draws, and the log names who drew ({opens})");
+
+		var guardLine = "";
+		bool Guarded()
+		{
+			var slot = Slot(new Provider((_, _) => new Screen(() => throw new InvalidOperationException("the copy fails"))));
+			var (surface, _, drawn) = Seat(slot);
+			surface.DrawNow();
+			guardLine = drawn[^1];
+			var slot2 = Slot(new Provider((_, _) => throw new InvalidOperationException("the copy does not open")));
+			var (surface2, _, drawn2) = Seat(slot2);
+			surface2.DrawNow();
+			return drawn[^1].Contains("the copy fails", StringComparison.Ordinal) && drawn2[^1].Contains("the copy does not open", StringComparison.Ordinal) && surface.Last is [{ Id: PanelSurface.FaultId }];
+		}
+		var guarded = Guarded();
+		var guardReal = guardLine;
+		check(guarded && !Planted("panel-builtin-unguarded", Guarded), $"PN9 when the built-in copy fails too, its place shows one line with the reason and nothing is thrown ({guardReal}) (plant: the built-in copy is not guarded, and the check fails)");
+
+		var runs = 0;
+		var actLine = "";
+		bool Once()
+		{
+			runs = 0;
+			var slot = Slot(Says("built-in"));
+			using var filled = PluginSlots.Fill(Who("seed.acts", true), slot.Name, Says("seed", _ => { runs++; throw new IOException("the download stopped"); }));
+			var (surface, _, drawn) = Seat(slot);
+			surface.DrawNow();
+			surface.ActAsync(new PanelAct("press", PanelActKind.Press)).GetAwaiter().GetResult();
+			actLine = $"{runs} run; {drawn[^1]}";
+			return runs == 1 && drawn[^1].Contains("the download stopped", StringComparison.Ordinal) && drawn[^1].EndsWith("seed|Press", StringComparison.Ordinal) && slot.Fillers[0].Fault is null;
+		}
+		var once = Once();
+		var onceReal = actLine;
+		check(once && !Planted("panel-act-retried", Once), $"PN10 an act that throws runs once: the reason is shown above the panel, the add-on keeps its place and nothing is tried again ({onceReal}) (plant: the act is tried again, and the check fails)");
+
+		runs = 0;
+		{
+			var slot = Slot(Says("built-in", _ => { runs++; return Task.CompletedTask; }));
+			using var filled = PluginSlots.Fill(Who("seed.old", true), slot.Name, Says("seed", _ => throw new MissingMethodException("gone")));
+			var (surface, _, drawn) = Seat(slot);
+			surface.DrawNow();
+			surface.ActAsync(new PanelAct("press", PanelActKind.Press)).GetAwaiter().GetResult();
+			check(runs == 0 && slot.Fillers[0].Fault is not null && drawn[^1].EndsWith("built-in|Press", StringComparison.Ordinal) && drawn[^1].Contains("gone", StringComparison.Ordinal), $"PN11 an act that fails to bind to the host sets the add-on aside; the built-in copy draws and does not run the act ({drawn[^1]})");
+		}
+
+		{
+			var gate = new TaskCompletionSource();
+			var ran = new List<string>();
+			var slot = Slot(new Provider((_, _) => new Screen(() => [new("long", PanelNodeKind.Button), new("other", PanelNodeKind.Button), new("stop", PanelNodeKind.Button) { Overlaps = true }, new("off", PanelNodeKind.Button) { Enabled = false }],
+				a => { ran.Add(a.Id); if (a.Id == "stop") gate.SetResult(); return a.Id == "long" ? gate.Task : Task.CompletedTask; })));
+			var (surface, _, _) = Seat(slot);
+			surface.DrawNow();
+			var first = surface.ActAsync(new PanelAct("long", PanelActKind.Press));
+			surface.ActAsync(new PanelAct("other", PanelActKind.Press)).GetAwaiter().GetResult();
+			surface.ActAsync(new PanelAct("off", PanelActKind.Press)).GetAwaiter().GetResult();
+			surface.ActAsync(new PanelAct("absent", PanelActKind.Press)).GetAwaiter().GetResult();
+			surface.ActAsync(new PanelAct("stop", PanelActKind.Press)).GetAwaiter().GetResult();
+			first.GetAwaiter().GetResult();
+			check(ran.SequenceEqual(["long", "stop"]) && !surface.Busy, $"PN12 one act at a time: while one runs only a control marked as overlapping gets through, and a disabled or unknown control never does (ran: {string.Join(", ", ran)})");
+		}
+
+		{
+			var work = new Queue<Action>();
+			var looks = 0;
+			IPanelParts? held = null;
+			var screen = new Screen(() => { looks++; return [Text("a")]; });
+			var slot = Slot(new Provider((_, parts) => { held = parts; return screen; }));
+			var surface = new PanelSurface(slot, "section", new PanelHead("desktop", new NoAsk(), work.Enqueue), _ => { });
+			surface.DrawNow();
+			for (var i = 0; i < 20; i++)
+				held!.Changed();
+			var queued = work.Count;
+			while (work.TryDequeue(out var next))
+				next();
+			var merged = looks == 2 && queued == 1;
+			surface.Visible = false;
+			held!.Changed();
+			var still = work.Count == 0;
+			surface.Visible = true;
+			var back = work.Count == 1;
+			surface.Dispose();
+			work.Dequeue()();
+			check(merged && still && back && looks == 2 && screen.Closed, "PN13 twenty changes in one turn make one new description, a hidden surface waits until it is shown, and a closed one is never asked again");
+		}
+
+		{
+			var slot = Slot(Says("built-in"));
+			var (surface, _, drawn) = Seat(slot);
+			surface.DrawNow();
+			var filled = PluginSlots.Fill(Who("seed.late", true), slot.Name, Says("seed"));
+			surface.DrawNow();
+			var late = drawn[^1];
+			filled.Dispose();
+			surface.DrawNow();
+			check(late == "seed|Press" && drawn[^1] == "built-in|Press", $"PN14 an add-on that fills the slot after the panel was drawn takes the place at the next draw, and the built-in copy returns when it goes ({late}, then {drawn[^1]})");
+		}
+
+		var caps = PluginHost2.Capabilities(PluginApi.HeadDesktop, true);
+		var (asks, said) = PluginManifest.Parse("{\"schema\":\"is2l-plugin/2\",\"id\":\"proof.product\",\"name\":\"Product add-on\",\"version\":\"1.0.0\",\"kind\":\"panel\",\"api\":2,\"frame\":\"1.0.6\",\"heads\":[\"desktop\"],\"requires\":{\"capabilities\":[\"host/1\",\"panel/1\",\"files.ports/1\"]},\"assembly\":\"P.dll\",\"files\":[{\"path\":\"P.dll\",\"sha256\":\"" + new string('0', 64) + "\"}]}");
+		var refused = asks is null ? said : PluginHost2.Admit(asks, SignatureCheck.None, PluginApi.HeadDesktop, true);
+		check(caps.Offered.Contains(HostPanels.Capability) && HostInfo.ProductCapabilities.Length == 0 && refused is not null && refused.EndsWith("does not offer files.ports/1", StringComparison.Ordinal), $"PN15 the frame offers {HostPanels.Capability}, and an add-on that needs a product's own ports is refused in the bare kit with the reason ({refused})");
+	}
+}

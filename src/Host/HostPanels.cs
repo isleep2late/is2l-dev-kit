@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Is2l.Host;
+
+public static class HostPanels
+{
+	public const int Contract = 1;
+
+	public const string Capability = "panel/1";
+
+	public const string OwnSurface = "panel";
+
+	public static string SlotOf(string row) => "host.panel." + row;
+}
+
+public interface IPanelProvider
+{
+	int Contract { get; }
+
+	IPanelScreen? Open(string surface, IPanelParts parts);
+}
+
+public interface IPanelParts
+{
+	string Head { get; }
+
+	IPanelAsk Ask { get; }
+
+	T? Port<T>() where T : class;
+
+	bool Has(string feature);
+
+	void Changed();
+}
+
+public interface IPanelScreen : IDisposable
+{
+	IReadOnlyList<PanelNode> View();
+
+	Task ActAsync(PanelAct act, CancellationToken token);
+}
+
+public enum PanelActKind
+{
+	Press,
+	Toggle,
+	Commit,
+	Choose,
+}
+
+public sealed record PanelAct(string Id, PanelActKind Kind)
+{
+	public bool On { get; init; }
+
+	public string? Text { get; init; }
+
+	public int Index { get; init; } = -1;
+}
+
+public enum PanelNodeKind
+{
+	Group,
+	Card,
+	Row,
+	Wrap,
+	Heading,
+	Text,
+	Switch,
+	Check,
+	Button,
+	Picker,
+	Entry,
+	Progress,
+	Fold,
+}
+
+public enum PanelInk
+{
+	Text,
+	Dim,
+	Head,
+	Accent,
+	Good,
+	Warn,
+}
+
+public enum PanelTextSize
+{
+	Tiny,
+	Small,
+	Body,
+	Title,
+}
+
+public enum PanelRole
+{
+	Plain,
+	Primary,
+	Positive,
+	Danger,
+}
+
+public sealed record PanelNode(string Id, PanelNodeKind Kind)
+{
+	public string Text { get; init; } = "";
+
+	public string? Tip { get; init; }
+
+	public PanelInk Ink { get; init; }
+
+	public PanelTextSize Size { get; init; }
+
+	public PanelRole Role { get; init; }
+
+	public bool Bold { get; init; }
+
+	public bool Selectable { get; init; }
+
+	public bool Enabled { get; init; } = true;
+
+	public bool Overlaps { get; init; }
+
+	public bool On { get; init; }
+
+	public int Index { get; init; } = -1;
+
+	public double? Part { get; init; }
+
+	public string? Value { get; init; }
+
+	public string? Hint { get; init; }
+
+	public int Revision { get; init; }
+
+	public double Weight { get; init; }
+
+	public IReadOnlyList<string> Choices { get; init; } = [];
+
+	public IReadOnlyList<PanelNode> Children { get; init; } = [];
+}
+
+public interface IPanelFile
+{
+	string Name { get; }
+
+	long? Length { get; }
+
+	Task<Stream> OpenAsync(CancellationToken token);
+}
+
+public interface IPanelAsk
+{
+	Task<bool> Confirm(string title, string text, string yes, string no);
+
+	Task<string?> Prompt(string title, string text, string initial);
+
+	Task<IReadOnlyList<IPanelFile>> PickFiles(string title, IReadOnlyList<string> patterns, bool many);
+
+	Task<string?> PickFolder(string title);
+
+	void Status(string line);
+}

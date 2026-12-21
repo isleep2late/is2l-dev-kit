@@ -201,6 +201,24 @@ Hosts that offer `view/1.1` read this key; older hosts ignore it and put the pan
 `view/1.1` in `requires` only for this. A plug-in can check `context.Has("view/1.1")` to know whether its place was
 honoured.
 
+### A panel the app draws for you
+
+`PanelSpec.Create` may return an `Is2l.Host.IPanelProvider` instead of a toolkit view. The panel then describes
+itself as a list of `PanelNode` records and each head draws them with its own controls, so one assembly serves the
+desktop and the phone. The manifest asks for the `panel/1` capability next to `host/1`.
+
+- `Open("panel", parts)` returns an `IPanelScreen`; return null for a surface name you do not draw.
+- `View()` returns the whole tree. Every node has an id that is unique in the tree and stays the same between calls;
+  the host changes only what differs, so focus and half-typed text survive a redraw.
+- `ActAsync` receives each press, toggle, choice and committed text. While one runs, further acts are dropped unless
+  their node sets `Overlaps`. Call `parts.Changed()` when something changes outside an act.
+- `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.
+- An `Entry` keeps what the user types; raise its `Revision` to put a new `Value` into it.
+- An exception from `Open` or `View` puts one reason line in the panel's place; the app keeps running.
+
+`plugins/examples/described-panel` is a complete example. An app built on the kit draws the same nodes in its own
+rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.
+
 ## 7. Build and pack
 
 For the example, from the repository root:
