@@ -57,6 +57,18 @@ public static class PanelInputs
 		return digits.Length > 2 && Marked(digits) && digits[2..].All(char.IsAsciiHexDigit) ? digits[2..] : null;
 	}
 
+	private static string Bare(PanelNode node, string added)
+	{
+		if (Digits(node, added) is { } digits)
+			return digits;
+		if (node.Input == PanelInput.Text || node.Lines > 1 && node.Input != PanelInput.Number || PluginHost2.ProofPlant == "panel-paste-blanks-kept")
+			return added;
+		if (node.Input == PanelInput.Url)
+			return node.MaxLength > 0 ? added.Trim() : added.Trim().Split('\r', '\n')[0];
+		var bare = string.Concat(added.Where(c => !char.IsWhiteSpace(c)));
+		return Allows(node, bare) ? bare : added;
+	}
+
 	private static bool Replaced(PanelNode node, string was, string now, int head, int tail) => was.Length > head + tail && Clean(node, now[..head]).Length == 0 && PluginHost2.ProofPlant != "panel-replaced-in-part";
 
 	private static int Upto(PanelNode node, string front, string whole) => Math.Min(whole.Length, node.Input == PanelInput.Hex ? Clean(node, front).Length : front.TrimStart().Length);
@@ -74,18 +86,22 @@ public static class PanelInputs
 
 	private static (string Text, int Caret)? Plainer(PanelNode node, string was, string now)
 	{
-		if (node.Input != PanelInput.Hex)
+		if (node.Input == PanelInput.Text)
 			return null;
 		var (head, tail) = Around(was, now);
 		var several = now.Length - head - tail > 1;
-		if (head > 0 && was[head - 1] == '0' && now[head..^tail] is ['x' or 'X', ..])
-			head--;
-		if (several && now[head..^tail].Trim() is ['0', 'x' or 'X'])
-			tail = 0;
+		if (node.Input == PanelInput.Hex)
+		{
+			if (head > 0 && was[head - 1] == '0' && now[head..^tail] is ['x' or 'X', ..])
+				head--;
+			if (several && now[head..^tail].Trim() is ['0', 'x' or 'X'])
+				tail = 0;
+		}
 		var added = now[head..^tail];
+		var bare = several || node.Lines <= 1 ? Bare(node, added) : added;
 		var all = Replaced(node, was, now, head, tail);
-		if (Digits(node, added) is { } digits)
-			return (now[..head] + digits + now[^tail..], head + digits.Length + (all ? tail : 0));
+		if (bare != added)
+			return (now[..head] + bare + now[^tail..], head + bare.Length + (all ? tail : 0));
 		return several && Digits(node, now) is { } whole ? (whole, all ? whole.Length : Clean(node, now[..^tail]).Length) : null;
 	}
 
@@ -116,8 +132,8 @@ public static class PanelInputs
 	{
 		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
 		var guess = PluginHost2.ProofPlant == "panel-paste-place-guessed";
-		if (!guess && Digits(node, added) is { } digits)
-			added = digits;
+		if (!guess)
+			added = Bare(node, added);
 		added = added.ReplaceLineEndings(node.Lines > 1 && PluginHost2.ProofPlant != "panel-paste-lines-joined" ? "\n" : " ");
 		var (head, tail) = (text[..from], text[to..]);
 		if (guess)

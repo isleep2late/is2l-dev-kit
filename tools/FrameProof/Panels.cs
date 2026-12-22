@@ -1338,6 +1338,24 @@ internal static class PanelProof
 		real = line;
 		check(faults && !Planted("panel-entry-unguarded", Faults), $"PN63 a fault while an entry takes a key or a text is said in the log and ends nothing, and the entry goes on ({real}) (plant: the fault goes through, and the check fails)");
 
+		bool Blanks()
+		{
+			PanelNode count = new("n", PanelNodeKind.Entry) { Input = PanelInput.Number, MaxLength = 4 };
+			string One(PanelNode node, string text, int from, int to, string added)
+			{
+				var (now, at) = PanelInputs.Pasted(node, text, from, to, added);
+				var (low, high) = (Math.Min(from, to), Math.Max(from, to));
+				var phone = PanelInputs.Shorter(node, text, text[..low] + added + text[high..]);
+				return ($"{now} {at}" + (phone == (now, at) ? "" : $" phone {phone}")).Replace("\n", "/", StringComparison.Ordinal);
+			}
+			line = string.Join(" | ", One(count, "", 0, 0, " 12"), One(count with { MaxLength = 0 }, "57", 1, 1, "12\r\n"), One(count, "9", 0, 1, "1 2"), One(count, "", 0, 0, " 1 234 5"), One(count with { Lines = 2 }, "", 0, 0, "12\n"),
+				One(address, "", 0, 0, "02 02 42"), One(url, "http://", 7, 7, " a.b\r\n"), One(url with { MaxLength = 12 }, "", 0, 0, "\thttp://a.b "), One(url, "", 0, 0, "http://a.b\nhttp://c.d"));
+			return line == "12 2 | 5127 3 | 12 2 | 1234 4 | 12 2 | 020242 6 | http://a.b 10 | http://a.b 10 | http://a.b 10";
+		}
+		var blanks = Blanks();
+		real = line;
+		check(blanks && !Planted("panel-paste-blanks-kept", Blanks), $"PN64 blanks and line ends around or in a pasted number, and around a pasted address, are gone at once, as a pasted 0x is ({real}) (plant: they stay, and the check fails)");
+
 		bool Ends()
 		{
 			PanelNode many = url with { MaxLength = 60, Lines = 3 };
