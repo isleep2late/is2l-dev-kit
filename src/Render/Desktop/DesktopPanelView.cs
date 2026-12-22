@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -199,9 +200,36 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			safely(() => Show(Text ?? "", (Text ?? "").Length));
 		}
 
-		protected override void OnKeyDown(KeyEventArgs e) => Safely(e, () => base.OnKeyDown(e));
+		private TextPresenter? words;
 
-		protected override void OnTextInput(TextInputEventArgs e) => Safely(e, () => base.OnTextInput(e));
+		private void Settle()
+		{
+			if (SelectionStart != SelectionEnd || words is not { PreeditText: null or "" })
+				return;
+			CaretIndex = SelectionEnd;
+			words.MoveCaretToTextPosition(SelectionEnd);
+		}
+
+		protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+		{
+			base.OnApplyTemplate(e);
+			words = e.NameScope.Find<TextPresenter>("PART_TextPresenter");
+		}
+
+		protected override void OnKeyDown(KeyEventArgs e) => Safely(e, () =>
+		{
+			if (e.Key is Key.Home or Key.End && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+				SelectionStart = SelectionEnd;
+			if (e.Key is Key.Home or Key.End or Key.Left or Key.Right or Key.Back or Key.Delete)
+				Settle();
+			base.OnKeyDown(e);
+		});
+
+		protected override void OnTextInput(TextInputEventArgs e) => Safely(e, () =>
+		{
+			Settle();
+			base.OnTextInput(e);
+		});
 	}
 
 	private Control Steps(string id)
@@ -827,14 +855,14 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		var field = (Field) view;
 		field.Text = text;
 		if (field.IsFocused)
-			field.CaretIndex = text.Length;
+			field.CaretIndex = field.SelectionStart = field.SelectionEnd = text.Length;
 	}
 
 	protected override void Put(Control view, string text, int caret)
 	{
 		var field = (Field) view;
 		field.Text = text;
-		field.CaretIndex = caret;
+		field.CaretIndex = field.SelectionStart = field.SelectionEnd = caret;
 	}
 
 	protected override void After(int milliseconds, Action work) => DispatcherTimer.RunOnce(work, TimeSpan.FromMilliseconds(milliseconds));
