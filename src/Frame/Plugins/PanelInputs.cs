@@ -17,7 +17,7 @@ public static class PanelInputs
 
 	public static bool Allows(PanelNode node, string typed) => node.Input switch
 	{
-		PanelInput.Number => typed.All(c => char.IsAsciiDigit(c) || c == '-' && node.Min is null or < 0 || c is '.' or ',' && (PluginHost2.ProofPlant != "panel-point-swallowed" || Fractions(node))),
+		PanelInput.Number => typed.All(c => char.IsAsciiDigit(c) || c == '-' && (PluginHost2.ProofPlant != "panel-minus-swallowed" || node.Min is null or < 0) || c is '.' or ',' && (PluginHost2.ProofPlant != "panel-point-swallowed" || Fractions(node))),
 		PanelInput.Hex => typed.All(char.IsAsciiHexDigit),
 		PanelInput.Url => !typed.Any(char.IsWhiteSpace),
 		_ => true,

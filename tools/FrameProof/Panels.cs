@@ -947,6 +947,26 @@ internal static class PanelProof
 		real = line;
 		check(points && !Planted("panel-point-swallowed", Points) && PanelInputs.Nudge(number, "2.75", true) == "6", $"PN45 a number entry with only whole limits and a whole step takes whole numbers: a number typed with a point or a comma goes back and is never read without it; an entry without limits and step, or with a fraction in one of them, takes fractions ({real}) (plant: the point is swallowed while typing, and the check fails)");
 
+		bool Minus()
+		{
+			string One(PanelNode node, string text, bool typed)
+			{
+				var desk = new Desk(() => [node with { Value = "8" }]);
+				var now = "";
+				foreach (var key in typed ? text.Select(c => c.ToString()) : [text])
+					if (!typed || PanelInputs.Takes(node, now, now.Length, now.Length, key))
+						desk.Drawer.Type(node.Id, now += key);
+				desk.Drawer.Commit(node.Id);
+				return desk.Drawer.ViewOf(node.Id)!.Typed;
+			}
+			PanelNode[] kinds = [number with { Min = 1 }, number with { Min = 0 }, number, part, part with { Min = 0.5 }, new("f", PanelNodeKind.Entry) { Input = PanelInput.Number }];
+			line = string.Join(" | ", new[] { "-7", "7-7", "-" }.Select(text => string.Join(" ", kinds.Select(n => (One(n, text, true), One(n, text, false)) is var (typed, pasted) && typed == pasted ? typed : $"typed {typed} pasted {pasted}"))));
+			return line == "1 0 -6 0 0.5 -7 | 8 8 8 8 8 8 | 8 8 8 8 8 8";
+		}
+		var minus = Minus();
+		real = line;
+		check(minus && !Planted("panel-minus-swallowed", Minus), $"PN53 a number with a minus sign means the same typed and pasted: it is brought to the least number the entry takes, and is never read without its sign ({real}) (plant: the sign is swallowed while typing, and the check fails)");
+
 		static PanelNode[] Search(string value = "a", int? after = 200) => [new("find", PanelNodeKind.Entry) { Value = value, LiveAfter = after }, new("lines", PanelNodeKind.Entry) { Lines = 4 }];
 		var quick = new Desk(() => Search());
 		quick.Drawer.Type("find", "ab");
