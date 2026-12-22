@@ -42,6 +42,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		Spacing = 6;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
+		drawer.Log = line => Surface.Log(line);
 		drawer.Down = () =>
 		{
 			var hold = Surface.Hold();
@@ -621,15 +622,15 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				field.TextColor = Ui.Text;
 				field.BackgroundColor = Ui.Surface;
 				field.PlaceholderColor = Ui.Muted;
-				field.TextChanged += (_, e) => Typed(id, e.NewTextValue ?? "");
+				field.TextChanged += (_, e) => Safely(id, () => Typed(id, e.NewTextValue ?? ""));
 				if (one is not null)
 					one.Completed += (_, _) =>
 					{
 						NextAction();
-						Commit(id);
+						Safely(id, () => Commit(id));
 						NextAction();
 					};
-				field.Unfocused += (_, _) => Left(id);
+				field.Unfocused += (_, _) => Safely(id, () => Left(id));
 				Escapes(field, id);
 				return one is not null && node.Step is not null ? new StepLine(one, up => Nudge(id, up)) : field;
 			}

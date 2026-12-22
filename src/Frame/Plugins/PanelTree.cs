@@ -315,6 +315,22 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	public Func<PanelNode, bool>? Keeps { get; set; }
 
+	public Action<string>? Log { get; set; }
+
+	public bool Safely(string id, Action work)
+	{
+		try
+		{
+			work();
+			return true;
+		}
+		catch (Exception ex) when (PluginHost2.ProofPlant != "panel-entry-unguarded")
+		{
+			Log?.Invoke($"the entry {id} could not take a key or a text ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+			return false;
+		}
+	}
+
 	public bool Setting => setting > 0;
 
 	public int Made { get; private set; }
@@ -471,7 +487,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 		if (Setting || !typing.TryGetValue(id, out var entry) || entry.Text == text)
 			return;
-		if (PanelInputs.Shorter(entry.Node, entry.Text, text, placed) is var (shorter, caret))
+		if ((!placed || PluginHost2.ProofPlant == "panel-entry-rewritten-inside") && PanelInputs.Shorter(entry.Node, entry.Text, text) is var (shorter, caret))
 		{
 			var before = entry.Text;
 			Write(ViewOf(id), entry, shorter, caret);

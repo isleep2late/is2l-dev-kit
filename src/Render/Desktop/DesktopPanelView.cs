@@ -55,6 +55,7 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Spacing = 4;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
+		drawer.Log = line => Surface.Log(line);
 		AddHandler(PointerPressedEvent, (_, _) =>
 		{
 			drawer.NextAction();
@@ -165,11 +166,42 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		}
 	}
 
-	private sealed class Field : TextBox
+	private sealed class Field(Func<Action, bool> safely) : TextBox
 	{
 		protected override Type StyleKeyOverride => typeof(TextBox);
 
 		public PanelNode Node = null!;
+
+		public void Show(string text, int caret)
+		{
+			SelectAll();
+			SelectedText = text;
+			CaretIndex = caret;
+		}
+
+		public bool Takes(string typed)
+		{
+			var (text, from, to) = (Text ?? "", SelectionStart, SelectionEnd);
+			if (!PanelInputs.Takes(Node, text, from, to, typed))
+				return false;
+			if (!PanelInputs.TooLong(Node, text, from, to, typed))
+				return true;
+			var (next, caret) = PanelInputs.Pasted(Node, text, from, to, typed);
+			Show(next, caret);
+			return false;
+		}
+
+		public void Safely(RoutedEventArgs e, Action work)
+		{
+			if (safely(work))
+				return;
+			e.Handled = true;
+			safely(() => Show(Text ?? "", (Text ?? "").Length));
+		}
+
+		protected override void OnKeyDown(KeyEventArgs e) => Safely(e, () => base.OnKeyDown(e));
+
+		protected override void OnTextInput(TextInputEventArgs e) => Safely(e, () => base.OnTextInput(e));
 	}
 
 	private Control Steps(string id)
@@ -608,7 +640,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Entry:
 			{
-				var field = new Field { Node = node, NewLine = "\n" };
+				var field = new Field(work => Safely(id, work)) { Node = node, NewLine = "\n" };
 				if (node.Lines > 1)
 				{
 					field.AcceptsReturn = true;
@@ -621,16 +653,19 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				field.PropertyChanged += (_, e) =>
 				{
 					if (e.Property == TextBox.TextProperty)
-						Typed(id, field.Text ?? "", true);
+						Safely(id, () => Typed(id, field.Text ?? "", true));
 				};
-				field.LostFocus += (_, _) => Left(id);
-				field.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+				field.LostFocus += (_, _) => Safely(id, () => Left(id));
+				field.AddHandler(InputElement.KeyDownEvent, (_, e) => field.Safely(e, () =>
 				{
 					switch (e.Key)
 					{
 						case Key.Enter when !field.AcceptsReturn || e.KeyModifiers.HasFlag(KeyModifiers.Control):
 							Commit(id);
 							e.Handled = field.AcceptsReturn;
+							break;
+						case Key.Enter:
+							e.Handled = !field.Takes(field.NewLine);
 							break;
 						case Key.Escape:
 							e.Handled = Cancel(id);
@@ -640,7 +675,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 							e.Handled = true;
 							break;
 					}
-				}, RoutingStrategies.Tunnel);
+				}), RoutingStrategies.Tunnel);
 				field.PastingFromClipboard += async (_, e) =>
 				{
 					if (field.Node.Input != PanelInput.Hex && field.Node.MaxLength <= 0 || PanelInputs.BoxLimit(field.Node) > 0 || TopLevel.GetTopLevel(field)?.Clipboard is not { } clipboard)
@@ -657,12 +692,13 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 					}
 					if (string.IsNullOrEmpty(added))
 						return;
-					var (text, caret) = PanelInputs.Pasted(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, added);
-					field.SelectAll();
-					field.SelectedText = text;
-					field.CaretIndex = caret;
+					field.Safely(e, () =>
+					{
+						var (text, caret) = PanelInputs.Pasted(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, added);
+						field.Show(text, caret);
+					});
 				};
-				field.AddHandler(InputElement.TextInputEvent, (_, e) => e.Handled = e.Text is { } typed && !PanelInputs.Takes(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, typed), RoutingStrategies.Tunnel);
+				field.AddHandler(InputElement.TextInputEvent, (_, e) => field.Safely(e, () => e.Handled = e.Text is { } typed && !field.Takes(typed)), RoutingStrategies.Tunnel);
 				return field;
 			}
 			case PanelNodeKind.List or PanelNodeKind.Table:

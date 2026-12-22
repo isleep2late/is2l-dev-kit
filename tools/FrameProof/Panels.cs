@@ -44,7 +44,16 @@ internal static class PanelProof
 
 		protected override void Fill(FakeView view, PanelNode node) => (view.Items, view.Index, view.Filled) = (node.Choices, PanelTree.Chosen(node), view.Filled + 1);
 
-		protected override void Put(FakeView view, string text) => view.Typed = text;
+		public int Puts;
+		public bool Broken;
+
+		protected override void Put(FakeView view, string text)
+		{
+			if (Broken)
+				throw new ArgumentOutOfRangeException("length");
+			Puts++;
+			view.Typed = text;
+		}
 
 		protected override long Now => Clock;
 
@@ -472,6 +481,71 @@ internal static class PanelProof
 		public TaskCompletionSource Slow(string id) => Gates[id] = new TaskCompletionSource();
 
 		public string Said => string.Join(", ", Ran);
+	}
+
+	private sealed class Box(FakeDrawer drawer, PanelNode node)
+	{
+		public int At;
+		public int From;
+		public int Inside;
+		public int Beyond;
+		private readonly Stack<(string Text, int At)> back = [];
+
+		public string Text => drawer.ViewOf(node.Id)!.Typed;
+
+		private void Change(string text, int at)
+		{
+			back.Push((Text, At));
+			Take(text, at);
+		}
+
+		private void Take(string text, int at)
+		{
+			drawer.ViewOf(node.Id)!.Typed = text;
+			var puts = drawer.Puts;
+			drawer.Typed(node.Id, text, true);
+			Inside += drawer.Puts == puts ? 0 : 1;
+			Beyond += at <= Text.Length ? 0 : 1;
+			At = From = Math.Min(at, Text.Length);
+		}
+
+		public void Letter(string key)
+		{
+			if (key == "\n" && node.Lines <= 1 || !PanelInputs.Takes(node, Text, From, At, key))
+				return;
+			var (low, high) = (Math.Min(From, At), Math.Max(From, At));
+			if (PanelInputs.TooLong(node, Text, From, At, key))
+				Paste(key);
+			else if (PanelInputs.BoxLimit(node) is var most && (most == 0 || Text.Length - (high - low) < most))
+				Change(Text[..low] + key + Text[high..], low + key.Length);
+		}
+
+		public void Paste(string text)
+		{
+			var (next, at) = PanelInputs.Pasted(node, Text, From, At, text);
+			Change(next, at);
+		}
+
+		public void Erase(bool behind)
+		{
+			var (low, high) = (Math.Min(From, At), Math.Max(From, At));
+			if (low == high)
+				(low, high) = behind ? (low, Math.Min(Text.Length, high + 1)) : (Math.Max(0, low - 1), high);
+			if (low < high)
+				Change(Text[..low] + Text[high..], low);
+		}
+
+		public void Undo()
+		{
+			if (back.TryPop(out var last))
+				Take(last.Text, last.At);
+		}
+
+		public void Settled()
+		{
+			back.Clear();
+			At = From = Text.Length;
+		}
 	}
 
 	private static void Before(System.Text.StringBuilder text, IReadOnlyList<PanelNode> tree, int depth)
@@ -1136,7 +1210,133 @@ internal static class PanelProof
 		}
 		var guessed = Guessed();
 		real = line;
-		check(guessed && !Planted("panel-paste-mark-kept", Guessed) && PanelInputs.Shorter(address, "1f", "0x12", true) is null, $"PN61 where only the text before and after a paste is known, 0x goes too, and the caret stands at the end of the part that changed ({real}) (plant: the 0x stays, and the check fails)");
+		check(guessed && !Planted("panel-paste-mark-kept", Guessed), $"PN61 where only the text before and after a paste is known, 0x goes too, and the caret stands at the end of the part that changed ({real}) (plant: the 0x stays, and the check fails)");
+
+		bool Keys()
+		{
+			PanelNode[] kinds = [address, hex with { MaxLength = 0 }, address with { LiveAfter = 60 }, address with { Lines = 2 }, new("n", PanelNodeKind.Entry) { Input = PanelInput.Number, MaxLength = 4 }, url with { MaxLength = 9 }, url with { MaxLength = 9, Lines = 2 }, brief with { MaxLength = 5 }];
+			var (inside, beyond, wrong, told) = (0, 0, 0, 0);
+			var first = "";
+			var random = new Random(62);
+			foreach (var kind in kinds)
+			{
+				var value = "7";
+				var desk = new Desk(() => [kind with { Value = value }]);
+				desk.Does = act => value = act.Text ?? value;
+				var box = new Box(desk.Drawer, kind);
+				box.Settled();
+				var (text, at, from, committed) = ("7", 1, 1, "7");
+				var before = new Stack<(string, int)>();
+				string Plain(string raw) => kind.Input switch
+				{
+					PanelInput.Text => raw,
+					PanelInput.Hex => string.Concat(raw.Split(' ', '\n')) is var digits && digits.StartsWith("0x", StringComparison.Ordinal) ? digits[2..] : digits,
+					_ => raw.Trim(),
+				};
+				void Letter(string key)
+				{
+					var (low, high) = (Math.Min(from, at), Math.Max(from, at));
+					var next = text[..low] + key + text[high..];
+					var fine = kind.Input switch { PanelInput.Hex => key == "\n" ? kind.Lines > 1 : key != "x" ? "0123456789ab".Contains(key) : next.StartsWith("0x", StringComparison.Ordinal) && !next[2..].Contains('x'), PanelInput.Number => "0123456789".Contains(key), _ => key != "\n" || kind.Lines > 1 };
+					var most = kind.MaxLength;
+					if (!fine || most > 0 && next.Length > text.Length && (kind.Input == PanelInput.Text ? next : Plain(next)).Length > most)
+						return;
+					before.Push((text, at));
+					var tight = most > 0 && next.Length > text.Length && next.Length > most;
+					var end = low + 1;
+					(text, at) = tight ? (Plain(next), Math.Min(Plain(next).Length, kind.Input == PanelInput.Hex ? Plain(next[..end]).Length : next[..end].TrimStart().Length)) : (next, end);
+					from = at;
+				}
+				for (var i = 0; i < 4000; i++)
+				{
+					var key = "0123456789abxxx<<<<>lrLRhez!\n"[random.Next(29)];
+					switch (key)
+					{
+						case '<' or '>':
+						{
+							box.Erase(key == '>');
+							var (low, high) = (Math.Min(from, at), Math.Max(from, at));
+							if (low == high)
+								(low, high) = key == '>' ? (low, Math.Min(text.Length, high + 1)) : (Math.Max(0, low - 1), high);
+							if (low < high)
+							{
+								before.Push((text, at));
+								(text, at, from) = (text[..low] + text[high..], low, low);
+							}
+							break;
+						}
+						case 'l' or 'r' or 'L' or 'R' or 'h' or 'e':
+							at = key switch { 'h' => 0, 'e' => text.Length, 'l' or 'L' => Math.Max(0, at - 1), _ => Math.Min(text.Length, at + 1) };
+							from = key is 'L' or 'R' ? from : at;
+							(box.At, box.From) = (at, from);
+							break;
+						case 'z':
+							box.Undo();
+							if (before.TryPop(out var last))
+								(text, at, from) = (last.Item1, last.Item2, last.Item2);
+							break;
+						case '!' when random.Next(3) == 0:
+							desk.Drawer.Wait(100);
+							desk.Drawer.Commit(kind.Id);
+							var fit = Plain(text) is var plain && kind.Input == PanelInput.Hex && (plain.Contains('x') || plain.Length == 0 && text.Trim().Length > 0) ? committed : plain;
+							told += value == fit ? 0 : 1;
+							committed = fit;
+							(text, at, from) = (fit, fit.Length, fit.Length);
+							before.Clear();
+							box.Settled();
+							break;
+						default:
+							if (key is '!')
+								break;
+							box.Letter(key.ToString());
+							Letter(key.ToString());
+							break;
+					}
+					if (box.Text == text && box.At == at)
+						continue;
+					wrong++;
+					if (first.Length == 0)
+						first = $", first in {kind.Input} {kind.MaxLength} after {key}: \"{box.Text}\" {box.At}, not \"{text}\" {at}";
+					(text, at, from) = (box.Text, box.At, box.From);
+				}
+				inside += box.Inside;
+				beyond += box.Beyond;
+			}
+			line = $"32000 random keys in 8 entries: {inside} rewritten inside the change, {beyond} carets behind the end, {wrong} other texts or carets, {told} other committed values{first}";
+			return line == "32000 random keys in 8 entries: 0 rewritten inside the change, 0 carets behind the end, 0 other texts or carets, 0 other committed values";
+		}
+		var keys = Keys();
+		real = line;
+		string Seventh(PanelNode node, string text, string key)
+		{
+			var desk = new Desk(() => [node with { Value = "" }]);
+			var box = new Box(desk.Drawer, node);
+			foreach (var letter in text)
+				box.Letter(letter.ToString());
+			box.Letter(key);
+			var typed = $"{box.Text} {box.At}";
+			box.Erase(false);
+			return $"{typed} {box.Text}";
+		}
+		var seventh = $"{Seventh(address, "0x020242", "8")} | {Seventh(address with { Lines = 2 }, "02024284", "\n")}";
+		check(keys && seventh == "0202428 7 020242 | 02024284 8 0202428" && !Planted("panel-entry-rewritten-inside", Keys), $"PN62 while a box is changing its own text the text is never replaced: a letter that needs the 0x or the blanks gone to fit is put in by the panel beforehand, with the caret behind it ({real}; {seventh}) (plant: the text is replaced inside the box's own change, and the check fails)");
+
+		bool Faults()
+		{
+			var desk = new Desk(() => [address with { Value = "7" }]);
+			var said = "";
+			desk.Drawer.Log = text => said = text;
+			desk.Drawer.Broken = true;
+			var ended = desk.Drawer.Safely("h", () => desk.Drawer.Typed("h", "0x1f"));
+			desk.Drawer.Broken = false;
+			var next = desk.Drawer.Safely("h", () => desk.Drawer.Typed("h", "2f"));
+			desk.Drawer.Commit("h");
+			line = $"{ended} {next} {desk.Said}: {said}";
+			return !ended && next && desk.Said == "h=2f" && said.StartsWith("the entry h could not take a key or a text (ArgumentOutOfRangeException: ", StringComparison.Ordinal);
+		}
+		var faults = Faults();
+		real = line;
+		check(faults && !Planted("panel-entry-unguarded", Faults), $"PN63 a fault while an entry takes a key or a text is said in the log and ends nothing, and the entry goes on ({real}) (plant: the fault goes through, and the check fails)");
 
 		bool Ends()
 		{

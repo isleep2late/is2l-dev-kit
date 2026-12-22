@@ -85,6 +85,8 @@ public sealed class PanelSurface : IDisposable
 		Redraw();
 	}
 
+	public void Log(string line) => head.Log?.Invoke($"{slot.Name} {Name}: {line}");
+
 	public IPanelProvider? Provider => provider;
 
 	public IReadOnlyList<PanelNode> Last => last;

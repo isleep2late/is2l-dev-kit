@@ -41,10 +41,13 @@ public static class PanelInputs
 	{
 		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
 		var next = text[..from] + typed + text[to..];
-		if (!Allows(node, typed) && !(node.Input == PanelInput.Hex && Marked(next) && next[2..].All(char.IsAsciiHexDigit)))
+		if (!Allows(node, typed) && !(typed == "\n" && node.Lines > 1) && !(node.Input == PanelInput.Hex && Marked(next) && next[2..].All(char.IsAsciiHexDigit)))
 			return false;
 		return node.MaxLength <= 0 || BoxLimit(node) > 0 || next.Length <= text.Length || Clean(node, next).Length <= node.MaxLength;
 	}
+
+	public static bool TooLong(PanelNode node, string text, int from, int to, string typed) =>
+		node.MaxLength > 0 && BoxLimit(node) == 0 && PluginHost2.ProofPlant != "panel-entry-rewritten-inside" && typed.Length > Math.Abs(from - to) && text.Length - Math.Abs(from - to) + typed.Length > node.MaxLength;
 
 	private static string? Digits(PanelNode node, string added)
 	{
@@ -81,9 +84,9 @@ public static class PanelInputs
 		return several && Digits(node, now) is { } whole ? (whole, Clean(node, now[..^tail]).Length) : null;
 	}
 
-	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now, bool placed = false)
+	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now)
 	{
-		if (!placed && Plainer(node, was, now) is var (plain, at))
+		if (Plainer(node, was, now) is var (plain, at))
 			return Shorter(node, was, plain) ?? (plain, at);
 		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || now.Length <= node.MaxLength)
 			return null;
