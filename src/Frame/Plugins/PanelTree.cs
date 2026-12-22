@@ -73,12 +73,14 @@ public static class PanelTree
 
 		private PanelNode Own(PanelNode node, int depth)
 		{
-			if (node.Children.Count + node.Choices.Count + node.Rows.Count + node.Columns.Count == 0)
+			if (PluginHost2.ProofPlant == "panel-empty-shared" ? node.Children.Count + node.Choices.Count + node.Rows.Count + node.Columns.Count == 0 : None(node.Children) && None(node.Choices) && None(node.Rows) && None(node.Columns))
 				return node;
 			var own = node with { Choices = Copy(node.Choices), Columns = Copy(node.Columns), Rows = Copy(node.Rows, row => row with { Cells = Copy(row.Cells) }) };
 			Problem ??= PanelRows.Problem(own);
 			return own with { Children = Nodes(node.Children, depth + 1) };
 		}
+
+		private static bool None<T>(IReadOnlyList<T> list) => list is T[] { Length: 0 };
 
 		private IReadOnlyList<T> Copy<T>(IReadOnlyList<T> from, Func<T, T>? each = null)
 		{

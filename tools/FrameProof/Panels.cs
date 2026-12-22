@@ -1208,6 +1208,36 @@ internal static class PanelProof
 		real = line;
 		check(inPlace && !Planted("panel-lists-shared", InPlace), $"PN49 an add-on may keep one list and change it in place: the choices, rows, cells and children that are drawn are copies, so every change is seen at the next draw, and the row chosen from a picker is the one that was shown, plain or searched ({real}) (plant: the add-on's own lists are used, and the check fails)");
 
+		bool FromNone()
+		{
+			var said = new List<string>();
+			foreach (var search in new[] { false, true })
+			{
+				var choices = new List<string>();
+				var rows = new List<PanelLine>();
+				var columns = new List<PanelColumn>();
+				var children = new List<PanelNode>();
+				var desk = new Desk(() => [new("pick", PanelNodeKind.Picker) { Choices = choices, Search = search }, new("table", PanelNodeKind.Table) { Rows = rows, Columns = columns }, new("group", PanelNodeKind.Group) { Children = children }]);
+				var changes = desk.Drawer.Changes;
+				choices.Add("first");
+				rows.Add(new("r", "row"));
+				children.Add(Text("in"));
+				var last = desk.Surface.Last;
+				said.Add($"{last[0].Choices.Count} {last[1].Rows.Count} {last[2].Children.Count}");
+				desk.Surface.DrawNow();
+				said.Add($"{desk.Drawer.ViewOf("pick")!.Items.Count} {desk.Drawer.ViewOf("group")!.Children.Count}, {desk.Drawer.Changes - changes} changes");
+				changes = desk.Drawer.Changes;
+				columns.Add(new("Name"));
+				desk.Surface.DrawNow();
+				said.Add($"{desk.Drawer.Changes - changes} change");
+			}
+			line = string.Join("; ", said);
+			return line == "0 0 0; 1 1, 3 changes; 1 change; 0 0 0; 1 1, 3 changes; 1 change";
+		}
+		var fromNone = FromNone();
+		real = line;
+		check(fromNone && !Planted("panel-empty-shared", FromNone), $"PN55 a list that is empty when it is first described and is filled in place later is seen too: the choices, the rows, the columns and the children are drawn at the next draw ({real}) (plant: an empty list is not copied, and the check fails)");
+
 		var filled = new List<string>();
 		var filling = new FakeDrawer { Act = a => filled.Add(a.Kind.ToString()) };
 		filling.Draw(Pick([], -1, "birch", true));
