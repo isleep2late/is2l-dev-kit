@@ -31,6 +31,8 @@ public sealed class EveryKindScreen : IPanelScreen
 	private string link = "https://example.org/";
 	private string story = "";
 	private string live = "";
+	private string? taken;
+	private string? ticket;
 	private string drafted = "";
 	private string? row;
 	private double amount = 5;
@@ -40,6 +42,7 @@ public sealed class EveryKindScreen : IPanelScreen
 	private bool allowed = true;
 	private bool follow = true;
 	private bool refresh = true;
+	private bool late;
 
 	public EveryKindScreen(IPanelParts parts)
 	{
@@ -99,10 +102,14 @@ public sealed class EveryKindScreen : IPanelScreen
 		new("link", PanelNodeKind.Entry) { Input = PanelInput.Url, Value = link, Size = PanelTextSize.Body },
 		new("live", PanelNodeKind.Entry) { Hint = "Told while you type", LiveAfter = 300, Value = "", Size = PanelTextSize.Body },
 		Say("live.text", live.Length == 0 ? "Nothing typed." : $"{live.Length} letters so far."),
+		new("late", PanelNodeKind.Check) { Text = "Answer to typing a second late", On = late, Size = PanelTextSize.Body },
+		new("take", PanelNodeKind.Button) { Text = "Take what is typed", Size = PanelTextSize.Body },
+		Say("take.text", taken is null ? "Nothing taken." : $"Taken: {taken}."),
 		new("story", PanelNodeKind.Entry) { Hint = "Several lines", Lines = 4, Value = story, Size = PanelTextSize.Body },
 		Mark("pickers", "Pickers"),
 		new("layout", PanelNodeKind.Picker) { Text = "A layout", Choices = ["Plain", "Wide", "Tall"], Index = layout, Size = PanelTextSize.Body },
 		new("color", PanelNodeKind.Picker) { Text = "A colour", Choices = Colors, Value = color, Search = true, Size = PanelTextSize.Body },
+		new("ticket", PanelNodeKind.Picker) { Text = "A ticket, a new one every two seconds", Choices = Enumerable.Range(ticks / 8, 20).Reverse().Select(i => "Ticket " + i).ToList(), Value = ticket, Search = true, Hint = "A ticket", Size = PanelTextSize.Body },
 		new("place", PanelNodeKind.Picker) { Text = "A place", Choices = found, Value = place, FillOnOpen = true, Hint = "Looking for places…", Size = PanelTextSize.Body },
 		Mark("group", "A group that can be disabled"),
 		new("allowed", PanelNodeKind.Switch) { Text = "Allow the controls below", On = allowed, Size = PanelTextSize.Body },
@@ -169,7 +176,18 @@ public sealed class EveryKindScreen : IPanelScreen
 				link = act.Text ?? "";
 				break;
 			case "live":
+				if (act.Kind == PanelActKind.Edit && late)
+					await Task.Delay(1000, token);
 				live = act.Text ?? "";
+				break;
+			case "late":
+				late = act.On;
+				break;
+			case "take":
+				taken = live;
+				break;
+			case "ticket":
+				ticket = act.Text;
 				break;
 			case "story":
 				story = act.Text ?? "";
