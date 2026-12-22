@@ -1559,13 +1559,33 @@ internal static class PanelProof
 					drawer.Type(node.Id, drawer.ViewOf(node.Id)!.Typed + key);
 				return drawer.ViewOf(node.Id)!.Typed;
 			}
+			string Words(PanelNode node, string start, string keys, bool ends = false)
+			{
+				var drawer = new FakeDrawer();
+				drawer.Draw([node with { Value = start }]);
+				var (word, shown) = ("", 0);
+				string Send(string sent, bool composing)
+				{
+					var text = drawer.ViewOf(node.Id)!.Typed;
+					var stays = drawer.Keys(node.Id, text, text.Length - shown, text.Length, sent, composing) ?? [];
+					var kept = string.Concat(sent.Where((_, i) => stays[i]));
+					drawer.Type(node.Id, text[..^shown] + kept);
+					return kept;
+				}
+				foreach (var key in keys)
+					shown = Send(word += key, true).Length;
+				if (ends)
+					Send(word, false);
+				return drawer.ViewOf(node.Id)!.Typed;
+			}
+			var words = string.Join(" ", Words(address, "", "zg1hq2xk"), Words(address, "1F40", "zg1hq2xk"), Words(address, "", "0x1fg"), Words(address, "", "zg1hq2", true), Words(number, "", "1a2"), Words(url, "", "a.b"), Words(address with { Input = PanelInput.Text }, "", "zg1"));
 			string Mid(string was, string now) => PanelInputs.Shorter(address, was, now) is var (text, caret) ? $"{text},{caret}" : "-";
-			line = string.Join(" | ", One(address, "zg1hq2xk"), One(address, "0x1fg"), One(address, "0x0202428"), One(number, "1a2"), One(part, "2.7b5"), One(url, "a b"), One(url with { Input = PanelInput.Text }, "zg 1"), Mid("1F40", "1Fz40"), Mid("1F40", "1z0"), Mid("1F40", "1F"), Mid("1F40", "zz1F40"));
-			return line == "12 | 0x1f | 0202428 | 12 | 2.75 | ab | zg 1 | 1F40,2 | 1F40,3 | - | -";
+			line = string.Join(" | ", One(address, "zg1hq2xk"), One(address, "0x1fg"), One(address, "0x0202428"), One(number, "1a2"), One(part, "2.7b5"), One(url, "a b"), One(url with { Input = PanelInput.Text }, "zg 1"), Mid("1F40", "1Fz40"), Mid("1F40", "1z0"), Mid("1F40", "1F"), Mid("1F40", "zz1F40"), words, string.Concat(PanelInputs.Keys(address, "", 0, 0, "zz1F", false).Select(s => s ? "y" : "n")));
+			return line == "12 | 0x1f | 0202428 | 12 | 2.75 | ab | zg 1 | 1F40,2 | 1F40,3 | - | - | 12 1F4012 0x1f 12 12 a.b zg1 | yyyy";
 		}
 		var letters = Letters();
 		real = line;
-		check(letters && !Planted("panel-letter-kept", Letters), $"PN68 where the box takes every key, as on Android, a typed letter that cannot belong to the input is taken out again and the caret stays; 0x can be typed, and pasted text is judged when it is committed ({real}) (plant: the letter stays, and the check fails)");
+		check(letters && !Planted("panel-letter-kept", Letters) && !Planted("panel-word-kept", Letters), $"PN68 where the box takes every key, as on Android, a typed letter that cannot belong to the input is taken out again and the caret stays, also when the keyboard sends the whole word again with every key; 0x can be typed, and pasted text is judged when it is committed ({real}) (plants: the letter stays; the word sent again stays; both times the check fails)");
 
 		bool Rests()
 		{

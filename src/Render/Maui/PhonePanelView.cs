@@ -184,6 +184,26 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		_ => null,
 	};
 
+#if ANDROID
+	private sealed class KeysFilter(Func<string, int, int, string, bool, bool[]?> stays) : Java.Lang.Object, Android.Text.IInputFilter
+	{
+		public Java.Lang.ICharSequence? FilterFormatted(Java.Lang.ICharSequence? source, int start, int end, Android.Text.ISpanned? dest, int dstart, int dend)
+		{
+			if (source is null || end <= start)
+				return null;
+			var keys = source.ToString()![start..end];
+			var composing = source is Android.Text.ISpannable spans && Android.Views.InputMethods.BaseInputConnection.GetComposingSpanStart(spans) >= 0;
+			if (stays(dest?.ToString() ?? "", dstart, dend, keys, composing) is not { } kept || kept.All(k => k))
+				return null;
+			var left = new Android.Text.SpannableStringBuilder(source, start, end);
+			for (var i = kept.Length - 1; i >= 0; i--)
+				if (!kept[i])
+					left.Delete(i, i + 1);
+			return left;
+		}
+	}
+#endif
+
 	private static Keyboard KeysOf(PanelInput input) => input switch
 	{
 		PanelInput.Number => Keyboard.Numeric,
@@ -199,6 +219,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		{
 			if (field.Handler?.PlatformView is Android.Views.View box)
 				box.KeyPress += (_, e) => e.Handled = e.KeyCode == Android.Views.Keycode.Escape && e.Event?.Action == Android.Views.KeyEventActions.Down && Cancel(id);
+			if (field.Handler?.PlatformView is Android.Widget.TextView words)
+				words.SetFilters([.. words.GetFilters() ?? [], new KeysFilter((text, from, to, keys, composing) => Keys(id, text, from, to, keys, composing))]);
 		};
 #endif
 	}

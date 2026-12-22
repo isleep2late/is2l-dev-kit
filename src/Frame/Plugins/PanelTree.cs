@@ -483,6 +483,9 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	public string? TypedIn(string id) => typing.TryGetValue(id, out var entry) ? entry.Text : null;
 
+	public bool[]? Keys(string id, string text, int from, int to, string keys, bool composing) =>
+		Setting || !typing.TryGetValue(id, out var entry) ? null : PanelInputs.Keys(entry.Node, text, from, to, keys, composing);
+
 	public void Typed(string id, string text, bool placed = false)
 	{
 		if (Setting || !typing.TryGetValue(id, out var entry) || entry.Text == text)

@@ -105,6 +105,23 @@ public static class PanelInputs
 		return several && Digits(node, now) is { } whole ? (whole, all ? whole.Length : Clean(node, now[..^tail]).Length) : null;
 	}
 
+	public static bool[] Keys(PanelNode node, string text, int from, int to, string keys, bool composing)
+	{
+		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
+		var free = node with { MaxLength = 0 };
+		var (head, tail, kept) = (text[..from], text[to..], "");
+		var stays = keys.Select(_ => true).ToArray();
+		if (node.Input == PanelInput.Text || PluginHost2.ProofPlant == "panel-word-kept")
+			return stays;
+		for (var i = 0; i < keys.Length; i++)
+		{
+			stays[i] = char.IsWhiteSpace(keys[i]) || Takes(free, head + kept + tail, from + kept.Length, from + kept.Length, keys[i].ToString());
+			if (stays[i])
+				kept += keys[i];
+		}
+		return composing || keys.Length == 1 || from < to && kept == text[from..to] ? stays : keys.Select(_ => true).ToArray();
+	}
+
 	private static bool Refused(PanelNode node, string was, string now, out int caret)
 	{
 		var (head, tail) = Around(was, now);
