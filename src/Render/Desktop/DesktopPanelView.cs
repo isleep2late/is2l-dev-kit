@@ -385,6 +385,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		private double[] widths = [];
 		private bool pinned = true;
 		private bool scrolling;
+		private bool own;
 
 		public readonly ListBox List;
 
@@ -405,12 +406,17 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			body.Children.Add(List);
 			across = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = body };
 			Child = across;
-			List.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) =>
+			List.AddHandler(ScrollViewer.ScrollChangedEvent, (_, e) =>
 			{
-				if (!scrolling && List.Scroll is { } now)
+				if (scrolling || List.Scroll is not { } now)
+					return;
+				if (pinned && e.OffsetDelta.Y >= 0 && (e.ExtentDelta.Y != 0 || e.ViewportDelta != default) && !PanelRows.AtEnd(now.Offset.Y, now.Viewport.Height, now.Extent.Height))
+					Settle(false);
+				else
 					pinned = PanelRows.AtEnd(now.Offset.Y, now.Viewport.Height, now.Extent.Height);
 			});
 			List.Loaded += (_, _) => Settle(true);
+			AddHandler(RequestBringIntoViewEvent, (_, e) => e.Handled |= own);
 		}
 
 		private bool Table => node.Kind == PanelNodeKind.Table;
@@ -532,8 +538,11 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			Dispatcher.UIThread.Post(() =>
 			{
 				scrolling = false;
-				if (to < rows.Count)
-					List.ScrollIntoView(node.Follow && pinned ? rows.Count - 1 : to);
+				if (to >= rows.Count)
+					return;
+				own = true;
+				List.ScrollIntoView(node.Follow && pinned ? rows.Count - 1 : to);
+				own = false;
 			}, DispatcherPriority.Loaded);
 		}
 	}
