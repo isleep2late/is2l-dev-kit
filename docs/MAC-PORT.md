@@ -8,7 +8,7 @@ Platform facts for the ports of the IS2L Dev Kit. One line per finished step, ne
 |---|---|
 | macOS arm64 | builds, runs, packages as a signed `.app` and a `.dmg` (ad-hoc signature) |
 | macOS x64 | not tried |
-| Windows x64 | not tried on this branch |
+| Windows x64 | cross-built and zipped on a Mac (`desktop win-x64`, `win-zip`); not started on Windows |
 | iOS | head project `src/iOS`; runs in the iPhone simulator; compiles, unsigned, for devices; not run on a device |
 
 ## Log
@@ -22,3 +22,4 @@ Platform facts for the ports of the IS2L Dev Kit. One line per finished step, ne
   another Mac (Gatekeeper), Developer ID signing and notarization, the Decompiler panel loading a file in the packaged
   app.
 - 2026-12-22: iOS head added in `src/iOS` (.NET iOS pack 26.5, Xcode 26.6): `./build.sh ios-sim` (Debug, interpreter, no trimming) and `./build.sh ios` (Release `ios-arm64`, unsigned, ahead-of-time compiled, framework trimmed) both compile. In the iPhone simulator (iOS 27.2) the app opens, shows the Plug-ins page and stores the desktop-only example plug-in without loading it. The loader refuses program code from a plug-in file on the iOS head. Not run on a device.
+- 2026-12-22: Windows package from a Mac: `./build.sh desktop win-x64` then `./build.sh win-zip` (new) make `artifacts/platforms/is2l-dev-kit-0.0.5-beta-win-x64.zip`. Cross-built on Apple Silicon; not started on Windows. No decompiler library in it (that needs a Windows or MinGW build of `native/sleigh`), not signed.

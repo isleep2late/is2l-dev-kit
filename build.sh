@@ -21,6 +21,8 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
        ./build.sh plugin-pack --trust-line <p256 key.pem> <name>
        ./build.sh icon                             regenerate src/Desktop/Assets/icon.png, icon.ico and icon.icns
+       ./build.sh win-zip [<rid>]                  after desktop <rid>: zip artifacts/desktop/<rid> (default win-x64) to
+                                                   artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip (unsigned; works on any system with python3)
        ./build.sh mac-app [<rid>]                  on a Mac, after desktop: make and sign artifacts/platforms/<rid>/IS2L Dev Kit.app (ad-hoc
                                                    signature unless IS2L_MAC_SIGN_ID names a Developer ID Application identity)
        ./build.sh mac-dmg [<rid>]                  on a Mac, after mac-app: make artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg
@@ -163,6 +165,28 @@ case "$cmd" in
 		;;
 	icon)
 		python3 "$ROOT/tools/icon/make_icon.py"
+		;;
+	win-zip)
+		rid="${1:-win-x64}"
+		case "$rid" in win-*) ;; *) echo "win-zip: the platform is win-x64 or win-arm64, not $rid" >&2; exit 2 ;; esac
+		src="$ROOT/artifacts/desktop/$rid"
+		[ -f "$src/is2l-dev-kit.exe" ] || { echo "win-zip: no $src/is2l-dev-kit.exe; run ./build.sh desktop $rid first" >&2; exit 2; }
+		version="$(sed -n 's:.*<KitVersion>\(.*\)</KitVersion>.*:\1:p' "$ROOT/Directory.Build.props" | head -1)"
+		[ -n "$version" ] || { echo "win-zip: no KitVersion in Directory.Build.props" >&2; exit 1; }
+		name="is2l-dev-kit-$version-$rid"
+		mkdir -p "$ROOT/artifacts/platforms"
+		rm -f "$ROOT/artifacts/platforms/$name.zip"
+		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" <<'PY'
+import os, sys, zipfile
+src, out, name = sys.argv[1:4]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for folder, dirs, files in os.walk(src):
+        dirs.sort()
+        for f in sorted(files):
+            full = os.path.join(folder, f)
+            z.write(full, name + "/" + os.path.relpath(full, src).replace(os.sep, "/"))
+PY
+		echo "win-zip: $ROOT/artifacts/platforms/$name.zip ($(wc -c < "$ROOT/artifacts/platforms/$name.zip" | tr -d ' ') bytes, unsigned, not run by this command)"
 		;;
 	mac-app)
 		rid="${1:-$(host_rid)}"

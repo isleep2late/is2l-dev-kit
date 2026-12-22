@@ -27,6 +27,7 @@ for. The Android and iOS builds restore `Microsoft.Maui.Controls` 10.0.100 inste
 | `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
 | `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
 | `./build.sh icon` | redraws `src/Desktop/Assets/icon.png`, `icon.ico` and `icon.icns` with `tools/icon/make_icon.py` |
+| `./build.sh win-zip [<rid>]` | after `desktop <rid>`: zips `artifacts/desktop/<rid>` (default `win-x64`) to `artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip`; unsigned |
 | `./build.sh mac-app [<rid>]` | on a Mac, after `desktop`: makes and signs `artifacts/platforms/<rid>/IS2L Dev Kit.app`; see macOS below |
 | `./build.sh mac-dmg [<rid>]` | on a Mac, after `mac-app`: makes `artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg` |
 | `./build.sh clean` | deletes `artifacts` and every `bin` and `obj` folder |
