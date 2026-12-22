@@ -39,9 +39,11 @@ public static class PanelRows
 
 	public static int Limit(PanelNode node) => node.Lines > 0 ? node.Lines : node.Rows.Count > LongList ? LongListLines : 0;
 
-	public static int Chosen(PanelNode node)
+	public static int Chosen(PanelNode node) => At(node, node.Value);
+
+	public static int At(PanelNode node, string? row)
 	{
-		if (node.Value is { } id)
+		if (row is { } id)
 			for (var i = 0; i < node.Rows.Count; i++)
 				if (node.Rows[i].Id == id)
 					return i;

@@ -88,6 +88,17 @@ public static class PanelTree
 		return last;
 	}
 
+	public static PanelAct? Placed(PanelAct act, PanelNode was, PanelNode now)
+	{
+		if (act.Kind != PanelActKind.Choose || PluginHost2.ProofPlant == "panel-row-old-place")
+			return act;
+		if (PanelRows.Has(now.Kind))
+			return act.Text is null ? act : PanelRows.At(now, act.Text) is >= 0 and var row ? act with { Index = row } : null;
+		if (was.Kind != now.Kind || act.Index < 0 || act.Index >= was.Choices.Count || SameChoices(was, now))
+			return act;
+		return Now(was.Choices, act.Index, now.Choices) is >= 0 and var choice ? act with { Index = choice, Text = now.Choices[choice] } : null;
+	}
+
 	public static IReadOnlyList<int> Matching(IReadOnlyList<string> choices, string query)
 	{
 		const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;

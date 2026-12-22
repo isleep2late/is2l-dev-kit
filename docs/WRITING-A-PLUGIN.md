@@ -268,7 +268,7 @@ is every running act that is neither an `Edit` nor its commit.
 |---|---|
 | what it waits for has ended | is made, once |
 | its commit fails, is replaced or cannot be given | is dropped |
-| its control is gone or disabled | is dropped |
+| its control is gone or disabled, or the row or choice it names is gone | is dropped |
 | another act of the user is given | is dropped |
 | another press is dropped, or an `Edit` fails | keeps waiting |
 | text committed earlier still waits | keeps waiting, the text comes first |
@@ -308,6 +308,8 @@ classes of its own, as the example does, because an older host does not have tho
 
 An open picker is not touched while the user chooses: changed choices are shown when it closes, and the row that was
 chosen is given with its place in the new list. The mouse wheel over a closed picker scrolls the panel.
+A row or a choice is always given with its place in the tree you described last, also when the press waited while a
+filter made the list shorter. If it is not in the list any more, nothing is given.
 `parts.ScrollTo("id")` scrolls to a node after the next draw; if a closed fold hides the node, it scrolls to the fold.
 The `Text` of a `List`, `Table` or `Panes` is only for a host that does not know the kind: it is printed in its place.
 

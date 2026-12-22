@@ -360,7 +360,15 @@ internal static class PanelProof
 		public Func<IReadOnlyList<PanelNode>> View;
 		public Action<PanelAct>? Does;
 
-		public Desk(Func<IReadOnlyList<PanelNode>> view)
+		private readonly Queue<Action> posts = [];
+
+		public void Turn()
+		{
+			while (posts.TryDequeue(out var next))
+				next();
+		}
+
+		public Desk(Func<IReadOnlyList<PanelNode>> view, bool queues = false)
 		{
 			View = view;
 			Surface = new PanelSurface(Slot(new Provider((_, _) => new Screen(() => View(), async a =>
@@ -369,7 +377,7 @@ internal static class PanelProof
 				Does?.Invoke(a);
 				if (Gates.TryGetValue(a.Id, out var gate))
 					await gate.Task;
-			}))), "section", new PanelHead("desktop", new NoAsk(), work => work()), Drawer.Draw);
+			}))), "section", new PanelHead("desktop", new NoAsk(), queues ? posts.Enqueue : work => work()), Drawer.Draw);
 			Drawer.Act = act => _ = Surface.ActAsync(act, Drawer.Action);
 			Drawer.Keeps = Surface.Keeps;
 			Surface.DrawNow();
@@ -771,6 +779,31 @@ internal static class PanelProof
 		check(table1 == "none: made/made, dropped/made, dropped/made; ended: made/made, waits/made, dropped/made; runs: waits/waits, waits/waits, dropped/waits; waits: waits/made, dropped/made; failed: dropped/dropped, dropped/dropped, dropped/dropped"
 			&& vanished == "name~ab, name=abc" && turned == vanished && left == "name~ab" && second == "name~ab, name=abc, go",
 			$"PN48 every case of the guide's table, for a press and for one that may overlap, by the state of its own commit and by what runs (nothing, a live change, another act): {table1}; a press whose control goes, is disabled or whose panel closes while it waits is dropped, and a second one that is dropped leaves it waiting");
+
+		bool Filtered()
+		{
+			string One(string id, int index, string text, bool slow)
+			{
+				string[] all = ["apple", "banana", "avocado"];
+				var filter = "";
+				IReadOnlyList<string> Now() => all.Where(a => a.StartsWith(filter, StringComparison.Ordinal)).ToList();
+				var desk = new Desk(() => [new("filter", PanelNodeKind.Entry) { Value = filter }, new("rows", PanelNodeKind.List) { Selectable = true, Rows = Now().Select(a => new PanelLine(a, a)).ToList() }, new("names", PanelNodeKind.Picker) { Choices = Now() }], true);
+				desk.Does = a => { if (a.Id == "filter") filter = a.Text!; else desk.Ran[^1] = $"{a.Index} {a.Text}"; };
+				var gate = slow ? desk.Slow("filter") : null;
+				desk.Drawer.Type("filter", "av");
+				desk.Drawer.NextAction();
+				desk.Drawer.Said(new PanelAct(id, PanelActKind.Choose) { Index = index, Text = text });
+				desk.Turn();
+				gate?.SetResult();
+				desk.Turn();
+				return desk.Said;
+			}
+			line = string.Join(" | ", new[] { "rows", "names" }.SelectMany(id => new[] { true, false }.SelectMany(slow => new[] { One(id, 2, "avocado", slow), One(id, 1, "banana", slow) })));
+			return line == "filter=av, 0 avocado | filter=av | filter=av, 0 avocado | filter=av | filter=av, 0 avocado | filter=av | filter=av, 0 avocado | filter=av";
+		}
+		var filtered = Filtered();
+		real = line;
+		check(filtered && !Planted("panel-row-old-place", Filtered), $"PN50 a row or a choice made while the typed filter shortens its list is given with its place in the new list, and one that is gone gives nothing ({real}) (plant: the old place is given, and the check fails)");
 
 		var twice3 = new Desk(() => Form());
 		var stored = "";

@@ -50,11 +50,13 @@ public sealed class PanelSurface : IDisposable
 	private int failed;
 	private int edits;
 	private PanelAct? press;
+	private PanelNode? pressNode;
 	private int pressAction;
 	private readonly Dictionary<string, string?> telling = new(StringComparer.Ordinal);
 	private string? trouble;
 	private string? sought;
 	private IReadOnlyList<PanelNode> last = [];
+	private IReadOnlyList<PanelNode> shown = [];
 
 	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value, string? Told);
 
@@ -121,9 +123,10 @@ public sealed class PanelSurface : IDisposable
 			return;
 		waiting = false;
 		last = Look();
+		shown = last;
 		draw(last);
-		if (Interlocked.Exchange(ref sought, null) is { } id && PanelTree.Shown(last, id) is { } shown)
-			Reveal?.Invoke(shown);
+		if (Interlocked.Exchange(ref sought, null) is { } id && PanelTree.Shown(last, id) is { } seen)
+			Reveal?.Invoke(seen);
 		if (late.Count > 0 && !Busy)
 			head.Post(() => _ = FollowAsync());
 	}
@@ -240,7 +243,7 @@ public sealed class PanelSurface : IDisposable
 
 	public Task ActAsync(PanelAct act, int action) => ActAsync(act, action, false);
 
-	private async Task ActAsync(PanelAct act, int action, bool waited)
+	private async Task ActAsync(PanelAct act, int action, bool waited, PanelNode? from = null)
 	{
 		if (disposed || screen is null || provider is null)
 			return;
@@ -251,12 +254,22 @@ public sealed class PanelSurface : IDisposable
 			Redraw();
 			return;
 		}
+		var was = from ?? PanelTree.Find(shown, act.Id);
 		if (!typed && action != 0 && action == committed && Volatile.Read(ref queued) != 0)
 			DrawNow();
 		if (PanelTree.Find(last, act.Id) is not { } node)
 		{
 			Redraw();
 			return;
+		}
+		if (was is not null && PanelTree.Placed(act, was, node) is var placed)
+		{
+			if (placed is null)
+			{
+				Redraw();
+				return;
+			}
+			(act, was) = (placed, node);
 		}
 		var usable = PanelTree.Usable(last, act.Id);
 		if (kept)
@@ -267,7 +280,7 @@ public sealed class PanelSurface : IDisposable
 		else if (usable && press is null && action != 0 && Follows(action, node) && PluginHost2.ProofPlant != "panel-press-lost"
 			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
 		{
-			(press, pressAction) = (act, action);
+			(press, pressAction, pressNode) = (act, action, was);
 			foreach (var (key, own) in late.Where(l => Own(l.Value)).ToList())
 			{
 				late.Remove(key);
@@ -374,7 +387,7 @@ public sealed class PanelSurface : IDisposable
 		if (press is not { } next || committing == pressAction || Busy && PanelTree.Find(last, next.Id) is not { Overlaps: true })
 			return;
 		press = null;
-		await ActAsync(next, 0);
+		await ActAsync(next, 0, false, pressNode);
 	}
 
 	private async Task<bool> RunAsync(PanelAct act)
