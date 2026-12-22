@@ -57,6 +57,10 @@ public static class PanelInputs
 		return digits.Length > 2 && Marked(digits) && digits[2..].All(char.IsAsciiHexDigit) ? digits[2..] : null;
 	}
 
+	private static bool Replaced(PanelNode node, string was, string now, int head, int tail) => was.Length > head + tail && Clean(node, now[..head]).Length == 0 && PluginHost2.ProofPlant != "panel-replaced-in-part";
+
+	private static int Upto(PanelNode node, string front, string whole) => Math.Min(whole.Length, node.Input == PanelInput.Hex ? Clean(node, front).Length : front.TrimStart().Length);
+
 	private static (int Head, int Tail) Around(string was, string now)
 	{
 		var head = 0;
@@ -79,23 +83,28 @@ public static class PanelInputs
 		if (several && now[head..^tail].Trim() is ['0', 'x' or 'X'])
 			tail = 0;
 		var added = now[head..^tail];
+		var all = Replaced(node, was, now, head, tail);
 		if (Digits(node, added) is { } digits)
-			return (now[..head] + digits + now[^tail..], head + digits.Length);
-		return several && Digits(node, now) is { } whole ? (whole, Clean(node, now[..^tail]).Length) : null;
+			return (now[..head] + digits + now[^tail..], head + digits.Length + (all ? tail : 0));
+		return several && Digits(node, now) is { } whole ? (whole, all ? whole.Length : Clean(node, now[..^tail]).Length) : null;
 	}
 
 	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now)
 	{
 		if (Plainer(node, was, now) is var (plain, at))
-			return Shorter(node, was, plain) ?? (plain, at);
+			return node.MaxLength > 0 && at > node.MaxLength && at == plain.Length && Clean(node, plain) == plain ? (Cut(node, plain), node.MaxLength) : Shorter(node, was, plain) ?? (plain, at);
 		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || now.Length <= node.MaxLength)
 			return null;
 		if (PluginHost2.ProofPlant == "panel-paste-cut-first")
 			return (Cut(node, now), node.MaxLength);
+		var (head, tail) = Around(was, now);
+		if (now.Length == head + tail)
+			return null;
+		if (Replaced(node, was, now, head, tail))
+			tail = 0;
 		var whole = Clean(node, now);
 		if (whole.Length <= node.MaxLength)
-			return (whole, whole.Length);
-		var (head, tail) = Around(was, now);
+			return (whole, Upto(node, now[..^tail], whole));
 		var added = Clean(node, now[head..^tail]);
 		var room = Math.Max(0, node.MaxLength - head - tail);
 		if (added.Length > room)
@@ -120,7 +129,7 @@ public static class PanelInputs
 			return (next, head.Length + added.Length);
 		var whole = Clean(node, next);
 		if (whole.Length <= node.MaxLength)
-			return (whole, Math.Min(whole.Length, node.Input == PanelInput.Hex ? Clean(node, head + added).Length : (head + added).TrimStart().Length));
+			return (whole, Upto(node, head + added, whole));
 		added = Clean(node, added);
 		var room = Math.Max(0, node.MaxLength - head.Length - tail.Length);
 		if (added.Length > room)

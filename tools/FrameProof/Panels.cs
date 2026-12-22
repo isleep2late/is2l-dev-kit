@@ -1202,15 +1202,15 @@ internal static class PanelProof
 		real = line;
 		check(place && !Planted("panel-paste-place-guessed", Place), $"PN60 what is typed after a paste stands right behind what was pasted, whatever was selected and also when the old and the new digits end alike, and no pasted 0x stays in the entry ({real}) (plant: the place is worked out from the two texts, and the check fails)");
 
-		var pairs = new[] { ("14", "0x02024"), ("14", "0x4284"), ("AB", "0x4284AB"), ("0", "0x420"), ("0", "0x1f"), ("A0", "A0x1f"), ("1234", "0x1234"), ("0x12", "0x1234"), ("01234", "0x1234"), ("1", "0x0202428455"), ("", "0x1f"), ("", "0x1"), ("DFB38F", "DF0x38F"), ("AB12", "AB0x12") };
+		var pairs = new[] { ("14", "0x02024"), ("14", "0x4284"), ("AB", "0x4284AB"), ("0", "0x420"), ("0", "0x1f"), ("A0", "A0x1f"), ("1234", "0x1234"), ("0x12", "0x1234"), ("01234", "0x1234"), ("1", "0x0202428455"), ("", "0x1f"), ("", "0x1"), ("DFB38F", "DF0x38F"), ("AB12", "AB0x12"), ("AA0A", "0x110A0A10AA"), ("1234", "0x1299999994"), ("0x14", "0x0224"), ("0x020242", "0x0420242"), ("0202428411", "202428411") };
 		bool Guessed()
 		{
 			line = string.Join(" ", pairs.Select(p => PanelInputs.Shorter(address, p.Item1, p.Item2) is var (text, caret) ? $"{text},{caret}" : "-"));
-			return line == "02024,4 4284,3 4284AB,4 420,3 1f,2 A1f,3 1234,4 1234,4 - 02024284,8 1f,2 1,1 DF38F,5 AB12,4";
+			return line == "02024,5 4284,4 4284AB,4 420,3 1f,2 A1f,3 1234,4 1234,4 - 02024284,8 1f,2 1,1 DF38F,5 AB12,4 110A0A10,8 12999999,8 0224,4 0420242,2 -";
 		}
 		var guessed = Guessed();
 		real = line;
-		check(guessed && !Planted("panel-paste-mark-kept", Guessed), $"PN61 where only the text before and after a paste is known, 0x goes too, and the caret stands at the end of the part that changed ({real}) (plant: the 0x stays, and the check fails)");
+		check(guessed && !Planted("panel-paste-mark-kept", Guessed) && !Planted("panel-replaced-in-part", Guessed), $"PN61 where only the text before and after a paste is known, 0x goes too; when something was taken away and nothing stands in front of the change, the whole text counts as replaced: the caret stands at its end and what is too long is cut there; otherwise the caret stands at the end of the part that changed ({real}) (plants: the 0x stays; the last digits count as kept; both times the check fails)");
 
 		bool Keys()
 		{
