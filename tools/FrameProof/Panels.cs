@@ -999,6 +999,27 @@ internal static class PanelProof
 			&& PanelInputs.Takes(address, "0", 1, 1, "x") && !PanelInputs.Takes(address, "10", 2, 2, "x") && PanelInputs.Takes(address, "0x0202428", 9, 9, "4") && !PanelInputs.Takes(address, "0x02024284", 10, 10, "4") && !PanelInputs.Takes(address, "02024284", 8, 8, "4") && PanelInputs.Takes(address, "02024284", 8, 7, "4"),
 			$"PN44 pasted text is cleaned of 0x and blanks before it is measured against the longest length, so an address keeps all its digits; what is still too long loses the end of what was added, and a digit typed into a full entry is not taken ({real}) (plant: the text is cut first, and the check fails)");
 
+		bool Marks()
+		{
+			string One(PanelNode node, string was, string now)
+			{
+				var desk = new Desk(() => [node with { Value = was }]);
+				desk.Drawer.Type(node.Id, now);
+				var shown = desk.Drawer.ViewOf(node.Id)!.Typed;
+				desk.Drawer.Commit(node.Id);
+				return desk.Said == $"{node.Id}={shown}" ? shown : $"{shown} ({desk.Said})";
+			}
+			PanelNode free = hex with { MaxLength = 0 };
+			var pastes = new[] { ("AB", 2, 2, "0x4284"), ("AB", 0, 0, "0x4284"), ("ABCD", 2, 2, " 0X 11\t"), ("A0", 1, 1, "0x42"), ("AB", 0, 2, "0x4284"), ("AB", 1, 1, "0xZZ"), ("ABCDEF", 6, 6, "0x4284") };
+			line = string.Join(" | ", new[] { address, free }.Select(n => string.Join(" ", pastes.Select(p => PanelInputs.Pasted(n, p.Item1, p.Item2, p.Item3, p.Item4)))))
+				+ " | " + string.Join(" ", One(address, "AB", "AB0x4284"), One(free, "AB", "0x4284AB"), One(address, "ABCD", "AB 0X11 CD"), One(address, "A0", "A0x420"), One(free, "A0", "0x42A0"), One(address, "ABCDEF", "ABCDEF0x4284"), One(address, "0", "0x"), One(address, "0x", "0x1"), One(address, "0x1", "0x1f"), One(address, "", "0x1f"));
+			return line == "(AB4284, 6) (4284AB, 4) (AB11CD, 4) (A420, 3) (0x4284, 6) (A0xZZB, 5) (ABCDEF42, 8) | (AB4284, 6) (4284AB, 4) (AB11CD, 4) (A420, 3) (0x4284, 6) (A0xZZB, 5) (ABCDEF4284, 10)"
+				+ " | AB4284 4284AB AB11CD A420 42A0 ABCDEF42 0x () 0x1 (h=1) 0x1f (h=1f) 0x1f (h=1f)";
+		}
+		var marks = Marks();
+		real = line;
+		check(marks && !Planted("panel-paste-mark-kept", Marks), $"PN57 hex digits with 0x in front that are pasted before, behind or into digits that stay lose the 0x at once, with and without a longest length; letters that are no digits are left as they are and go back ({real}) (plant: the 0x stays inside the digits, and the check fails)");
+
 		bool Ends()
 		{
 			PanelNode many = url with { MaxLength = 60, Lines = 3 };

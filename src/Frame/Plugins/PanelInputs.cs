@@ -46,8 +46,39 @@ public static class PanelInputs
 		return node.MaxLength <= 0 || BoxLimit(node) > 0 || next.Length <= text.Length || Clean(node, next).Length <= node.MaxLength;
 	}
 
+	private static string? Digits(PanelNode node, string added)
+	{
+		if (node.Input != PanelInput.Hex || PluginHost2.ProofPlant == "panel-paste-mark-kept")
+			return null;
+		var digits = string.Concat(added.Where(c => !char.IsWhiteSpace(c)));
+		return digits.Length > 2 && Marked(digits) && digits[2..].All(char.IsAsciiHexDigit) ? digits[2..] : null;
+	}
+
+	private static (int Head, int Tail) Around(string was, string now)
+	{
+		var head = 0;
+		while (head < was.Length && head < now.Length && was[head] == now[head])
+			head++;
+		var tail = 0;
+		while (tail < was.Length - head && tail < now.Length - head && was[^(tail + 1)] == now[^(tail + 1)])
+			tail++;
+		return (head, tail);
+	}
+
+	private static (string Text, int Caret)? Plainer(PanelNode node, string was, string now)
+	{
+		if (node.Input != PanelInput.Hex || was.Length == 0)
+			return null;
+		var (head, tail) = Around(was, now);
+		if (head > 0 && was[head - 1] == '0' && now[head..^tail] is ['x' or 'X', .., '0'])
+			(head, tail) = (head - 1, tail + 1);
+		return head + tail > 0 && Digits(node, now[head..^tail]) is { } digits ? (now[..head] + digits + now[^tail..], head + digits.Length) : null;
+	}
+
 	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now)
 	{
+		if (Plainer(node, was, now) is var (plain, at))
+			return Shorter(node, was, plain) ?? (plain, at);
 		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || now.Length <= node.MaxLength)
 			return null;
 		if (PluginHost2.ProofPlant == "panel-paste-cut-first")
@@ -55,12 +86,7 @@ public static class PanelInputs
 		var whole = Clean(node, now);
 		if (whole.Length <= node.MaxLength)
 			return (whole, whole.Length);
-		var head = 0;
-		while (head < was.Length && head < now.Length && was[head] == now[head])
-			head++;
-		var tail = 0;
-		while (tail < was.Length - head && tail < now.Length - head && was[^(tail + 1)] == now[^(tail + 1)])
-			tail++;
+		var (head, tail) = Around(was, now);
 		var added = Clean(node, now[head..^tail]);
 		var room = Math.Max(0, node.MaxLength - head - tail);
 		if (added.Length > room)
@@ -71,6 +97,8 @@ public static class PanelInputs
 	public static (string Text, int Caret) Pasted(PanelNode node, string text, int from, int to, string added)
 	{
 		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
+		if (to - from < text.Length && Digits(node, added) is { } digits)
+			added = digits;
 		added = added.ReplaceLineEndings(node.Lines > 1 && PluginHost2.ProofPlant != "panel-paste-lines-joined" ? "\n" : " ");
 		var next = text[..from] + added + text[to..];
 		return Shorter(node, text, next) ?? (next, from + added.Length);

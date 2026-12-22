@@ -643,7 +643,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				}, RoutingStrategies.Tunnel);
 				field.PastingFromClipboard += async (_, e) =>
 				{
-					if (field.Node.MaxLength <= 0 || PanelInputs.BoxLimit(field.Node) > 0 || TopLevel.GetTopLevel(field)?.Clipboard is not { } clipboard)
+					if (field.Node.Input != PanelInput.Hex && field.Node.MaxLength <= 0 || PanelInputs.BoxLimit(field.Node) > 0 || TopLevel.GetTopLevel(field)?.Clipboard is not { } clipboard)
 						return;
 					e.Handled = true;
 					string? added;
