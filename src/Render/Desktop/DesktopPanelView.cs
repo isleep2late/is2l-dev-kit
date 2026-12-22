@@ -630,7 +630,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 							break;
 					}
 				}, RoutingStrategies.Tunnel);
-				field.AddHandler(InputElement.TextInputEvent, (_, e) => e.Handled = e.Text is { } typed && !PanelInputs.Allows(field.Node, typed), RoutingStrategies.Tunnel);
+				field.AddHandler(InputElement.TextInputEvent, (_, e) => e.Handled = e.Text is { } typed && !PanelInputs.Takes(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, typed), RoutingStrategies.Tunnel);
 				return field;
 			}
 			case PanelNodeKind.List or PanelNodeKind.Table:
@@ -718,7 +718,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				field.PlaceholderText = node.Hint;
 				Face(field, node.Mono);
 				field.Node = node;
-				field.MaxLength = Math.Max(0, node.MaxLength);
+				field.MaxLength = PanelInputs.BoxLimit(node);
 				if (node.Lines > 1)
 				{
 					field.MinLines = node.Lines;
@@ -760,6 +760,13 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		field.Text = text;
 		if (field.IsFocused)
 			field.CaretIndex = text.Length;
+	}
+
+	protected override void Put(Control view, string text, int caret)
+	{
+		var field = (Field) view;
+		field.Text = text;
+		field.CaretIndex = caret;
 	}
 
 	protected override void After(int milliseconds, Action work) => DispatcherTimer.RunOnce(work, TimeSpan.FromMilliseconds(milliseconds));

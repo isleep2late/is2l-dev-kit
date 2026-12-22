@@ -679,7 +679,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			field.FontFamily = Face(node);
 			field.Placeholder = node.Hint;
 			field.Keyboard = KeysOf(node.Input);
-			field.MaxLength = node.MaxLength > 0 ? node.MaxLength : int.MaxValue;
+			field.MaxLength = PanelInputs.BoxLimit(node) is > 0 and var most ? most : int.MaxValue;
 			if (node.Lines > 1)
 				field.HeightRequest = 20 + node.Lines * Points(node.Size) * 1.45;
 			SetEntry(view, node, was, field.IsFocused);
@@ -741,6 +741,13 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	}
 
 	protected override void Put(View view, string text) => TypedIn(view)!.Text = text;
+
+	protected override void Put(View view, string text, int caret)
+	{
+		var field = TypedIn(view)!;
+		field.Text = text;
+		field.CursorPosition = caret;
+	}
 
 	protected override void After(int milliseconds, Action work) => root.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(milliseconds), work);
 

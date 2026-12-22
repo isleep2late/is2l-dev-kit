@@ -23,24 +23,62 @@ public static class PanelInputs
 		_ => true,
 	};
 
+	public static int BoxLimit(PanelNode node) => node.Input == PanelInput.Text ? Math.Max(0, node.MaxLength) : 0;
+
+	private static bool Marked(string digits) => digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+
+	private static string Clean(PanelNode node, string text)
+	{
+		if (node.Input == PanelInput.Text)
+			return text;
+		if (node.Input != PanelInput.Hex)
+			return text.Trim();
+		var digits = string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+		return Marked(digits) ? digits[2..] : digits;
+	}
+
+	public static bool Takes(PanelNode node, string text, int from, int to, string typed)
+	{
+		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
+		var next = text[..from] + typed + text[to..];
+		if (!Allows(node, typed) && !(node.Input == PanelInput.Hex && Marked(next) && next[2..].All(char.IsAsciiHexDigit)))
+			return false;
+		return node.MaxLength <= 0 || BoxLimit(node) > 0 || next.Length <= text.Length || Clean(node, next).Length <= node.MaxLength;
+	}
+
+	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now)
+	{
+		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || now.Length <= node.MaxLength)
+			return null;
+		if (PluginHost2.ProofPlant == "panel-paste-cut-first")
+			return (Cut(node, now), node.MaxLength);
+		var whole = Clean(node, now);
+		if (whole.Length <= node.MaxLength)
+			return (whole, whole.Length);
+		var head = 0;
+		while (head < was.Length && head < now.Length && was[head] == now[head])
+			head++;
+		var tail = 0;
+		while (tail < was.Length - head && tail < now.Length - head && was[^(tail + 1)] == now[^(tail + 1)])
+			tail++;
+		var added = Clean(node, now[head..^tail]);
+		var room = Math.Max(0, node.MaxLength - head - tail);
+		if (added.Length > room)
+			added = added[..room];
+		return (now[..head] + added + now[^tail..], head + added.Length);
+	}
+
 	public static string? Fit(PanelNode node, string text)
 	{
 		if (PluginHost2.ProofPlant == "panel-entry-unchecked")
 			return text;
-		switch (node.Input)
+		var clean = Clean(node, text);
+		return node.Input switch
 		{
-			case PanelInput.Number:
-				return Number(node, Cut(node, text.Trim()));
-			case PanelInput.Hex:
-				var digits = string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
-				if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-					digits = digits[2..];
-				return digits.All(char.IsAsciiHexDigit) ? Cut(node, digits) : null;
-			case PanelInput.Url:
-				return Cut(node, text.Trim());
-			default:
-				return Cut(node, text);
-		}
+			PanelInput.Number => Number(node, Cut(node, clean)),
+			PanelInput.Hex => !clean.All(char.IsAsciiHexDigit) || clean.Length == 0 && text.Any(c => !char.IsWhiteSpace(c)) ? null : Cut(node, clean),
+			_ => Cut(node, clean),
+		};
 	}
 
 	private static string Cut(PanelNode node, string text)

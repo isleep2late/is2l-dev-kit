@@ -259,6 +259,8 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 	}
 
+	protected virtual void Put(TView view, string text, int caret) => Put(view, text);
+
 	protected virtual void Fill(TView view, PanelNode node)
 	{
 	}
@@ -366,7 +368,7 @@ public abstract class PanelDrawer<TView> where TView : class
 		Write(view, entry, entry.Committed);
 	}
 
-	private void Write(TView? view, Typing entry, string text)
+	private void Write(TView? view, Typing entry, string text, int caret = -1)
 	{
 		entry.Text = text;
 		if (view is null)
@@ -374,7 +376,10 @@ public abstract class PanelDrawer<TView> where TView : class
 		setting++;
 		try
 		{
-			Put(view, text);
+			if (caret < 0)
+				Put(view, text);
+			else
+				Put(view, text, caret);
 		}
 		finally
 		{
@@ -388,7 +393,17 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 		if (Setting || !typing.TryGetValue(id, out var entry) || entry.Text == text)
 			return;
-		entry.Text = text;
+		if (PanelInputs.Shorter(entry.Node, entry.Text, text) is var (shorter, caret))
+		{
+			var before = entry.Text;
+			Write(ViewOf(id), entry, shorter, caret);
+			if (shorter == before)
+				return;
+		}
+		else
+		{
+			entry.Text = text;
+		}
 		entry.Turn++;
 		if (entry.Node.LiveAfter is { } wait)
 			Then(id, entry, Math.Max(wait, PanelInputs.LeastDelay), () => Edit(id, entry));

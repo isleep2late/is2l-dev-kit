@@ -253,7 +253,8 @@ classes of its own, as the example does, because an older host does not have tho
 
 | Node | Properties | What it does |
 |---|---|---|
-| `Entry` | `Input` (`Text`, `Number`, `Hex`, `Url`), `MaxLength`, `Min`, `Max`, `Step` | letters that cannot belong to the input are not accepted; a number is brought into its limits when it is committed; `Step` adds up and down buttons |
+| `Entry` | `Input` (`Text`, `Number`, `Hex`, `Url`), `Min`, `Max`, `Step` | letters that cannot belong to the input are not accepted; a number is brought into its limits when it is committed; `Step` adds up and down buttons |
+| `Entry` | `MaxLength` | the longest text. In a `Number`, `Hex` or `Url` entry, blanks and a leading `0x` are taken off before the length counts, so a pasted `0x02024284` fits in 8 digits; the add-on gets the digits without `0x`. A longer text is cut at its end |
 | `Entry` | `Lines` | more than 1 gives an entry of that many lines: Enter starts a new line, Ctrl+Enter or leaving the entry commits |
 | `Entry` | `LiveAfter` | an `Edit` act that many milliseconds after the last letter (50 at least), besides the `Commit` |
 | `Entry` | | Escape puts the last committed text back |
