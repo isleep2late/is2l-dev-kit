@@ -1128,9 +1128,15 @@ internal static class PanelProof
 		real = line;
 		check(place && !Planted("panel-paste-place-guessed", Place), $"PN60 what is typed after a paste stands right behind what was pasted, whatever was selected and also when the old and the new digits end alike, and no pasted 0x stays in the entry ({real}) (plant: the place is worked out from the two texts, and the check fails)");
 
-		var pairs = new[] { ("14", "0x02024"), ("14", "0x4284"), ("AB", "0x4284AB"), ("0", "0x420"), ("0", "0x1f"), ("A0", "A0x1f"), ("1234", "0x1234"), ("0x12", "0x1234"), ("01234", "0x1234"), ("1", "0x0202428455"), ("", "0x1f"), ("", "0x1") };
-		var guessed = string.Join(" ", pairs.Select(p => PanelInputs.Shorter(address, p.Item1, p.Item2) is var (text, caret) ? $"{text},{caret}" : "-"));
-		check(guessed == "02024,4 4284,3 4284AB,4 420,3 1f,2 A1f,3 1234,4 1234,4 - 02024284,8 1f,2 1,1" && PanelInputs.Shorter(address, "1f", "0x12", true) is null, $"PN61 where only the text before and after a paste is known, 0x goes too, and the caret stands at the end of the part that changed ({guessed})");
+		var pairs = new[] { ("14", "0x02024"), ("14", "0x4284"), ("AB", "0x4284AB"), ("0", "0x420"), ("0", "0x1f"), ("A0", "A0x1f"), ("1234", "0x1234"), ("0x12", "0x1234"), ("01234", "0x1234"), ("1", "0x0202428455"), ("", "0x1f"), ("", "0x1"), ("DFB38F", "DF0x38F"), ("AB12", "AB0x12") };
+		bool Guessed()
+		{
+			line = string.Join(" ", pairs.Select(p => PanelInputs.Shorter(address, p.Item1, p.Item2) is var (text, caret) ? $"{text},{caret}" : "-"));
+			return line == "02024,4 4284,3 4284AB,4 420,3 1f,2 A1f,3 1234,4 1234,4 - 02024284,8 1f,2 1,1 DF38F,5 AB12,4";
+		}
+		var guessed = Guessed();
+		real = line;
+		check(guessed && !Planted("panel-paste-mark-kept", Guessed) && PanelInputs.Shorter(address, "1f", "0x12", true) is null, $"PN61 where only the text before and after a paste is known, 0x goes too, and the caret stands at the end of the part that changed ({real}) (plant: the 0x stays, and the check fails)");
 
 		bool Ends()
 		{

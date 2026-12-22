@@ -73,10 +73,12 @@ public static class PanelInputs
 		var several = now.Length - head - tail > 1;
 		if (head > 0 && was[head - 1] == '0' && now[head..^tail] is ['x' or 'X', ..])
 			head--;
+		if (several && now[head..^tail].Trim() is ['0', 'x' or 'X'])
+			tail = 0;
 		var added = now[head..^tail];
 		if (Digits(node, added) is { } digits)
 			return (now[..head] + digits + now[^tail..], head + digits.Length);
-		return several && Digits(node, now) is { } whole ? (whole, Marked(added) ? whole.Length : Clean(node, now[..^tail]).Length) : null;
+		return several && Digits(node, now) is { } whole ? (whole, Clean(node, now[..^tail]).Length) : null;
 	}
 
 	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now, bool placed = false)
