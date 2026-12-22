@@ -189,6 +189,101 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		};
 	}
 
+	private sealed class FindBox : VerticalStackLayout
+	{
+		private const int Most = 100;
+
+		private readonly Button head = Ui.Action("");
+		private readonly Entry query = new() { Placeholder = "Search", TextColor = Ui.Text, PlaceholderColor = Ui.Muted, BackgroundColor = Ui.Surface };
+		private readonly VerticalStackLayout lines = [];
+		private readonly Label note = new() { TextColor = Ui.Muted, LineBreakMode = LineBreakMode.WordWrap, Margin = new Thickness(10, 6) };
+		private readonly Border box;
+		private readonly Action opened;
+		private readonly Action closed;
+		private readonly Action<int> chose;
+		private PanelNode node = new("", PanelNodeKind.Picker);
+		private int turn;
+
+		public FindBox(Action opened, Action closed, Action<int> chose)
+		{
+			this.opened = opened;
+			this.closed = closed;
+			this.chose = chose;
+			Spacing = 4;
+			box = new Border
+			{
+				IsVisible = false,
+				Stroke = Ui.Stroke,
+				BackgroundColor = Ui.Surface,
+				StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+				Padding = 6,
+				Content = new VerticalStackLayout { Children = { query, new ScrollView { Content = lines, MaximumHeightRequest = 280 }, note } },
+			};
+			Add(head);
+			Add(box);
+			head.Clicked += (_, _) => Open(!box.IsVisible);
+			query.TextChanged += (_, _) =>
+			{
+				var now = ++turn;
+				Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(150), () =>
+				{
+					if (now == turn && box.IsVisible)
+						Narrow();
+				});
+			};
+		}
+
+		private void Open(bool open)
+		{
+			if (box.IsVisible == open)
+				return;
+			box.IsVisible = open;
+			if (!open)
+			{
+				query.Unfocus();
+				lines.Clear();
+				closed();
+				return;
+			}
+			query.Text = "";
+			opened();
+			Narrow();
+		}
+
+		private void Narrow()
+		{
+			var found = PanelTree.Matching(node.Choices, node.Search ? query.Text ?? "" : "");
+			var chosen = PanelTree.Chosen(node);
+			lines.Clear();
+			foreach (var index in found.Take(Most))
+			{
+				var row = new Label { Text = node.Choices[index], FontSize = Points(node.Size), TextColor = Ui.Text, BackgroundColor = index == chosen ? Ui.SurfaceAlt : Colors.Transparent, Padding = new Thickness(10, 9), LineBreakMode = LineBreakMode.WordWrap };
+				var tap = new TapGestureRecognizer();
+				tap.Tapped += (_, _) =>
+				{
+					Open(false);
+					chose(index);
+				};
+				row.GestureRecognizers.Add(tap);
+				lines.Add(row);
+			}
+			note.Text = node.Choices.Count == 0 ? node.Hint ?? "Nothing to choose from yet." : found.Count == 0 ? "Nothing matches." : $"{found.Count - Most} more. Type more letters to find them.";
+			note.IsVisible = found.Count == 0 || found.Count > Most;
+		}
+
+		public void Show(PanelNode next)
+		{
+			node = next;
+			query.IsVisible = next.Search;
+			query.FontSize = note.FontSize = Points(next.Size);
+			var chosen = PanelTree.Chosen(next);
+			head.Text = (chosen >= 0 ? next.Choices[chosen] : PanelTree.Unlisted(next) ?? next.Text) + "  ▾";
+			Ui.Enable(head, next.Enabled);
+			if (box.IsVisible)
+				Narrow();
+		}
+	}
+
 	private sealed class RowsBox : Border
 	{
 		private const double Gap = 12;
@@ -384,11 +479,30 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			}
 			case PanelNodeKind.Picker:
 			{
+				void Chosen(int index)
+				{
+					if (Setting)
+						return;
+					Begin(WholeTap);
+					Chose(id, index);
+					NextAction();
+				}
+				if (PanelTree.Finds(node))
+					return new FindBox(() => Opened(id), () => Closed(id), Chosen);
 				var picker = new Picker { TextColor = Ui.Text, BackgroundColor = Ui.SurfaceAlt };
+				picker.PropertyChanged += (_, e) =>
+				{
+					if (e.PropertyName != Picker.IsOpenProperty.PropertyName)
+						return;
+					if (picker.IsOpen)
+						Opened(id);
+					else
+						Closed(id);
+				};
 				picker.SelectedIndexChanged += (_, _) =>
 				{
 					if (picker.SelectedIndex >= 0)
-						Tapped(new PanelAct(id, PanelActKind.Choose) { Index = picker.SelectedIndex, Text = picker.SelectedItem as string }, WholeTap);
+						Chosen(picker.SelectedIndex);
 				};
 				return picker;
 			}
@@ -496,10 +610,10 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case Picker picker:
 				picker.IsEnabled = node.Enabled;
 				picker.FontSize = Points(node.Size);
-				picker.Title = node.Text;
-				if (was is null || !was.Choices.SequenceEqual(node.Choices, StringComparer.Ordinal))
-					picker.ItemsSource = node.Choices.ToList();
-				picker.SelectedIndex = node.Index;
+				SetPicker(view, node, was);
+				break;
+			case FindBox:
+				SetPicker(view, node, was);
 				break;
 			case RowsBox rows:
 				rows.Show(node, was);
@@ -511,6 +625,20 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				Write(label, node);
 				break;
 		}
+	}
+
+	protected override void Fill(View view, PanelNode node)
+	{
+		if (view is FindBox find)
+		{
+			find.Show(node);
+			return;
+		}
+		var picker = (Picker) view;
+		picker.Title = PanelTree.Unlisted(node) ?? node.Text;
+		if (picker.ItemsSource is not List<string> had || !had.SequenceEqual(node.Choices, StringComparer.Ordinal))
+			picker.ItemsSource = node.Choices.ToList();
+		picker.SelectedIndex = PanelTree.Chosen(node);
 	}
 
 	protected override void Put(View view, string text) => TypedIn(view)!.Text = text;

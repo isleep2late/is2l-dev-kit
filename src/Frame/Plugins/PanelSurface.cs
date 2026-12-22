@@ -228,6 +228,7 @@ public sealed class PanelSurface : IDisposable
 		if (disposed || screen is null || provider is null)
 			return;
 		var typed = PanelTree.Typed(act.Kind);
+		var kept = typed || act.Kind == PanelActKind.Open;
 		if (!typed && action != 0 && action == failed)
 		{
 			Redraw();
@@ -240,7 +241,7 @@ public sealed class PanelSurface : IDisposable
 			Redraw();
 			return;
 		}
-		if (typed)
+		if (kept)
 			Settled(act);
 		else if (node.Enabled && press is null && action != 0 && action == committing && (node.Overlaps || Volatile.Read(ref acting) == commits) && PluginHost2.ProofPlant != "panel-press-lost"
 			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
@@ -250,7 +251,7 @@ public sealed class PanelSurface : IDisposable
 		}
 		if (!node.Enabled || !node.Overlaps && Busy)
 		{
-			if (typed)
+			if (kept)
 				late[Key(act)] = new Late(act, action, node.Revision, node.Value);
 			Redraw();
 			return;
@@ -290,7 +291,7 @@ public sealed class PanelSurface : IDisposable
 			return;
 		if (Volatile.Read(ref queued) != 0)
 			DrawNow();
-		foreach (var (key, waiting) in late.OrderBy(l => l.Value.Act.Kind == PanelActKind.Edit).ToList())
+		foreach (var (key, waiting) in late.OrderBy(l => l.Value.Act.Kind != PanelActKind.Commit).ToList())
 		{
 			if (PanelTree.Find(last, waiting.Act.Id) is not { } node || node.Revision != waiting.Revision || node.Value != waiting.Value)
 			{

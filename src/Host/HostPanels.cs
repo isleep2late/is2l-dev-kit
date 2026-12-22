@@ -53,6 +53,7 @@ public enum PanelActKind
 	Commit,
 	Choose,
 	Edit,
+	Open,
 }
 
 public enum PanelInput
@@ -185,6 +186,10 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 	public int Lines { get; init; }
 
 	public int? LiveAfter { get; init; }
+
+	public bool Search { get; init; }
+
+	public bool FillOnOpen { get; init; }
 
 	public bool Follow { get; init; }
 

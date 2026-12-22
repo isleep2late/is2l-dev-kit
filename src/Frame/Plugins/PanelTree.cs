@@ -13,7 +13,52 @@ public static class PanelTree
 	public static bool Typed(PanelActKind kind) => kind is PanelActKind.Commit or PanelActKind.Edit;
 
 	public static bool SameView(PanelNode a, PanelNode b) =>
-		a.Kind == b.Kind && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
+		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
+
+	public static bool Finds(PanelNode node) => node.Kind == PanelNodeKind.Picker && (node.Search || node.FillOnOpen);
+
+	public static int Chosen(PanelNode picker)
+	{
+		if (picker.Value is not { } text)
+			return picker.Index < picker.Choices.Count ? picker.Index : -1;
+		if (picker.Index >= 0 && picker.Index < picker.Choices.Count && picker.Choices[picker.Index] == text)
+			return picker.Index;
+		for (var i = 0; i < picker.Choices.Count; i++)
+			if (picker.Choices[i] == text)
+				return i;
+		return -1;
+	}
+
+	public static string? Unlisted(PanelNode picker) => Chosen(picker) < 0 && !string.IsNullOrEmpty(picker.Value) ? picker.Value : picker.Hint;
+
+	public static int Now(IReadOnlyList<string> shown, int index, IReadOnlyList<string> now)
+	{
+		if (index < 0 || index >= shown.Count)
+			return -1;
+		if (ReferenceEquals(shown, now) || index < now.Count && now[index] == shown[index])
+			return index;
+		var before = 0;
+		for (var i = 0; i < index; i++)
+			if (shown[i] == shown[index])
+				before++;
+		var last = -1;
+		for (var i = 0; i < now.Count && before >= 0; i++)
+			if (now[i] == shown[index])
+			{
+				last = i;
+				before--;
+			}
+		return last;
+	}
+
+	public static IReadOnlyList<int> Matching(IReadOnlyList<string> choices, string query)
+	{
+		const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+		var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+		var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+		var all = Enumerable.Range(0, choices.Count);
+		return words.Length == 0 ? all.ToList() : all.Where(i => words.All(w => compare.IndexOf(choices[i], w, Loose) >= 0)).OrderBy(i => compare.IsPrefix(choices[i], query.Trim(), Loose) ? 0 : 1).ToList();
+	}
 
 	public static bool WheelTurnsPicker(bool open) => open || PluginHost2.ProofPlant == "panel-wheel-chooses";
 
@@ -97,6 +142,10 @@ public static class PanelTree
 			text.Append(" lines ").Append(n.Lines);
 		if (n.LiveAfter is { } live)
 			text.Append(" live ").Append(live);
+		if (n.Search)
+			text.Append(" search");
+		if (n.FillOnOpen)
+			text.Append(" fills");
 		if (n.Follow)
 			text.Append(" follow");
 		if (PanelRows.Has(n.Kind) && n.Selectable)
@@ -135,7 +184,17 @@ public abstract class PanelDrawer<TView> where TView : class
 		public bool Owed;
 	}
 
+	private sealed class Picking
+	{
+		public PanelNode Node = null!;
+		public IReadOnlyList<string> Shown = [];
+		public bool Open;
+		public bool Asked;
+		public bool Waits;
+	}
+
 	private readonly List<Held> roots = [];
+	private readonly Dictionary<string, Picking> picking = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, Typing> typing = new(StringComparer.Ordinal);
 	private long leftAt = long.MinValue / 2;
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
@@ -163,6 +222,75 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	protected virtual void Put(TView view, string text)
 	{
+	}
+
+	protected virtual void Fill(TView view, PanelNode node)
+	{
+	}
+
+	protected void SetPicker(TView view, PanelNode node, PanelNode? was)
+	{
+		if (!picking.TryGetValue(node.Id, out var picker) || was is null)
+			picking[node.Id] = picker = new Picking();
+		picker.Node = node;
+		if (picker.Open && PluginHost2.ProofPlant != "panel-picker-refilled")
+		{
+			if (!picker.Asked || PanelTree.SameChoices(was!, node))
+			{
+				picker.Waits = true;
+				return;
+			}
+			picker.Asked = false;
+		}
+		Show(view, picker);
+	}
+
+	private void Show(TView view, Picking picker)
+	{
+		picker.Waits = false;
+		picker.Shown = picker.Node.Choices;
+		setting++;
+		try
+		{
+			Fill(view, picker.Node);
+		}
+		finally
+		{
+			setting--;
+		}
+	}
+
+	public void Opened(string id)
+	{
+		if (!picking.TryGetValue(id, out var picker) || picker.Open)
+			return;
+		picker.Open = true;
+		if (!picker.Node.FillOnOpen)
+			return;
+		picker.Asked = true;
+		Said(new PanelAct(id, PanelActKind.Open));
+	}
+
+	public void Closed(string id)
+	{
+		if (!picking.TryGetValue(id, out var picker) || !picker.Open)
+			return;
+		picker.Open = picker.Asked = false;
+		if (picker.Waits && ViewOf(id) is { } view)
+			Show(view, picker);
+	}
+
+	public void Chose(string id, int index)
+	{
+		if (Setting || !picking.TryGetValue(id, out var picker))
+			return;
+		var now = PanelTree.Now(picker.Shown, index, picker.Node.Choices);
+		if (now >= 0)
+			Said(new PanelAct(id, PanelActKind.Choose) { Index = now, Text = picker.Node.Choices[now] });
+		else if (picker.Open)
+			picker.Waits = true;
+		else if (ViewOf(id) is { } view)
+			Show(view, picker);
 	}
 
 	protected virtual void After(int milliseconds, Action work)
@@ -423,6 +551,7 @@ public abstract class PanelDrawer<TView> where TView : class
 		{
 			byId.Remove(held.Node.Id);
 			typing.Remove(held.Node.Id);
+			picking.Remove(held.Node.Id);
 		}
 		foreach (var child in held.Children)
 			Forget(child);

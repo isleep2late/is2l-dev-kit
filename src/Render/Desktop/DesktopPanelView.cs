@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -16,6 +17,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Is2l.Host;
 using Isleep2late.Files.Services.Plugins;
 
@@ -160,6 +162,126 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		}
 	}
 
+	private sealed record Found(int Index, string Text);
+
+	private sealed class FindBox : Grid
+	{
+		private readonly TextBox query = new() { PlaceholderText = "Search", Margin = new Thickness(0, 0, 0, 4) };
+		private readonly TextBlock none = new() { Margin = new Thickness(7, 6), Foreground = Inks[PanelInk.Dim], TextWrapping = TextWrapping.Wrap };
+		private readonly ListBox list = new() { Background = Brushes.Transparent, MaxHeight = 320, Focusable = true, ItemTemplate = new FuncDataTemplate<Found>((f, _) => new TextBlock { Text = f?.Text, TextWrapping = TextWrapping.Wrap }) };
+		private readonly TextBlock words = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+		private readonly Button head = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 6), Background = Brush("#1F2A40") };
+		private readonly Popup popup;
+		private readonly Action<int> chose;
+		private IReadOnlyList<string> choices = [];
+		private string? hint;
+		private bool search;
+
+		public FindBox(Action opened, Action closed, Action<int> chose)
+		{
+			this.chose = chose;
+			var arrow = new TextBlock { Text = "▾", Foreground = Inks[PanelInk.Dim], VerticalAlignment = VerticalAlignment.Center };
+			var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+			SetColumn(arrow, 1);
+			line.Children.Add(words);
+			line.Children.Add(arrow);
+			head.Content = line;
+			list.Styles.Add(new Style(s => s.OfType<ListBoxItem>()) { Setters = { new Setter(TemplatedControl.PaddingProperty, new Thickness(7, 4)), new Setter(MinHeightProperty, 0.0) } });
+			var body = new DockPanel();
+			DockPanel.SetDock(query, Dock.Top);
+			DockPanel.SetDock(none, Dock.Top);
+			body.Children.Add(query);
+			body.Children.Add(none);
+			body.Children.Add(list);
+			popup = new Popup
+			{
+				PlacementTarget = head,
+				Placement = PlacementMode.BottomEdgeAlignedLeft,
+				IsLightDismissEnabled = true,
+				Child = new Border { Background = Brush("#151E30"), BorderBrush = Brush("#2A3650"), BorderThickness = new Thickness(1), Padding = new Thickness(6), Child = body },
+			};
+			Children.Add(head);
+			Children.Add(popup);
+			head.Click += (_, _) => popup.IsOpen = !popup.IsOpen;
+			popup.Opened += (_, _) =>
+			{
+				((Border) popup.Child).Width = Math.Max(220, Bounds.Width);
+				query.Text = "";
+				opened();
+				Narrow();
+				Dispatcher.UIThread.Post(() => (search ? query : (Control) list).Focus(), DispatcherPriority.Loaded);
+			};
+			popup.Closed += (_, _) => closed();
+			query.PropertyChanged += (_, e) =>
+			{
+				if (e.Property == TextBox.TextProperty)
+					Narrow();
+			};
+			body.AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+			list.AddHandler(TappedEvent, (_, e) =>
+			{
+				if (e.Source is Visual at && at.FindAncestorOfType<ListBoxItem>(true) is { DataContext: Found found })
+					Take(found);
+			}, RoutingStrategies.Bubble, true);
+		}
+
+		private void OnKey(object? sender, KeyEventArgs e)
+		{
+			var count = list.ItemCount;
+			switch (e.Key)
+			{
+				case Key.Down or Key.Up when count > 0:
+					list.SelectedIndex = Math.Clamp(list.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, count - 1);
+					list.ScrollIntoView(list.SelectedIndex);
+					e.Handled = true;
+					break;
+				case Key.Enter:
+					if ((list.SelectedItem ?? (count > 0 ? list.Items[0] : null)) is Found found)
+						Take(found);
+					e.Handled = true;
+					break;
+				case Key.Escape:
+					popup.IsOpen = false;
+					head.Focus();
+					e.Handled = true;
+					break;
+			}
+		}
+
+		private void Take(Found found)
+		{
+			popup.IsOpen = false;
+			head.Focus();
+			chose(found.Index);
+		}
+
+		private void Narrow()
+		{
+			var found = PanelTree.Matching(choices, search ? query.Text ?? "" : "").Select(i => new Found(i, choices[i])).ToList();
+			list.ItemsSource = found;
+			list.SelectedIndex = found.Count > 0 && !string.IsNullOrWhiteSpace(query.Text) ? 0 : found.FindIndex(f => f.Text == words.Text);
+			if (list.SelectedIndex > 0)
+				list.ScrollIntoView(list.SelectedIndex);
+			none.IsVisible = found.Count == 0;
+			none.Text = choices.Count == 0 ? hint ?? "Nothing to choose from yet." : "Nothing matches.";
+		}
+
+		public void Show(PanelNode node)
+		{
+			choices = node.Choices;
+			hint = node.Hint;
+			search = node.Search;
+			query.IsVisible = search;
+			var chosen = PanelTree.Chosen(node);
+			words.Text = chosen >= 0 ? choices[chosen] : PanelTree.Unlisted(node) ?? "";
+			words.Foreground = chosen >= 0 || !string.IsNullOrEmpty(node.Value) ? Ink(node) : Inks[PanelInk.Dim];
+			words.FontSize = query.FontSize = none.FontSize = Points(node.Size);
+			list.SetValue(TextElement.FontSizeProperty, Points(node.Size));
+			if (popup.IsOpen)
+				Narrow();
+		}
+	}
+
 	private sealed class RowsBox : Border
 	{
 		private const double Gap = 12;
@@ -182,7 +304,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			CornerRadius = new CornerRadius(6);
 			ClipToBounds = true;
 			List = new ListBox { ItemsSource = rows, Background = Brushes.Transparent, SelectionMode = SelectionMode.Single, AutoScrollToSelectedItem = false, ItemTemplate = new FuncDataTemplate<PanelRow>((row, _) => row is null ? null : RowOf(row)) };
-			List.Styles.Add(new Style(s => s.OfType<ListBoxItem>()) { Setters = { new Setter(PaddingProperty, new Thickness(7, 2)), new Setter(MinHeightProperty, 0.0) } });
+			List.Styles.Add(new Style(s => s.OfType<ListBoxItem>()) { Setters = { new Setter(TemplatedControl.PaddingProperty, new Thickness(7, 2)), new Setter(MinHeightProperty, 0.0) } });
 			List.Styles.Add(new Style(s => s.OfType<ListBox>().Class("still").Descendant().OfType<ListBoxItem>()) { Setters = { new Setter(IsHitTestVisibleProperty, false), new Setter(FocusableProperty, false) } });
 			var body = new DockPanel();
 			DockPanel.SetDock(head, Dock.Top);
@@ -350,11 +472,15 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Picker:
 			{
+				if (PanelTree.Finds(node))
+					return new FindBox(() => Opened(id), () => Closed(id), index => Chose(id, index));
 				var picker = new Choice { HorizontalAlignment = HorizontalAlignment.Stretch };
+				picker.DropDownOpened += (_, _) => Opened(id);
+				picker.DropDownClosed += (_, _) => Closed(id);
 				picker.SelectionChanged += (_, _) =>
 				{
 					if (picker.SelectedIndex >= 0)
-						Said(new PanelAct(id, PanelActKind.Choose) { Index = picker.SelectedIndex, Text = picker.SelectedItem as string });
+						Chose(id, picker.SelectedIndex);
 				};
 				return picker;
 			}
@@ -459,11 +585,12 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				Paint(fold.Head, node, (node.On ? "▾ " : "▸ ") + node.Text);
 				fold.Inside.IsVisible = node.On;
 				break;
+			case FindBox:
+				SetPicker(view, node, was);
+				break;
 			case ComboBox picker:
 				picker.FontSize = Points(node.Size);
-				if (was is null || !was.Choices.SequenceEqual(node.Choices, StringComparer.Ordinal))
-					picker.ItemsSource = node.Choices.ToList();
-				picker.SelectedIndex = node.Index;
+				SetPicker(view, node, was);
 				break;
 			case Field field:
 				field.FontSize = Points(node.Size);
@@ -489,6 +616,20 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				text.VerticalAlignment = VerticalAlignment.Center;
 				break;
 		}
+	}
+
+	protected override void Fill(Control view, PanelNode node)
+	{
+		if (view is FindBox find)
+		{
+			find.Show(node);
+			return;
+		}
+		var picker = (ComboBox) view;
+		picker.PlaceholderText = PanelTree.Unlisted(node);
+		if (picker.ItemsSource is not List<string> had || !had.SequenceEqual(node.Choices, StringComparer.Ordinal))
+			picker.ItemsSource = node.Choices.ToList();
+		picker.SelectedIndex = PanelTree.Chosen(node);
 	}
 
 	protected override void Put(Control view, string text)

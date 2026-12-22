@@ -15,6 +15,9 @@ internal static class PanelProof
 		public string Text = "";
 		public bool Focused;
 		public string Typed = "";
+		public IReadOnlyList<string> Items = [];
+		public int Index = -1;
+		public int Filled;
 	}
 
 	private sealed class FakeDrawer : PanelDrawer<FakeView>
@@ -31,9 +34,13 @@ internal static class PanelProof
 			view.Text = node.Text;
 			if (node.Kind == PanelNodeKind.Entry)
 				SetEntry(view, node, was, view.Focused);
+			if (node.Kind == PanelNodeKind.Picker)
+				SetPicker(view, node, was);
 			if (node.Kind == PanelNodeKind.Switch && Fires)
 				Said(new PanelAct(node.Id, PanelActKind.Toggle) { On = node.On });
 		}
+
+		protected override void Fill(FakeView view, PanelNode node) => (view.Items, view.Index, view.Filled) = (node.Choices, PanelTree.Chosen(node), view.Filled + 1);
 
 		protected override void Put(FakeView view, string text) => view.Typed = text;
 
@@ -561,6 +568,49 @@ internal static class PanelProof
 			&& PanelRows.AtEnd(80, 20, 100) && !PanelRows.AtEnd(60, 20, 100)
 			&& printed == "List list value \"row:2\" lines 6 follow choosable\n\trow row:1 \"name 1\" | \"\" Good\n\trow row:2 \"name 2\" | \"\" Good\nTable table\n\tcolumns Name weight 1 | Note end\n\trow row:1 \"name 1\" | \"x\" Good\n",
 			"PN28 a list and a table are compared and printed with their columns, rows, cells and inks; a row id used twice is refused; a list keeps its height limit, and a very long one gets one by itself");
+
+		string[] first3 = ["ash", "birch", "cedar"];
+		string[] later4 = ["alder", "ash", "birch", "cedar"];
+		static PanelNode[] Pick(IReadOnlyList<string> choices, int index, string? value = null, bool fills = false) => [new("tree", PanelNodeKind.Picker) { Choices = choices, Index = index, Value = value, FillOnOpen = fills }];
+		bool Waits()
+		{
+			var said = new List<string>();
+			var d = new FakeDrawer { Act = a => said.Add($"{a.Kind} {a.Index} {a.Text}") };
+			d.Draw(Pick(first3, 1));
+			var view = d.ViewOf("tree")!;
+			d.Opened("tree");
+			d.Draw(Pick(later4, 2));
+			d.Draw(Pick(later4, 2));
+			var open = $"{view.Items.Count} rows, {view.Filled} fill";
+			d.Chose("tree", 2);
+			d.Closed("tree");
+			line = $"open: {open}; chosen: {string.Join(";", said)}; closed: {view.Items.Count} rows, row {view.Index}";
+			return ReferenceEquals(view, d.ViewOf("tree")) && line == "open: 3 rows, 1 fill; chosen: Choose 3 cedar; closed: 4 rows, row 2";
+		}
+		var waits = Waits();
+		real = line;
+		check(waits && !Planted("panel-picker-refilled", Waits), $"PN29 an open picker keeps its rows while the choices change; a row chosen from it is given with its place in the new list, and the new list is shown once it closes ({real}) (plant: the open picker is filled again, and the check fails)");
+
+		var filled = new List<string>();
+		var filling = new FakeDrawer { Act = a => filled.Add(a.Kind.ToString()) };
+		filling.Draw(Pick([], -1, "birch", true));
+		var tree = filling.ViewOf("tree")!;
+		filling.Opened("tree");
+		filling.Draw(Pick([], -1, "birch", true));
+		filling.Draw(Pick(first3, -1, "birch", true));
+		var opened = $"{tree.Items.Count} rows, row {tree.Index}";
+		filling.Draw(Pick(later4, -1, "birch", true));
+		var stays = tree.Items.Count;
+		filling.Closed("tree");
+		check(filled.SequenceEqual(["Open"]) && opened == "3 rows, row 1" && stays == 3 && tree is { Index: 2, Items.Count: 4 }, $"PN30 a picker that fills when it opens asks once, shows the first answer while it is open and later ones after it closes ({opened}; after closing row {tree.Index} of {tree.Items.Count})");
+
+		var none = Pick(first3, 1, "oak")[0];
+		string[] twice2 = ["x", "same", "same"];
+		check(PanelTree.Chosen(Pick(later4, 1, "birch")[0]) == 2 && PanelTree.Chosen(none) == -1 && PanelTree.Unlisted(none) == "oak" && PanelTree.Chosen(Pick(first3, 9)[0]) == -1
+			&& PanelTree.Now(twice2, 2, ["same", "same", "x"]) == 1 && PanelTree.Now(first3, 0, ["oak"]) == -1
+			&& PanelTree.Matching(["Old pine", "pine", "Pine cone", "épinette", "oak"], "pin").SequenceEqual([1, 2, 0, 3]) && PanelTree.Matching(first3, " ").Count == 3 && PanelTree.Matching(["red oak", "oak"], "oak red").SequenceEqual([0])
+			&& PanelTree.Print(Pick(first3, 1)) == "Picker tree [ash | *birch | cedar]\n",
+			"PN31 a picker's choice can be named by its text, so it is kept when the list changes and shown even when the list lacks it; the search finds every word anywhere, without regard to case or accents, and puts names that start with it first");
 
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");
