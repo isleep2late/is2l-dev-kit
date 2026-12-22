@@ -246,10 +246,17 @@ What arrives while an act of yours is still running:
 - A control with `Overlaps` is not dropped. It waits for a commit of its own action that is already running, and for
   nothing else.
 
-A press is made in its turn or not at all. So a press that waits is dropped as soon as another act of the user is given
-to you, which only a control with `Overlaps` can do: type, Start, then Stop gives the text and Stop, and never Start
-after Stop. Such a control is given at once, so Stop can reach you before the text that still waits. A further press that is itself dropped does not take the waiting one away. Text typed after a
-waiting press, and a picker opened after it, come after it, also when their node has `Overlaps`.
+A press without `Overlaps` is made in its turn or not at all. So one that waits is dropped as soon as another act of
+the user is given to you, which only a control with `Overlaps` can do: type, Start, then Stop gives the text and Stop,
+and never Start after Stop. A further press that is itself dropped does not take the waiting one away.
+
+A waiting press with `Overlaps` stays, because a lost Stop is worse than a late one: type, Stop, then Mute (both with
+`Overlaps`) gives the text, Mute and Stop. It is dropped only when its commit fails, when its control goes or is
+disabled, or when the same control is used again; then the last use counts. So a Stop can reach you after a later press
+of another control with `Overlaps`. Give `Overlaps` only to controls that may be told in another order.
+
+A control with `Overlaps` is given at once, so Stop can also reach you before the text that still waits. Text typed
+after a waiting press, and a picker opened after it, come after it, also when their node has `Overlaps`.
 
 All cases, for one press (a press, a toggle or a choice). "Its commit" is a commit given by the same action. "Other act"
 is every running act that is neither an `Edit` nor its commit.
@@ -266,14 +273,14 @@ is every running act that is neither an `Edit` nor its commit.
 | waits | an `Edit` | waits: `Edit`, `Commit`, press | is made |
 | waits | another act | is dropped | is made |
 | failed | anything | is dropped | is dropped |
-| any | any, and an earlier press waits | is dropped | is made, and the waiting press is dropped |
+| any | any, and an earlier press waits | is dropped | is made; the waiting press is dropped unless it is of another control with `Overlaps` |
 
 | While a press waits | The press |
 |---|---|
 | what it waits for has ended | is made, once |
 | its commit fails, is replaced or cannot be given | is dropped |
 | its control is gone or disabled, or the row or choice it names is gone | is dropped |
-| another act of the user is given | is dropped |
+| another act of the user is given | is dropped; with `Overlaps` only when that act is of the same control |
 | another press is dropped, or an `Edit` fails | keeps waiting |
 | text committed earlier still waits | keeps waiting, the text comes first |
 | more text is typed, or a picker is opened | keeps waiting and comes first |

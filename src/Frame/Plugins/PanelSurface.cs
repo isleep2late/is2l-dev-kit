@@ -332,7 +332,7 @@ public sealed class PanelSurface : IDisposable
 			commits = committing == action ? commits + 1 : 1;
 			committing = action;
 		}
-		if (!kept && PluginHost2.ProofPlant != "panel-press-after-later")
+		if (!kept && press is { } waits && !Outlasts(waits, act) && PluginHost2.ProofPlant != "panel-press-after-later")
 			press = null;
 		var run = RunAsync(act);
 		if (!kept && late.Count > 0 && !run.IsCompleted)
@@ -364,6 +364,9 @@ public sealed class PanelSurface : IDisposable
 		return own || edits > 0 && (action == committed && PluginHost2.ProofPlant != "panel-press-behind-told"
 			|| PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action));
 	}
+
+	private bool Outlasts(PanelAct waits, PanelAct given) =>
+		waits.Id != given.Id && PluginHost2.ProofPlant != "panel-stop-dropped" && PanelTree.Find(last, waits.Id) is { Overlaps: true };
 
 	private bool Own(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
 

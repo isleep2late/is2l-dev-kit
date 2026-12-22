@@ -850,6 +850,50 @@ internal static class PanelProof
 			&& vanished == "name~ab, name=abc" && turned == vanished && left == "name~ab" && second == "name~ab, name=abc, go",
 			$"PN48 every case of the guide's table, for a press and for one that may overlap, by the state of its own commit and by what runs (nothing, a live change, another act): {table1}; a press whose control goes, is disabled or whose panel closes while it waits is dropped, and a second one that is dropped leaves it waiting");
 
+		string Waiting(string first, Action<Desk> then, Action<TaskCompletionSource>? end = null)
+		{
+			var over = true;
+			var desk = new Desk(() => [.. Form(), new("stop", PanelNodeKind.Button) { Overlaps = over }, new("mute", PanelNodeKind.Switch) { Overlaps = true }]);
+			var commit = desk.Slow("name");
+			desk.Does = a => { if (a.Id == "mute") desk.Ran[^1] = a.On ? "mute" : "loud"; };
+			desk.Drawer.Type("name", "ab");
+			desk.Drawer.NextAction();
+			Do(desk, first);
+			then(desk);
+			(end ?? (c => c.SetResult()))(commit);
+			desk.Surface.DrawNow();
+			return desk.Said;
+		}
+		static void Do(Desk desk, string id) => desk.Drawer.Said(id is "mute" or "loud" ? new PanelAct("mute", PanelActKind.Toggle) { On = id == "mute" } : new PanelAct(id, PanelActKind.Press));
+		static void Later(Desk desk, params string[] ids)
+		{
+			foreach (var id in ids)
+			{
+				desk.Drawer.NextAction();
+				Do(desk, id);
+			}
+		}
+		bool Outlast()
+		{
+			line = string.Join("; ",
+				Waiting("stop", d => Later(d, "mute")),
+				Waiting("stop", d => { d.Slow("mute"); Later(d, "mute", "loud"); }),
+				Waiting("mute", d => Later(d, "stop")),
+				Waiting("stop", d => { Later(d, "mute"); d.Drawer.NextAction(); d.Drawer.Type("name", "abc"); d.Drawer.Commit("name"); }),
+				Waiting("stop", d => Later(d, "mute", "go")));
+			return line == "name=ab, mute, stop; name=ab, mute, loud, stop; name=ab, stop, mute; name=ab, mute, stop, name=abc; name=ab, mute, stop";
+		}
+		var outlast = Outlast();
+		real = line;
+		var instead = string.Join("; ",
+			Waiting("stop", d => Later(d, "stop")),
+			Waiting("mute", d => Later(d, "loud")),
+			Waiting("go", d => Later(d, "mute")),
+			Waiting("stop", d => Later(d, "mute"), c => c.SetException(new InvalidOperationException("no"))),
+			Waiting("stop", d => { Later(d, "mute"); d.View = () => Form(); }));
+		check(outlast && instead == "name=ab, stop; name=ab, loud; name=ab, mute; name=ab, mute; name=ab, mute" && !Planted("panel-stop-dropped", Outlast),
+			$"PN58 a waiting press of a control with Overlaps, such as Stop, is not dropped by an act of another control: it is given when its commit has ended, before later text ({real}); it is dropped when the same control is used again, when its commit fails or when its control goes, and a waiting press without Overlaps is dropped as before ({instead}) (plant: every act drops it, and the check fails)");
+
 		bool Filtered()
 		{
 			string One(string id, int index, string text, bool slow)
