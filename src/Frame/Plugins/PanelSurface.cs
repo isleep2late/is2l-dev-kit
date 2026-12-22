@@ -268,14 +268,15 @@ public sealed class PanelSurface : IDisposable
 			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
 		{
 			(press, pressAction) = (act, action);
-			foreach (var (key, own) in late.Where(l => Ahead(l.Value)).ToList())
+			foreach (var (key, own) in late.Where(l => Own(l.Value)).ToList())
 			{
 				late.Remove(key);
 				late["pressed " + key] = own;
 			}
 			return;
 		}
-		if (!usable || !node.Overlaps && Busy)
+		var later = kept && !waited && press is not null && action > pressAction && PluginHost2.ProofPlant != "panel-press-after-later";
+		if (!usable || later || !node.Overlaps && Busy)
 		{
 			if (kept)
 				late[Key(act)] = new Late(act, action, node.Revision, node.Value, telling.GetValueOrDefault(act.Id));
@@ -288,7 +289,12 @@ public sealed class PanelSurface : IDisposable
 			commits = committing == action ? commits + 1 : 1;
 			committing = action;
 		}
-		var done = await RunAsync(act);
+		if (!kept && PluginHost2.ProofPlant != "panel-press-after-later")
+			press = null;
+		var run = RunAsync(act);
+		if (!kept && late.Count > 0 && !run.IsCompleted)
+			head.Post(() => _ = FollowAsync());
+		var done = await run;
 		if (commit)
 		{
 			if (committing == action && --commits == 0)
@@ -316,7 +322,7 @@ public sealed class PanelSurface : IDisposable
 			|| PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action));
 	}
 
-	private bool Ahead(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
+	private bool Own(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
 
 	private static bool Stale(Late waiting, PanelNode? node) =>
 		node is null || node.Revision != waiting.Revision || node.Value != waiting.Value && (waiting.Told is null || node.Value != waiting.Told);
@@ -348,22 +354,14 @@ public sealed class PanelSurface : IDisposable
 		foreach (var (key, waiting) in late.Where(l => Stale(l.Value, PanelTree.Find(last, l.Value.Act.Id))).ToList())
 		{
 			late.Remove(key);
-			if (Ahead(waiting))
+			if (Own(waiting))
 				press = null;
 		}
-		if (press is { } next && !late.Values.Any(Ahead))
-		{
-			if (committing == pressAction || Busy && PanelTree.Find(last, next.Id) is not { Overlaps: true })
-				return;
-			press = null;
-			await ActAsync(next, 0);
-			return;
-		}
-		foreach (var (key, waiting) in late.OrderBy(l => l.Value.Act.Kind != PanelActKind.Commit).ThenBy(l => l.Value.Action).ToList())
+		foreach (var (key, waiting) in late.Where(l => press is null || l.Value.Action <= pressAction).OrderBy(l => l.Value.Act.Kind != PanelActKind.Commit).ThenBy(l => l.Value.Action).ToList())
 		{
 			if (!PanelTree.Usable(last, waiting.Act.Id))
 			{
-				if (Ahead(waiting))
+				if (Own(waiting))
 					press = null;
 				continue;
 			}
@@ -373,6 +371,10 @@ public sealed class PanelSurface : IDisposable
 			await ActAsync(waiting.Act, waiting.Action, true);
 			return;
 		}
+		if (press is not { } next || committing == pressAction || Busy && PanelTree.Find(last, next.Id) is not { Overlaps: true })
+			return;
+		press = null;
+		await ActAsync(next, 0);
 	}
 
 	private async Task<bool> RunAsync(PanelAct act)

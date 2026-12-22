@@ -668,6 +668,110 @@ internal static class PanelProof
 		check(beside && overAtOnce == "name~ab, name=ab, stop" && over.Said == overAtOnce && overHeld == "name~ab, name=ab" && over2.Said == "name~ab, name=ab, stop" && blocked.Said == "name~ab, name=ab, stop, name=abc" && !Planted("panel-press-behind-told", Beside2),
 			$"PN46 when an entry with Overlaps commits beside its own live change, the press of that action waits for the live change and for the commit, whichever ends last, and runs once; a press with Overlaps waits for the commit only, and behind an act of the user the press is dropped ({real}; {overHeld}; {blocked.Said}) (plant: a press whose commit has ended is dropped, and the check fails)");
 
+		string Start(bool live, bool ended)
+		{
+			var desk = new Desk(() => live ? Live() : [.. Form(), Live()[^1]]);
+			var first = desk.Slow("name");
+			desk.Drawer.Type("name", "ab");
+			desk.Drawer.Wait(50);
+			Click(desk, "go");
+			var stop2 = desk.Slow("stop");
+			if (ended)
+				desk.Gates.Remove("stop");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("stop");
+			first.SetResult();
+			desk.Surface.DrawNow();
+			stop2.SetResult();
+			desk.Surface.DrawNow();
+			return desk.Said;
+		}
+		string Then(bool slow)
+		{
+			PanelNode opens = new("pick", PanelNodeKind.Picker) { FillOnOpen = true, Overlaps = true };
+			var desk = new Desk(() => [.. Beside(), opens]);
+			var edit = desk.Slow("name");
+			desk.Drawer.Type("name", "ab");
+			desk.Drawer.Wait(50);
+			desk.Gates.Clear();
+			Click(desk, "go");
+			desk.Drawer.NextAction();
+			desk.Drawer.Type("name", "abc");
+			desk.Drawer.Wait(50);
+			desk.Drawer.NextAction();
+			desk.Drawer.Opened("pick");
+			var early = desk.Said;
+			var go = slow ? desk.Slow("go") : null;
+			edit.SetResult();
+			var beside = desk.Said;
+			go?.SetResult();
+			return desk.Said == beside ? $"{early}; {beside}" : $"{early}; {beside}; {desk.Said}";
+		}
+		bool Ordered()
+		{
+			line = string.Join(" | ", Start(false, true), Start(false, false), Start(true, true), Start(true, false), Then(false), Then(true));
+			return line == "name=ab, stop | name=ab, stop | name~ab, stop, name=ab | name~ab, stop, name=ab | name~ab, name=ab; name~ab, name=ab, go, name=abc, pick | name~ab, name=ab; name~ab, name=ab, go, name=abc, pick";
+		}
+		var ordered = Ordered();
+		real = line;
+		var sooner = new Desk(() => [new("find", PanelNodeKind.Entry) { LiveAfter = 50, Overlaps = true }, .. Form()]);
+		var soonerEdit = sooner.Slow("find");
+		sooner.Drawer.Type("find", "q");
+		sooner.Drawer.Wait(50);
+		sooner.Gates.Clear();
+		sooner.Drawer.NextAction();
+		sooner.Drawer.Type("name", "abc");
+		sooner.Drawer.Commit("name");
+		sooner.Drawer.NextAction();
+		sooner.Drawer.Type("find", "qr");
+		sooner.Drawer.NextAction();
+		sooner.Drawer.Press("go");
+		var soonerFirst = sooner.Said;
+		soonerEdit.SetResult();
+		check(ordered && soonerFirst == "find~q, find=qr" && sooner.Said == "find~q, find=qr, name=abc, go" && !Planted("panel-press-after-later", Ordered),
+			$"PN47 what the user does reaches the add-on in its order: a waiting press is dropped when another act of the user starts, and the typed text is still given; text typed and a picker opened after a waiting press come after it, also beside a long press, and text committed before it comes first ({real}; {sooner.Said}) (plant: the press is made after the later act, and the check fails)");
+
+		static string Case(string own, string running, string press)
+		{
+			var desk = new Desk(() => [new("own", PanelNodeKind.Entry) { Overlaps = own != "waits" }, new("typing", PanelNodeKind.Entry) { Overlaps = true }, new("act", PanelNodeKind.Button) { Overlaps = true }, new("go", PanelNodeKind.Button), new("over", PanelNodeKind.Button) { Overlaps = true }]);
+			if (own == "failed")
+				desk.Does = a => { if (a.Id == "own") throw new InvalidOperationException("no"); };
+			TaskCompletionSource? beside = null, commit = null;
+			if (running == "edit")
+				(beside, _) = (desk.Slow("typing"), desk.Surface.ActAsync(new PanelAct("typing", PanelActKind.Edit) { Text = "t" }, 1));
+			if (running == "act")
+				(beside, _) = (desk.Slow("act"), desk.Surface.ActAsync(new PanelAct("act", PanelActKind.Press), 2));
+			if (own == "runs")
+				commit = desk.Slow("own");
+			if (own != "none")
+				_ = desk.Surface.ActAsync(new PanelAct("own", PanelActKind.Commit) { Text = "o" }, 5);
+			_ = desk.Surface.ActAsync(new PanelAct(press, PanelActKind.Press), 5);
+			if (desk.Ran.Contains(press))
+				return "made";
+			beside?.SetResult();
+			var after = commit is not null && beside is not null && desk.Ran.Contains(press) ? "waits for less" : "waits";
+			commit?.SetResult();
+			desk.Surface.DrawNow();
+			return !desk.Ran.Contains(press) ? "dropped" : desk.Ran[^1] != press || own != "none" && !desk.Ran.Contains("own=o") ? "out of order" : after;
+		}
+		var table1 = string.Join("; ", new[] { "none", "ended", "runs", "waits", "failed" }.Select(own => own + ": " + string.Join(", ", new[] { "nothing", "edit", "act" }.Where(r => own != "waits" || r != "nothing").Select(r => Case(own, r, "go") + "/" + Case(own, r, "over")))));
+		string During(Action<Desk> then)
+		{
+			var (desk, edit, _) = Telling();
+			Click(desk, "go");
+			then(desk);
+			edit.SetResult();
+			desk.Surface.DrawNow();
+			return desk.Said;
+		}
+		var vanished = During(desk => desk.View = () => [.. Live().Where(n => n.Id != "go")]);
+		var turned = During(desk => desk.View = () => Live().Select(n => n.Id == "go" ? n with { Enabled = false } : n).ToArray());
+		var left = During(desk => desk.Surface.Dispose());
+		var second = During(desk => Click(desk, "clear"));
+		check(table1 == "none: made/made, dropped/made, dropped/made; ended: made/made, waits/made, dropped/made; runs: waits/waits, waits/waits, dropped/waits; waits: waits/made, dropped/made; failed: dropped/dropped, dropped/dropped, dropped/dropped"
+			&& vanished == "name~ab, name=abc" && turned == vanished && left == "name~ab" && second == "name~ab, name=abc, go",
+			$"PN48 every case of the guide's table, for a press and for one that may overlap, by the state of its own commit and by what runs (nothing, a live change, another act): {table1}; a press whose control goes, is disabled or whose panel closes while it waits is dropped, and a second one that is dropped leaves it waiting");
+
 		var twice3 = new Desk(() => Form());
 		var stored = "";
 		twice3.View = () => Form(stored);
