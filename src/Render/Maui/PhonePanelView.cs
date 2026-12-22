@@ -369,6 +369,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			box.IsVisible = open;
 			if (!open)
 			{
+				_ = query.HideSoftInputAsync(default);
 				query.Unfocus();
 				lines.Clear();
 				closed();
