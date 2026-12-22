@@ -235,6 +235,8 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	public Action<PanelAct>? Act { get; set; }
 
+	public Func<PanelNode, bool>? Keeps { get; set; }
+
 	public bool Setting => setting > 0;
 
 	public int Made { get; private set; }
@@ -347,6 +349,8 @@ public abstract class PanelDrawer<TView> where TView : class
 		if (!typing.TryGetValue(node.Id, out var entry) || was is null)
 			typing[node.Id] = entry = new Typing();
 		entry.Node = node;
+		if (was is not null && was.Revision == node.Revision && was.Value != node.Value && Keeps?.Invoke(node) == true)
+			return;
 		if (was is null || was.Revision != node.Revision || !focused && (was.Value != node.Value || entry.Missed && entry.Text == entry.Committed))
 			Give(view, entry);
 		else if (was.Value != node.Value)

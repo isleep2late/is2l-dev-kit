@@ -39,6 +39,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 	{
 		Spacing = 6;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
+		drawer.Keeps = Surface.Keeps;
 		Loaded += (_, _) => Surface.Visible = true;
 		Unloaded += (_, _) => Surface.Visible = false;
 		Surface.Reveal = Reveal;

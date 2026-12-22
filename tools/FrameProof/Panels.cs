@@ -358,6 +358,7 @@ internal static class PanelProof
 		public readonly List<string> Ran = [];
 		public readonly Dictionary<string, TaskCompletionSource> Gates = [];
 		public Func<IReadOnlyList<PanelNode>> View;
+		public Action<PanelAct>? Does;
 
 		public Desk(Func<IReadOnlyList<PanelNode>> view)
 		{
@@ -365,10 +366,12 @@ internal static class PanelProof
 			Surface = new PanelSurface(Slot(new Provider((_, _) => new Screen(() => View(), async a =>
 			{
 				Ran.Add(a.Text is { } text ? $"{a.Id}{(a.Kind == PanelActKind.Edit ? "~" : "=")}{text}" : a.Id);
+				Does?.Invoke(a);
 				if (Gates.TryGetValue(a.Id, out var gate))
 					await gate.Task;
 			}))), "section", new PanelHead("desktop", new NoAsk(), work => work()), Drawer.Draw);
 			Drawer.Act = act => _ = Surface.ActAsync(act, Drawer.Action);
+			Drawer.Keeps = Surface.Keeps;
 			Surface.DrawNow();
 		}
 
@@ -503,6 +506,128 @@ internal static class PanelProof
 		refusing.View = () => Form("abc", 0, false);
 		allowed.SetResult();
 		check(failing.Said == "name=bad" && failing.Surface.Last[0].Text.Contains("not a name", StringComparison.Ordinal) && refusing.Said == "name=abc", $"PN20 the waiting press is not made when the commit failed or when the commit turned its button off ({failing.Said}; {refusing.Said})");
+
+		static PanelNode[] Live(string value = "", int revision = 0) => [Form(value, revision)[0] with { LiveAfter = 50 }, .. Form()[1..], new("stop", PanelNodeKind.Button) { Overlaps = true }];
+		static (Desk Desk, TaskCompletionSource Edit, Func<string> Text) Telling(bool echoes = false)
+		{
+			var value = "";
+			var desk = new Desk(() => Live(value));
+			if (echoes)
+				desk.Does = a => value = a.Text ?? value;
+			var edit = desk.Slow("name");
+			desk.Drawer.Type("name", "ab");
+			desk.Drawer.Wait(50);
+			desk.Surface.DrawNow();
+			desk.Drawer.Type("name", "abc");
+			return (desk, edit, () => $"{desk.Said} \"{desk.Drawer.ViewOf("name")!.Typed}\"");
+		}
+		static void Click(Desk desk, string id)
+		{
+			desk.Drawer.NextAction();
+			desk.Drawer.Left("name");
+			desk.Drawer.Press(id);
+		}
+		string Behind(bool echoes)
+		{
+			var (desk, edit, text) = Telling(echoes);
+			Click(desk, "go");
+			desk.Drawer.Press("clear");
+			Click(desk, "clear");
+			desk.Surface.DrawNow();
+			var early = text();
+			var commit = desk.Slow("name");
+			edit.SetResult();
+			var between = desk.Said;
+			Click(desk, "clear");
+			commit.SetResult();
+			return $"{early}; {between}; {text()}";
+		}
+		bool Told()
+		{
+			line = Behind(false);
+			return line == "name~ab \"abc\"; name~ab, name=abc; name~ab, name=abc, go \"abc\"" && Behind(true) == line;
+		}
+		var told = Told();
+		real = line;
+		check(told && !Planted("panel-press-behind-live", Told), $"PN40 a press whose own typing is committed while the add-on is still being told a live change waits for that change and for the commit, runs once, and sees the committed text, also when the add-on takes over what it is told; every further press is dropped ({real}) (plant: the press is dropped, and the check fails)");
+
+		string Behind2(Action<Desk> then)
+		{
+			var (desk, edit, text) = Telling();
+			var gate = desk.Slow("stop");
+			then(desk);
+			edit.TrySetResult();
+			gate.SetResult();
+			return desk.Said;
+		}
+		var acting = Behind2(desk =>
+		{
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("stop");
+			desk.Drawer.Type("name", "abcd");
+			Click(desk, "go");
+		});
+		var keyed = Behind2(desk =>
+		{
+			desk.Drawer.NextAction();
+			desk.Drawer.Left("name");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("go");
+		});
+		var untyped = Behind2(desk =>
+		{
+			desk.Drawer.Cancel("name");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("go");
+		});
+		var longer = new Desk(() => Live());
+		var held2 = longer.Slow("long");
+		longer.Drawer.Press("long");
+		longer.Drawer.Type("name", "ab");
+		longer.Drawer.Wait(50);
+		Click(longer, "go");
+		held2.SetResult();
+		check(acting == "name~ab, stop, name=abcd" && keyed == "name~ab, name=abc" && untyped == "name~ab, name~" && longer.Said == "long, name=ab", $"PN41 a press is not kept behind an act of the user, nor when an earlier key or tap committed the text, nor when there is no text to commit; a press that may overlap does not wait for a live change ({acting}; {keyed}; {untyped}; {longer.Said})");
+
+		var after = Telling();
+		Click(after.Desk, "go");
+		after.Desk.Drawer.NextAction();
+		after.Desk.Drawer.Type("name", "abcd");
+		after.Desk.Drawer.Commit("name");
+		after.Edit.SetResult();
+		var broke = Telling();
+		Click(broke.Desk, "go");
+		broke.Desk.Gates.Clear();
+		broke.Edit.SetException(new InvalidOperationException("cannot search"));
+		var refused2 = Telling();
+		Click(refused2.Desk, "go");
+		var commits2 = refused2.Desk.Slow("name");
+		refused2.Edit.SetResult();
+		commits2.SetException(new InvalidOperationException("not a name"));
+		var replaced = Telling();
+		Click(replaced.Desk, "go");
+		replaced.Desk.View = () => Live("other", 1);
+		replaced.Edit.SetResult();
+		var shut = Telling();
+		Click(shut.Desk, "go");
+		shut.Desk.View = () => [Live()[0] with { Enabled = false }, .. Live()[1..]];
+		shut.Edit.SetResult();
+		shut.Desk.View = () => Live();
+		shut.Desk.Surface.DrawNow();
+		check(after.Desk.Said == "name~ab, name=abc, go, name=abcd" && broke.Desk.Said == "name~ab, name=abc, go" && refused2.Desk.Said == "name~ab, name=abc" && replaced.Text() == "name~ab \"other\"" && shut.Desk.Said == "name~ab, name=abc",
+			$"PN42 the waiting press follows the text it was made with, before any later text; it is still made when only the live change failed, and never when the commit failed, was replaced by a new value or could not be given at once ({after.Desk.Said}; {broke.Desk.Said}; {refused2.Desk.Said}; {replaced.Text()}; {shut.Desk.Said})");
+
+		var twice3 = new Desk(() => Form());
+		var stored = "";
+		twice3.View = () => Form(stored);
+		twice3.Does = a => stored = a.Text ?? stored;
+		var slow1 = twice3.Slow("name");
+		twice3.Drawer.Type("name", "one");
+		twice3.Drawer.Commit("name");
+		twice3.Drawer.Type("name", "two");
+		twice3.Drawer.Left("name");
+		slow1.SetResult();
+		check(twice3.Said == "name=one, name=two" && stored == "two" && twice3.Drawer.ViewOf("name")!.Typed == "two", $"PN43 text committed while the text before it is still being committed is given next, and the entry keeps showing it ({twice3.Said}; \"{stored}\")");
 
 		PanelNode number = new("n", PanelNodeKind.Entry) { Input = PanelInput.Number, Min = -6, Max = 252, Step = 4 };
 		PanelNode part = new("p", PanelNodeKind.Entry) { Input = PanelInput.Number, Min = 0, Step = 0.25 };

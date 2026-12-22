@@ -10,7 +10,8 @@ do not change with the kit's version.
   changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
   and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels
   written for `panel/1` are drawn as before, except for the changes below.
-- Described panels: a button pressed straight after typing is no longer lost while the typed text is being committed;
+- Described panels: a button pressed straight after typing is no longer lost while the typed text is being committed,
+  or while the add-on is still being told a live change; the guide says which presses arrive and which are dropped;
   the mouse wheel over a closed picker scrolls the panel instead of changing the choice; an open picker is not filled
   again; long button texts wrap; a disabled group disables what is inside it on Android too, and there selectable text
   can be selected.

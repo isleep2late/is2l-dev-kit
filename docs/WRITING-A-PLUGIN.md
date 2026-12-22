@@ -215,10 +215,34 @@ desktop and the phone. The manifest asks for the `panel/1` capability next to `h
 - `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.
 - An `Entry` keeps what the user types; raise its `Revision` to put a new `Value` into it.
 - An exception from `Open` or `View` puts one reason line in the panel's place; the app keeps running.
-- What is typed into an entry is committed when Enter is pressed, when the focus leaves and before any other act. A
-  button pressed straight after typing therefore arrives after the `Commit`, even when the commit takes a while. Other
-  presses made while an act runs are still dropped.
+- What is typed into an entry is committed when Enter is pressed, when the focus leaves and before any other act. See
+  "Typing and pressing" below for what arrives while an act runs.
 - `Enabled = false` on a group, card, row, wrap, fold or panes disables everything inside it.
+
+#### Typing and pressing
+
+One click, one tap and one key are each one action of the user. An action that commits text and presses a control, such
+as a click on a button straight after typing, gives the `Commit` first and the press after it.
+
+What arrives while an act of yours is still running:
+
+- The `Commit` waits until the act ends and is then given, unless the entry got another `Value` or `Revision` or went
+  away meanwhile. A `Value` that is the text you were just told (a live search that keeps what it is told) counts as no
+  change. Text committed again before it was given replaces the text that waits, unless a press waits for that text.
+- The press (or toggle or choice) that belongs to the same action as the `Commit` waits for it, however long the commit
+  takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press is not made when
+  the commit fails or is not given, or when its control is gone or disabled by then.
+- Everything else is dropped and never made later: a second press, a press of a later action, and any press while an act
+  of the user runs (a press, a toggle, a choice), also when it follows typing. The typed text is not lost in these
+  cases, only the press is.
+- A control with `Overlaps` is not dropped. It waits for a commit of its own action that is already running, and for
+  nothing else.
+
+With the keyboard, Tab to a button and Space on it are two actions, and so are Enter in an entry and a click on a
+button. The first one commits. If that commit is still running at the second one, the press is dropped; if the commit
+has ended, the press arrives. The same holds for a press made while an `Edit` runs when no text is left to commit, for
+example after Escape. So keep a `Commit` short: store the text, do the slow work outside the act and call
+`parts.Changed()` when it is done.
 
 #### What `panel/1.1` adds
 

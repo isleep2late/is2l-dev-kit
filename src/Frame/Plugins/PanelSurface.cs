@@ -48,12 +48,15 @@ public sealed class PanelSurface : IDisposable
 	private int commits;
 	private int committed;
 	private int failed;
+	private int edits;
 	private PanelAct? press;
+	private int pressAction;
+	private readonly Dictionary<string, string?> telling = new(StringComparer.Ordinal);
 	private string? trouble;
 	private string? sought;
 	private IReadOnlyList<PanelNode> last = [];
 
-	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value);
+	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value, string? Told);
 
 	public PanelSurface(HostSlot<IPanelProvider> slot, string surface, PanelHead head, Action<IReadOnlyList<PanelNode>> draw)
 	{
@@ -235,7 +238,9 @@ public sealed class PanelSurface : IDisposable
 
 	public Task ActAsync(PanelAct act) => ActAsync(act, 0);
 
-	public async Task ActAsync(PanelAct act, int action)
+	public Task ActAsync(PanelAct act, int action) => ActAsync(act, action, false);
+
+	private async Task ActAsync(PanelAct act, int action, bool waited)
 	{
 		if (disposed || screen is null || provider is null)
 			return;
@@ -255,27 +260,36 @@ public sealed class PanelSurface : IDisposable
 		}
 		var usable = PanelTree.Usable(last, act.Id);
 		if (kept)
-			Settled(act);
-		else if (usable && press is null && action != 0 && action == committing && (node.Overlaps || Volatile.Read(ref acting) == commits) && PluginHost2.ProofPlant != "panel-press-lost"
+		{
+			if (!waited)
+				Settled(act);
+		}
+		else if (usable && press is null && action != 0 && Follows(action, node) && PluginHost2.ProofPlant != "panel-press-lost"
 			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
 		{
-			press = act;
+			(press, pressAction) = (act, action);
+			foreach (var (key, own) in late.Where(l => Ahead(l.Value)).ToList())
+			{
+				late.Remove(key);
+				late["pressed " + key] = own;
+			}
 			return;
 		}
 		if (!usable || !node.Overlaps && Busy)
 		{
 			if (kept)
-				late[Key(act)] = new Late(act, action, node.Revision, node.Value);
+				late[Key(act)] = new Late(act, action, node.Revision, node.Value, telling.GetValueOrDefault(act.Id));
 			Redraw();
 			return;
 		}
-		if (typed && action != 0)
+		var commit = act.Kind == PanelActKind.Commit && action != 0;
+		if (commit)
 		{
 			commits = committing == action ? commits + 1 : 1;
 			committing = action;
 		}
 		var done = await RunAsync(act);
-		if (typed && action != 0)
+		if (commit)
 		{
 			if (committing == action && --commits == 0)
 				committing = 0;
@@ -283,13 +297,36 @@ public sealed class PanelSurface : IDisposable
 				committed = action;
 			else
 				failed = action;
-			if (!done)
+			if (!done && action == pressAction)
 				press = null;
 		}
 		await FollowAsync();
 	}
 
 	private static string Key(PanelAct act) => act.Kind + " " + act.Id;
+
+	private bool Follows(int action, PanelNode node)
+	{
+		var running = Volatile.Read(ref acting);
+		return action == committing && (node.Overlaps || running == commits + edits)
+			|| !node.Overlaps && edits > 0 && running == edits && PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action);
+	}
+
+	private bool Ahead(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
+
+	private static bool Stale(Late waiting, PanelNode? node) =>
+		node is null || node.Revision != waiting.Revision || node.Value != waiting.Value && (waiting.Told is null || node.Value != waiting.Told);
+
+	public bool Keeps(PanelNode node) => late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Act.Id == node.Id && !Stale(l, node));
+
+	private void Tells(PanelAct act)
+	{
+		telling[act.Id] = act.Text;
+		if (PanelTree.Find(last, act.Id) is not { } node)
+			return;
+		foreach (var (key, waiting) in late.Where(l => l.Value.Act.Id == act.Id && !Stale(l.Value, node)).ToList())
+			late[key] = waiting with { Value = node.Value, Told = act.Text };
+	}
 
 	private void Settled(PanelAct act)
 	{
@@ -304,23 +341,34 @@ public sealed class PanelSurface : IDisposable
 			return;
 		if (Volatile.Read(ref queued) != 0)
 			DrawNow();
-		foreach (var (key, waiting) in late.OrderBy(l => l.Value.Act.Kind != PanelActKind.Commit).ToList())
+		foreach (var (key, waiting) in late.Where(l => Stale(l.Value, PanelTree.Find(last, l.Value.Act.Id))).ToList())
 		{
-			if (PanelTree.Find(last, waiting.Act.Id) is not { } node || node.Revision != waiting.Revision || node.Value != waiting.Value)
-			{
-				late.Remove(key);
-				continue;
-			}
-			if (!PanelTree.Usable(last, waiting.Act.Id) || !node.Overlaps && Busy)
-				continue;
 			late.Remove(key);
-			await ActAsync(waiting.Act, waiting.Action);
+			if (Ahead(waiting))
+				press = null;
+		}
+		if (press is { } next && !late.Values.Any(Ahead))
+		{
+			if (committing != 0 || edits > 0 && Volatile.Read(ref acting) == edits)
+				return;
+			press = null;
+			await ActAsync(next, 0);
 			return;
 		}
-		if (press is not { } next || committing != 0)
+		foreach (var (key, waiting) in late.OrderBy(l => l.Value.Act.Kind != PanelActKind.Commit).ThenBy(l => l.Value.Action).ToList())
+		{
+			if (!PanelTree.Usable(last, waiting.Act.Id))
+			{
+				if (Ahead(waiting))
+					press = null;
+				continue;
+			}
+			if (Busy && PanelTree.Find(last, waiting.Act.Id) is not { Overlaps: true })
+				continue;
+			late.Remove(key);
+			await ActAsync(waiting.Act, waiting.Action, true);
 			return;
-		press = null;
-		await ActAsync(next, 0);
+		}
 	}
 
 	private async Task<bool> RunAsync(PanelAct act)
@@ -328,6 +376,10 @@ public sealed class PanelSurface : IDisposable
 		if (screen is not { } now || provider is not { } from)
 			return false;
 		Interlocked.Increment(ref acting);
+		if (act.Kind == PanelActKind.Edit)
+			edits++;
+		if (PanelTree.Typed(act.Kind))
+			Tells(act);
 		trouble = null;
 		try
 		{
@@ -356,6 +408,9 @@ public sealed class PanelSurface : IDisposable
 		finally
 		{
 			Interlocked.Decrement(ref acting);
+			if (act.Kind == PanelActKind.Edit)
+				edits--;
+			telling.Remove(act.Id);
 			Redraw();
 		}
 	}
