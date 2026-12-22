@@ -606,7 +606,15 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case PanelNodeKind.Panes:
 				return new PanesBox();
 			case PanelNodeKind.Wrap:
-				return new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+			{
+				var flow = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+				flow.SizeChanged += (_, _) =>
+				{
+					foreach (var child in flow.Children.OfType<View>())
+						child.MaximumWidthRequest = Room(flow);
+				};
+				return flow;
+			}
 			case PanelNodeKind.Switch:
 			{
 				var row = new SwitchLine();
@@ -823,6 +831,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 
 	protected override void After(int milliseconds, Action work) => root.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(milliseconds), work);
 
+	private static double Room(FlexLayout flow) => flow.Width > 0 ? flow.Width : double.PositiveInfinity;
+
 	private Layout Inside(View? parent) => parent switch
 	{
 		null => root,
@@ -835,8 +845,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	protected override void Insert(View? parent, int index, View child)
 	{
 		var into = Inside(parent);
-		if (into is FlexLayout)
+		if (into is FlexLayout flow)
+		{
 			child.Margin = new Thickness(0, 0, 6, 6);
+			child.MaximumWidthRequest = Room(flow);
+			FlexLayout.SetShrink(child, 0);
+		}
 		if (into is PanesBox)
 		{
 			child.MinimumWidthRequest = -1;
