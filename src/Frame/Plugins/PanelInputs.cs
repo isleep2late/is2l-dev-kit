@@ -105,8 +105,17 @@ public static class PanelInputs
 		return several && Digits(node, now) is { } whole ? (whole, all ? whole.Length : Clean(node, now[..^tail]).Length) : null;
 	}
 
+	private static bool Refused(PanelNode node, string was, string now, out int caret)
+	{
+		var (head, tail) = Around(was, now);
+		caret = was.Length - tail;
+		return node.Input != PanelInput.Text && now.Length - head - tail == 1 && !char.IsWhiteSpace(now[head]) && !Takes(node with { MaxLength = 0 }, was, head, was.Length - tail, now[head].ToString()) && PluginHost2.ProofPlant != "panel-letter-kept";
+	}
+
 	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now)
 	{
+		if (Refused(node, was, now, out var stays))
+			return (was, stays);
 		if (Plainer(node, was, now) is var (plain, at))
 			return node.MaxLength > 0 && at > node.MaxLength && at == plain.Length && Clean(node, plain) == plain ? (Cut(node, plain), node.MaxLength) : Shorter(node, was, plain) ?? (plain, at);
 		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || now.Length <= node.MaxLength)

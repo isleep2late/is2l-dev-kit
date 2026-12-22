@@ -1549,6 +1549,24 @@ internal static class PanelProof
 		real = line;
 		check(behind3 && !Planted("panel-press-behind-deleted", Behind3), $"PN66 a press of the action that told such text waits for it when that takes long, or when the change before it still runs, and comes before what is typed later; a press with Overlaps does not wait and takes the waiting one away, and a press of a later action is dropped ({real}) (plant: the press is dropped, and the check fails)");
 
+		bool Letters()
+		{
+			string One(PanelNode node, string keys)
+			{
+				var drawer = new FakeDrawer();
+				drawer.Draw([node]);
+				foreach (var key in keys)
+					drawer.Type(node.Id, drawer.ViewOf(node.Id)!.Typed + key);
+				return drawer.ViewOf(node.Id)!.Typed;
+			}
+			string Mid(string was, string now) => PanelInputs.Shorter(address, was, now) is var (text, caret) ? $"{text},{caret}" : "-";
+			line = string.Join(" | ", One(address, "zg1hq2xk"), One(address, "0x1fg"), One(address, "0x0202428"), One(number, "1a2"), One(part, "2.7b5"), One(url, "a b"), One(url with { Input = PanelInput.Text }, "zg 1"), Mid("1F40", "1Fz40"), Mid("1F40", "1z0"), Mid("1F40", "1F"), Mid("1F40", "zz1F40"));
+			return line == "12 | 0x1f | 0202428 | 12 | 2.75 | ab | zg 1 | 1F40,2 | 1F40,3 | - | -";
+		}
+		var letters = Letters();
+		real = line;
+		check(letters && !Planted("panel-letter-kept", Letters), $"PN68 where the box takes every key, as on Android, a typed letter that cannot belong to the input is taken out again and the caret stays; 0x can be typed, and pasted text is judged when it is committed ({real}) (plant: the letter stays, and the check fails)");
+
 		bool Rests()
 		{
 			var desk = new Desk(() => Search());
