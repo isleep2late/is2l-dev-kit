@@ -215,8 +215,42 @@ desktop and the phone. The manifest asks for the `panel/1` capability next to `h
 - `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.
 - An `Entry` keeps what the user types; raise its `Revision` to put a new `Value` into it.
 - An exception from `Open` or `View` puts one reason line in the panel's place; the app keeps running.
+- What is typed into an entry is committed when Enter is pressed, when the focus leaves and before any other act. A
+  button pressed straight after typing therefore arrives after the `Commit`, even when the commit takes a while. Other
+  presses made while an act runs are still dropped.
+- `Enabled = false` on a group, card, row, wrap, fold or panes disables everything inside it.
 
-`plugins/examples/described-panel` is a complete example. An app built on the kit draws the same nodes in its own
+#### What `panel/1.1` adds
+
+A host that offers `panel/1.1` draws the kinds and properties below. A panel that cannot do without them lists
+`panel/1.1` in the manifest's `requires`. A plug-in that has something to show either way asks for `panel/1` and adds
+the newer panel only when `context.Has("panel/1.1")` is true; keep the code that uses the new members in methods and
+classes of its own, as the example does, because an older host does not have those members.
+
+| Node | Properties | What it does |
+|---|---|---|
+| `Entry` | `Input` (`Text`, `Number`, `Hex`, `Url`), `MaxLength`, `Min`, `Max`, `Step` | letters that cannot belong to the input are not accepted; a number is brought into its limits when it is committed; `Step` adds up and down buttons |
+| `Entry` | `Lines` | more than 1 gives an entry of that many lines: Enter starts a new line, Ctrl+Enter or leaving the entry commits |
+| `Entry` | `LiveAfter` | an `Edit` act that many milliseconds after the last letter (50 at least), besides the `Commit` |
+| `Entry` | | Escape puts the last committed text back |
+| `Picker` | `Value` | names the choice by its text. It wins over `Index`, survives a change of `Choices` and is shown even when `Choices` does not hold it |
+| `Picker` | `Search` | a search line over the choices |
+| `Picker` | `FillOnOpen` | an `Open` act when the picker opens; put the choices into the next `View()`. `Hint` is shown until they come |
+| `List` | `Rows`, `Lines`, `Follow`, `Hint` | rows by id (`new PanelLine("id", "text")`), at most `Lines` high, staying at the end when `Follow` is set and the user has not scrolled back; `Hint` when it is empty |
+| `Table` | `Columns`, `Rows` | a `PanelColumn` has a header, a `Weight` and `AtEnd` for numbers; a `PanelCell` has a text, an `Ink` and `Bold` |
+| `List`, `Table` | `Selectable`, `Value` | rows can be chosen: a `Choose` act with the row's id in `Text`; `Value` is the id of the chosen row |
+| `Panes` | children with `Weight` and `MinWidth` | the children stand side by side and scroll on their own; on a narrow screen they stand one above the other |
+| `Heading` | `Landmark` | marks a heading that an app may list in its jump list and find in its search. It is never drawn like the app's own section headers |
+| any | `Mono`, `MinWidth`, `Size = PanelTextSize.Large` | monospaced text, a least width (inside a `Wrap` too), one size above `Title` |
+| `Text` | `Selectable` | the text can be selected on Android too |
+
+An open picker is not touched while the user chooses: changed choices are shown when it closes, and the row that was
+chosen is given with its place in the new list. The mouse wheel over a closed picker scrolls the panel.
+`parts.ScrollTo("id")` scrolls to a node after the next draw; if a closed fold hides the node, it scrolls to the fold.
+The `Text` of a `List`, `Table` or `Panes` is only for a host that does not know the kind: it is printed in its place.
+
+`plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
+times a second. An app built on the kit draws the same nodes in its own
 rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.
 
 ## 7. Build and pack

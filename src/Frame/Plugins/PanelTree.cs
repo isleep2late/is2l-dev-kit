@@ -157,7 +157,7 @@ public static class PanelTree
 	{
 		if (n.Landmark)
 			text.Append(" landmark");
-		if (n.Mono)
+		if (n.Mono || PluginHost2.ProofPlant == "panel-print-grown")
 			text.Append(" mono");
 		if (n.MinWidth > 0)
 			text.Append(" least ").Append(Number(n.MinWidth));

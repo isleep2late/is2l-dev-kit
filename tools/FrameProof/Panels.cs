@@ -377,6 +377,36 @@ internal static class PanelProof
 		public string Said => string.Join(", ", Ran);
 	}
 
+	private static void Before(System.Text.StringBuilder text, IReadOnlyList<PanelNode> tree, int depth)
+	{
+		foreach (var n in tree)
+		{
+			text.Append('\t', depth).Append(n.Kind).Append(' ').Append(n.Id);
+			if (n.Text.Length > 0)
+				text.Append(" \"").Append(Line(n.Text)).Append('"');
+			if (n.Kind is PanelNodeKind.Switch or PanelNodeKind.Check or PanelNodeKind.Fold)
+				text.Append(n.On ? " on" : " off");
+			if (n.Kind == PanelNodeKind.Picker)
+				text.Append(" [").Append(string.Join(" | ", n.Choices.Select((c, i) => (i == n.Index ? "*" : "") + Line(c)))).Append(']');
+			if (n.Value is { } value)
+				text.Append(" value \"").Append(Line(value)).Append('"');
+			if (n.Part is { } part)
+				text.Append(" part ").Append(part.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+			if (!n.Enabled)
+				text.Append(" disabled");
+			if (n.Ink != PanelInk.Text)
+				text.Append(' ').Append(n.Ink);
+			if (n.Role != PanelRole.Plain)
+				text.Append(' ').Append(n.Role);
+			if (n.Tip is { } tip)
+				text.Append(" tip \"").Append(Line(tip)).Append('"');
+			text.Append('\n');
+			Before(text, n.Children, depth + 1);
+		}
+	}
+
+	private static string Line(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+
 	private static PanelNode[] Form(string value = "", int revision = 0, bool go = true) =>
 	[
 		new("name", PanelNodeKind.Entry) { Value = value, Revision = revision },
@@ -685,6 +715,69 @@ internal static class PanelProof
 		PanelNode[] marked = [new("a", PanelNodeKind.Heading) { Text = "A", Landmark = true }, new("b", PanelNodeKind.Heading) { Text = "B" }, new("c", PanelNodeKind.Text) { Landmark = true }, new("fold", PanelNodeKind.Fold) { Children = [new("d", PanelNodeKind.Heading) { Text = "D", Landmark = true }] }];
 		check(Plain() && !Planted("panel-landmark-as-header", Plain) && string.Join(",", PanelTree.Marks(marked).Select(n => n.Id)) == "a,d" && PanelTree.Print(marked[..1]) == "Heading a \"A\" landmark\n",
 			"PN36 a heading can be marked as a landmark that a host's jump list and search may use; it is never drawn in the 12 or 14 points of an app's own section headers, on either head (plant: it keeps the size it asked for, and the check fails)");
+
+		static IReadOnlyList<PanelNode> Any(Random random, int depth, ref int next)
+		{
+			var nodes = new List<PanelNode>();
+			for (var i = random.Next(1, 5); i > 0; i--)
+			{
+				var kind = (PanelNodeKind) random.Next((int) PanelNodeKind.Fold + 1);
+				nodes.Add(new("n" + next++, kind)
+				{
+					Text = random.Next(3) == 0 ? "" : "text \\ \n" + random.Next(100),
+					Tip = random.Next(4) == 0 ? "a tip" : null,
+					Ink = (PanelInk) random.Next(6),
+					Size = (PanelTextSize) random.Next(4),
+					Role = (PanelRole) random.Next(4),
+					Bold = random.Next(2) == 0,
+					Selectable = random.Next(2) == 0,
+					Enabled = random.Next(3) > 0,
+					Overlaps = random.Next(2) == 0,
+					On = random.Next(2) == 0,
+					Index = random.Next(-1, 4),
+					Part = random.Next(3) == 0 ? random.NextDouble() : null,
+					Value = random.Next(3) == 0 ? "a \n value" : null,
+					Hint = random.Next(3) == 0 ? "a hint" : null,
+					Revision = random.Next(3),
+					Weight = random.Next(3),
+					Choices = kind == PanelNodeKind.Picker ? ["one", "two", "th\\ree"] : [],
+					Children = depth < 3 && random.Next(3) == 0 ? Any(random, depth + 1, ref next) : [],
+				});
+			}
+			return nodes;
+		}
+		static string Printed(IReadOnlyList<PanelNode> tree)
+		{
+			var text = new System.Text.StringBuilder();
+			Before(text, tree, 0);
+			return text.ToString();
+		}
+		static List<IReadOnlyList<PanelNode>> Example(IPanelProvider provider, params PanelAct[] acts)
+		{
+			using var surface = PanelSurface.Of(provider, new PanelHead("desktop", new NoAsk(), work => work()), new FakeDrawer().Draw);
+			surface.DrawNow();
+			var seen = new List<IReadOnlyList<PanelNode>> { surface.Last };
+			foreach (var act in acts)
+			{
+				surface.ActAsync(act).GetAwaiter().GetResult();
+				seen.Add(surface.Last);
+			}
+			return seen;
+		}
+		var example = Example(new Is2lExamples.DescribedPanel.DescribedProvider(), new("on", PanelActKind.Toggle) { On = true }, new("size", PanelActKind.Choose) { Index = 2 }, new("draft", PanelActKind.Commit) { Text = "a \\ note" }, new("more", PanelActKind.Toggle) { On = true }, new("fail", PanelActKind.Press));
+		var made = new Random(20261222);
+		var trees = new List<IReadOnlyList<PanelNode>>(example);
+		for (var i = 0; i < 2000; i++)
+		{
+			var next = 0;
+			trees.Add(Any(made, 0, ref next));
+		}
+		bool Alike() => trees.All(t => PanelTree.Print(t) == Printed(t));
+		check(Alike() && !Planted("panel-print-grown", Alike) && example.All(t => t.Count > 5) && example.Select(PanelTree.Print).Distinct().Count() == example.Count, $"PN37 a tree that uses only the kinds and properties of panel/1 prints exactly as it did before panel/1.1: {example.Count} states of the example and {trees.Count - example.Count} made-up trees, {trees.Sum(t => PanelTree.All(t).Count())} nodes (plant: a new property is printed when it is not set, and the check fails)");
+
+		var every = Example(new Is2lExamples.DescribedPanel.EveryKindProvider(), new("place", PanelActKind.Open), new("allowed", PanelActKind.Toggle) { On = false }, new("table", PanelActKind.Choose) { Index = 1, Text = "Blue" });
+		var missing = Enum.GetValues<PanelNodeKind>().Except(every.SelectMany(PanelTree.All).Select(n => n.Kind)).Except([PanelNodeKind.Progress, PanelNodeKind.Fold]).ToList();
+		check(missing.Count == 0 && every.All(t => t[0].Id == "title") && PanelTree.Find(every[^1], "table")!.Value == "Blue" && PanelTree.Marks(every[0]).Count >= 6 && !PanelTree.Usable(every[^1], "inside.press"), $"PN38 the example's second panel holds every kind the first one does not, and draws without a fault ({PanelTree.All(every[0]).Count()} nodes{(missing.Count > 0 ? "; missing " + string.Join(", ", missing) : "")})");
 
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");

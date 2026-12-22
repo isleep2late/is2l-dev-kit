@@ -10,7 +10,15 @@ namespace Is2lExamples.DescribedPanel;
 
 public sealed class DescribedPanelPlugin : IIs2lPlugin
 {
-	public void Register(IPluginContext context) => context.AddPanel(new PanelSpec("described", "Described panel", () => new DescribedProvider()));
+	public void Register(IPluginContext context)
+	{
+		context.AddPanel(new PanelSpec("described", "Described panel", () => new DescribedProvider()));
+		if (context.Has("panel/1.1"))
+			AddEveryKind(context);
+	}
+
+	private static void AddEveryKind(IPluginContext context) =>
+		context.AddPanel(new PanelSpec("described.kinds", "Every kind of node", () => new EveryKindProvider()));
 }
 
 public sealed class DescribedProvider : IPanelProvider
