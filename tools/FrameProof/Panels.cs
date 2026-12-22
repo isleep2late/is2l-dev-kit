@@ -645,6 +645,42 @@ internal static class PanelProof
 		paned.Draw([panes]);
 		check(Stacks() && !Planted("panel-panes-squeezed", Stacks) && paned.Shape == "panes(left(in the left),right(in the right))" && PanelTree.Print([panes]).StartsWith("Panes panes\n\tGroup left least 460\n", StringComparison.Ordinal), "PN34 panes stand side by side while each has its least width, and one above the other on a narrow screen (plant: they never stack, and the check fails)");
 
+		PanelNode[] Folded(bool open) => [Text("top"), new("fold", PanelNodeKind.Fold) { On = open, Children = [new("deep", PanelNodeKind.Heading) { Text = "Deep" }] }];
+		bool Sought()
+		{
+			var open = true;
+			var queue = new List<Action>();
+			IPanelParts? held = null;
+			var drawer = new FakeDrawer();
+			var surface = new PanelSurface(Slot(new Provider((_, p) => { held = p; return new Screen(() => Folded(open), _ => Task.CompletedTask); })), "section", new PanelHead("desktop", new NoAsk(), queue.Add), drawer.Draw);
+			var seen = new List<string>();
+			surface.Reveal = id => seen.Add($"{id}{(drawer.ViewOf(id) is null ? "?" : "")}");
+			void Run()
+			{
+				foreach (var work in queue.ToList())
+				{
+					queue.Remove(work);
+					work();
+				}
+			}
+			surface.DrawNow();
+			held!.ScrollTo("deep");
+			var early = seen.Count;
+			Run();
+			held.Changed();
+			Run();
+			open = false;
+			held.ScrollTo("deep");
+			Run();
+			held.ScrollTo("nothing");
+			Run();
+			line = $"{early} before the draw; {string.Join(", ", seen)}";
+			return line == "0 before the draw; deep, fold";
+		}
+		var sought = Sought();
+		real = line;
+		check(sought && !Planted("panel-scroll-hidden", Sought), $"PN35 a panel can ask for one of its nodes to be scrolled to: once, after the next draw, at the closed fold that hides it if there is one, and an unknown id does nothing ({real}) (plant: a node inside a closed fold is scrolled to, and the check fails)");
+
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");
 

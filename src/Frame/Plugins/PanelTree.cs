@@ -10,6 +10,19 @@ public static class PanelTree
 {
 	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
 
+	public static string? Shown(IEnumerable<PanelNode> tree, string id)
+	{
+		foreach (var node in tree)
+		{
+			if (node.Id == id)
+				return id;
+			if (Find(node.Children, id) is null)
+				continue;
+			return node is { Kind: PanelNodeKind.Fold, On: false } && PluginHost2.ProofPlant != "panel-scroll-hidden" ? node.Id : Shown(node.Children, id);
+		}
+		return null;
+	}
+
 	public static bool Usable(IEnumerable<PanelNode> tree, string id)
 	{
 		foreach (var node in tree)

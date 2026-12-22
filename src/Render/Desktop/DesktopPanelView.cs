@@ -51,8 +51,15 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		AddHandler(PointerPressedEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
 		AddHandler(KeyDownEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
+		Surface.Reveal = Reveal;
 		Surface.DrawNow();
 	}
+
+	public void Reveal(string id) => Dispatcher.UIThread.Post(() =>
+	{
+		if (drawer.ViewOf(id) is { } view)
+			view.BringIntoView(new Rect(0, 0, view.Bounds.Width, Math.Max(view.Bounds.Height, TopLevel.GetTopLevel(this)?.Bounds.Height ?? 0)));
+	}, DispatcherPriority.Background);
 
 	protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
 	{

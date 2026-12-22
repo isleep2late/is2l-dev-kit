@@ -50,6 +50,7 @@ public sealed class PanelSurface : IDisposable
 	private int failed;
 	private PanelAct? press;
 	private string? trouble;
+	private string? sought;
 	private IReadOnlyList<PanelNode> last = [];
 
 	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value);
@@ -66,6 +67,14 @@ public sealed class PanelSurface : IDisposable
 		new(new HostSlot<IPanelProvider>(HostPanels.OwnSurface, SlotTrust.Trusted, null, only), HostPanels.OwnSurface, head, draw);
 
 	public string Name { get; }
+
+	public Action<string>? Reveal { get; set; }
+
+	public void ScrollTo(string id)
+	{
+		sought = id;
+		Redraw();
+	}
 
 	public IPanelProvider? Provider => provider;
 
@@ -110,6 +119,8 @@ public sealed class PanelSurface : IDisposable
 		waiting = false;
 		last = Look();
 		draw(last);
+		if (Interlocked.Exchange(ref sought, null) is { } id && PanelTree.Shown(last, id) is { } shown)
+			Reveal?.Invoke(shown);
 		if (late.Count > 0 && !Busy)
 			head.Post(() => _ = FollowAsync());
 	}
@@ -206,6 +217,7 @@ public sealed class PanelSurface : IDisposable
 		provider = null;
 		late.Clear();
 		press = null;
+		sought = null;
 		try
 		{
 			old?.Dispose();
@@ -368,5 +380,7 @@ public sealed class PanelSurface : IDisposable
 		public bool Has(string feature) => feature is HostPanels.Capability or HostPanels.Later || owner.head.Has(feature);
 
 		public void Changed() => owner.Redraw();
+
+		public void ScrollTo(string id) => owner.ScrollTo(id);
 	}
 }

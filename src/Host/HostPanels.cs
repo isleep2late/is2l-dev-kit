@@ -37,6 +37,10 @@ public interface IPanelParts
 	bool Has(string feature);
 
 	void Changed();
+
+	void ScrollTo(string id)
+	{
+	}
 }
 
 public interface IPanelScreen : IDisposable

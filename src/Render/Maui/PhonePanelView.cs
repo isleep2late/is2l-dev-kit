@@ -37,8 +37,22 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		Loaded += (_, _) => Surface.Visible = true;
 		Unloaded += (_, _) => Surface.Visible = false;
+		Surface.Reveal = Reveal;
 		Surface.DrawNow();
 	}
+
+	public void Reveal(string id) => Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(80), () =>
+	{
+		if (drawer.ViewOf(id) is not { } target)
+			return;
+		Element inner = target;
+		for (var at = target.Parent; at is not null; at = at.Parent)
+			if (at is ScrollView { Orientation: ScrollOrientation.Vertical or ScrollOrientation.Both } scroll)
+			{
+				_ = scroll.ScrollToAsync(inner, ScrollToPosition.Start, true);
+				inner = scroll;
+			}
+	});
 
 	public void Dispose() => Surface.Dispose();
 
