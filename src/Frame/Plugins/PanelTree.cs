@@ -79,7 +79,18 @@ public abstract class PanelDrawer<TView> where TView : class
 		public bool Touched;
 	}
 
+	private sealed class Typing
+	{
+		public PanelNode Node = null!;
+		public string Text = "";
+		public string Committed = "";
+		public bool Missed;
+		public bool Owed;
+	}
+
 	private readonly List<Held> roots = [];
+	private readonly Dictionary<string, Typing> typing = new(StringComparer.Ordinal);
+	private long leftAt = long.MinValue / 2;
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
 	private int setting;
 
@@ -103,6 +114,92 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 	}
 
+	protected virtual void Put(TView view, string text)
+	{
+	}
+
+	protected virtual long Now => Environment.TickCount64;
+
+	public int Action { get; private set; } = 1;
+
+	public void NextAction() => Action++;
+
+	public void Begin(int within)
+	{
+		if (Now - leftAt > within)
+			NextAction();
+	}
+
+	protected void SetEntry(TView view, PanelNode node, PanelNode? was, bool focused)
+	{
+		if (!typing.TryGetValue(node.Id, out var entry) || was is null)
+			typing[node.Id] = entry = new Typing();
+		entry.Node = node;
+		if (was is null || was.Revision != node.Revision || !focused && (was.Value != node.Value || entry.Missed && entry.Text == entry.Committed))
+			Give(view, entry);
+		else if (was.Value != node.Value)
+			entry.Missed = true;
+	}
+
+	private void Give(TView view, Typing entry)
+	{
+		entry.Text = entry.Committed = entry.Node.Value ?? "";
+		entry.Missed = entry.Owed = false;
+		setting++;
+		try
+		{
+			Put(view, entry.Text);
+		}
+		finally
+		{
+			setting--;
+		}
+	}
+
+	public string? TypedIn(string id) => typing.TryGetValue(id, out var entry) ? entry.Text : null;
+
+	public void Typed(string id, string text)
+	{
+		if (!Setting && typing.TryGetValue(id, out var entry))
+			entry.Text = text;
+	}
+
+	public void Commit(string id)
+	{
+		if (!typing.TryGetValue(id, out var entry) || entry.Text == entry.Committed)
+			return;
+		if (Setting)
+		{
+			entry.Owed = true;
+			return;
+		}
+		entry.Owed = false;
+		entry.Missed = false;
+		entry.Committed = entry.Text;
+		Said(new PanelAct(id, PanelActKind.Commit) { Text = entry.Text });
+	}
+
+	public void Left(string id)
+	{
+		if (!typing.TryGetValue(id, out var entry))
+			return;
+		if (entry.Text != entry.Committed)
+		{
+			leftAt = Now;
+			Commit(id);
+		}
+		else if (entry.Missed && ViewOf(id) is { } view)
+		{
+			Give(view, entry);
+		}
+	}
+
+	private void CommitAll()
+	{
+		foreach (var id in typing.Where(t => t.Value.Text != t.Value.Committed).Select(t => t.Key).ToList())
+			Commit(id);
+	}
+
 	public static bool HasChildren(PanelNodeKind kind) => kind is PanelNodeKind.Group or PanelNodeKind.Card or PanelNodeKind.Row or PanelNodeKind.Wrap or PanelNodeKind.Fold;
 
 	public static bool Known(PanelNodeKind kind) => Enum.IsDefined(kind);
@@ -119,6 +216,8 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 		if (Setting && PluginHost2.ProofPlant != "panel-self-firing")
 			return;
+		if (act.Kind != PanelActKind.Commit && PluginHost2.ProofPlant != "panel-entry-late")
+			CommitAll();
 		Touch(act.Id);
 		Act?.Invoke(act);
 	}
@@ -136,6 +235,10 @@ public abstract class PanelDrawer<TView> where TView : class
 		{
 			setting--;
 		}
+		if (Setting)
+			return;
+		foreach (var id in typing.Where(t => t.Value.Owed).Select(t => t.Key).ToList())
+			Commit(id);
 	}
 
 	private bool Update(TView? parent, PanelNode? parentNode, List<Held> held, IReadOnlyList<PanelNode> want)
@@ -199,7 +302,10 @@ public abstract class PanelDrawer<TView> where TView : class
 	private void Forget(Held held)
 	{
 		if (byId.TryGetValue(held.Node.Id, out var now) && ReferenceEquals(now, held))
+		{
 			byId.Remove(held.Node.Id);
+			typing.Remove(held.Node.Id);
+		}
 		foreach (var child in held.Children)
 			Forget(child);
 	}

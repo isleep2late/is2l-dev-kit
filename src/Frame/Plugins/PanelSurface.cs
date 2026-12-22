@@ -43,8 +43,16 @@ public sealed class PanelSurface : IDisposable
 	private bool waiting;
 	private bool saidSlow;
 	private bool disposed;
+	private readonly Dictionary<string, Late> late = new(StringComparer.Ordinal);
+	private int committing;
+	private int commits;
+	private int committed;
+	private int failed;
+	private PanelAct? press;
 	private string? trouble;
 	private IReadOnlyList<PanelNode> last = [];
+
+	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value);
 
 	public PanelSurface(HostSlot<IPanelProvider> slot, string surface, PanelHead head, Action<IReadOnlyList<PanelNode>> draw)
 	{
@@ -102,6 +110,8 @@ public sealed class PanelSurface : IDisposable
 		waiting = false;
 		last = Look();
 		draw(last);
+		if (late.Count > 0 && !Busy)
+			head.Post(() => _ = FollowAsync());
 	}
 
 	private IReadOnlyList<PanelNode> Look()
@@ -194,6 +204,8 @@ public sealed class PanelSurface : IDisposable
 		var old = screen;
 		screen = null;
 		provider = null;
+		late.Clear();
+		press = null;
 		try
 		{
 			old?.Dispose();
@@ -209,24 +221,99 @@ public sealed class PanelSurface : IDisposable
 		|| ex is TypeInitializationException { InnerException: { } inner } && Binding(inner)
 		|| ex is FileNotFoundException { FileName: { } file } && file.Contains(", Version=", StringComparison.Ordinal);
 
-	public async Task ActAsync(PanelAct act)
+	public Task ActAsync(PanelAct act) => ActAsync(act, 0);
+
+	public async Task ActAsync(PanelAct act, int action)
 	{
-		if (disposed || screen is not { } now || provider is not { } from)
+		if (disposed || screen is null || provider is null)
 			return;
-		var node = PanelTree.Find(last, act.Id);
-		if (node is { Enabled: false } || node is null || !node.Overlaps && Busy)
+		var typed = act.Kind == PanelActKind.Commit;
+		if (!typed && action != 0 && action == failed)
 		{
 			Redraw();
 			return;
 		}
+		if (!typed && action != 0 && action == committed && Volatile.Read(ref queued) != 0)
+			DrawNow();
+		if (PanelTree.Find(last, act.Id) is not { } node)
+		{
+			Redraw();
+			return;
+		}
+		if (typed)
+			late.Remove(act.Id);
+		else if (node.Enabled && press is null && action != 0 && action == committing && (node.Overlaps || Volatile.Read(ref acting) == commits) && PluginHost2.ProofPlant != "panel-press-lost"
+			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
+		{
+			press = act;
+			return;
+		}
+		if (!node.Enabled || !node.Overlaps && Busy)
+		{
+			if (typed)
+				late[act.Id] = new Late(act, action, node.Revision, node.Value);
+			Redraw();
+			return;
+		}
+		if (typed && action != 0)
+		{
+			commits = committing == action ? commits + 1 : 1;
+			committing = action;
+		}
+		var done = await RunAsync(act);
+		if (typed && action != 0)
+		{
+			if (committing == action && --commits == 0)
+				committing = 0;
+			if (done)
+				committed = action;
+			else
+				failed = action;
+			if (!done)
+				press = null;
+		}
+		await FollowAsync();
+	}
+
+	private async Task FollowAsync()
+	{
+		if (disposed || late.Count == 0 && press is null)
+			return;
+		if (Volatile.Read(ref queued) != 0)
+			DrawNow();
+		foreach (var (id, waiting) in late.ToList())
+		{
+			if (PanelTree.Find(last, id) is not { } node || node.Revision != waiting.Revision || node.Value != waiting.Value)
+			{
+				late.Remove(id);
+				continue;
+			}
+			if (!node.Enabled || !node.Overlaps && Busy)
+				continue;
+			late.Remove(id);
+			await ActAsync(waiting.Act, waiting.Action);
+			return;
+		}
+		if (press is not { } next || committing != 0)
+			return;
+		press = null;
+		await ActAsync(next, 0);
+	}
+
+	private async Task<bool> RunAsync(PanelAct act)
+	{
+		if (screen is not { } now || provider is not { } from)
+			return false;
 		Interlocked.Increment(ref acting);
 		trouble = null;
 		try
 		{
 			await now.ActAsync(act, ending.Token);
+			return true;
 		}
 		catch (OperationCanceledException)
 		{
+			return false;
 		}
 		catch (Exception ex)
 		{
@@ -241,6 +328,7 @@ public sealed class PanelSurface : IDisposable
 				_ = Seat();
 				trouble = said;
 			}
+			return false;
 		}
 		finally
 		{

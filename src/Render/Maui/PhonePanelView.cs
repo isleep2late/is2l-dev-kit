@@ -32,7 +32,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 	private void Start()
 	{
 		Spacing = 6;
-		drawer.Act = act => _ = Surface.ActAsync(act);
+		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		Loaded += (_, _) => Surface.Visible = true;
 		Unloaded += (_, _) => Surface.Visible = false;
 		Surface.DrawNow();
@@ -112,9 +112,29 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		}
 	}
 
-	private sealed class Field : Entry
+	private sealed class Field : Entry;
+
+	private const int TouchDown = 150;
+
+	private const int WholeTap = 700;
+
+	private void Tapped(PanelAct act, int within)
 	{
-		public string Committed = "";
+		if (Setting)
+			return;
+		Begin(within);
+		Said(act);
+		NextAction();
+	}
+
+	private void Pressable(Button button, Func<PanelAct> act)
+	{
+		button.Pressed += (_, _) => Begin(TouchDown);
+		button.Clicked += (_, _) =>
+		{
+			Said(act());
+			NextAction();
+		};
 	}
 
 	protected override View Make(PanelNode node)
@@ -134,19 +154,19 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			{
 				var row = new SwitchLine();
 				row.Toggle.OnColor = Ui.Accent;
-				row.Toggle.Toggled += (_, e) => Said(new PanelAct(id, PanelActKind.Toggle) { On = e.Value });
+				row.Toggle.Toggled += (_, e) => Tapped(new PanelAct(id, PanelActKind.Toggle) { On = e.Value }, WholeTap);
 				return row;
 			}
 			case PanelNodeKind.Check:
 			{
 				var row = new CheckLine();
-				row.Box.CheckedChanged += (_, e) => Said(new PanelAct(id, PanelActKind.Toggle) { On = e.Value });
+				row.Box.CheckedChanged += (_, e) => Tapped(new PanelAct(id, PanelActKind.Toggle) { On = e.Value }, WholeTap);
 				return row;
 			}
 			case PanelNodeKind.Button:
 			{
 				var button = Ui.Action(node.Text);
-				button.Clicked += (_, _) => Said(new PanelAct(id, PanelActKind.Press));
+				Pressable(button, () => new PanelAct(id, PanelActKind.Press));
 				return button;
 			}
 			case PanelNodeKind.Picker:
@@ -155,23 +175,21 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				picker.SelectedIndexChanged += (_, _) =>
 				{
 					if (picker.SelectedIndex >= 0)
-						Said(new PanelAct(id, PanelActKind.Choose) { Index = picker.SelectedIndex, Text = picker.SelectedItem as string });
+						Tapped(new PanelAct(id, PanelActKind.Choose) { Index = picker.SelectedIndex, Text = picker.SelectedItem as string }, WholeTap);
 				};
 				return picker;
 			}
 			case PanelNodeKind.Entry:
 			{
 				var field = new Field { TextColor = Ui.Text, BackgroundColor = Ui.Surface, PlaceholderColor = Ui.Muted };
-				void Commit()
+				field.TextChanged += (_, e) => Typed(id, e.NewTextValue ?? "");
+				field.Completed += (_, _) =>
 				{
-					var text = field.Text ?? "";
-					if (text == field.Committed)
-						return;
-					field.Committed = text;
-					Said(new PanelAct(id, PanelActKind.Commit) { Text = text });
-				}
-				field.Completed += (_, _) => Commit();
-				field.Unfocused += (_, _) => Commit();
+					NextAction();
+					Commit(id);
+					NextAction();
+				};
+				field.Unfocused += (_, _) => Left(id);
 				return field;
 			}
 			case PanelNodeKind.Progress:
@@ -179,7 +197,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
-				fold.Head.Clicked += (_, _) => Said(new PanelAct(id, PanelActKind.Toggle) { On = !fold.Inside.IsVisible });
+				Pressable(fold.Head, () => new PanelAct(id, PanelActKind.Toggle) { On = !fold.Inside.IsVisible });
 				return fold;
 			}
 			default:
@@ -254,11 +272,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				field.IsEnabled = node.Enabled;
 				field.FontSize = Points(node.Size);
 				field.Placeholder = node.Hint;
-				if (was is null || was.Revision != node.Revision || was.Value != node.Value && !field.IsFocused)
-				{
-					field.Committed = node.Value ?? "";
-					field.Text = field.Committed;
-				}
+				SetEntry(field, node, was, field.IsFocused);
 				break;
 			case ProgressBar bar:
 				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);
@@ -268,6 +282,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				break;
 		}
 	}
+
+	protected override void Put(View view, string text) => ((Field) view).Text = text;
 
 	private Layout Inside(View? parent) => parent switch
 	{

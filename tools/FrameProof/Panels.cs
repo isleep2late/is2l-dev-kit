@@ -27,11 +27,21 @@ internal static class PanelProof
 		protected override void Set(FakeView view, PanelNode node, PanelNode? was)
 		{
 			view.Text = node.Text;
-			if (node.Kind == PanelNodeKind.Entry && (was is null || was.Revision != node.Revision || was.Value != node.Value && !view.Focused))
-				view.Typed = node.Value ?? "";
+			if (node.Kind == PanelNodeKind.Entry)
+				SetEntry(view, node, was, view.Focused);
 			if (node.Kind == PanelNodeKind.Switch && Fires)
 				Said(new PanelAct(node.Id, PanelActKind.Toggle) { On = node.On });
 		}
+
+		protected override void Put(FakeView view, string text) => view.Typed = text;
+
+		public void Type(string id, string text)
+		{
+			ViewOf(id)!.Typed = text;
+			Typed(id, text);
+		}
+
+		public void Press(string id) => Said(new PanelAct(id, PanelActKind.Press));
 
 		protected override void Insert(FakeView? parent, int index, FakeView child) => (parent?.Children ?? Root).Insert(index, child);
 
@@ -309,9 +319,144 @@ internal static class PanelProof
 			check(late == "seed|Press" && drawn[^1] == "built-in|Press", $"PN14 an add-on that fills the slot after the panel was drawn takes the place at the next draw, and the built-in copy returns when it goes ({late}, then {drawn[^1]})");
 		}
 
+		Entries(check);
+
 		var caps = PluginHost2.Capabilities(PluginApi.HeadDesktop, true);
 		var (asks, said) = PluginManifest.Parse("{\"schema\":\"is2l-plugin/2\",\"id\":\"proof.product\",\"name\":\"Product add-on\",\"version\":\"1.0.0\",\"kind\":\"panel\",\"api\":2,\"frame\":\"1.0.6\",\"heads\":[\"desktop\"],\"requires\":{\"capabilities\":[\"host/1\",\"panel/1\",\"files.ports/1\"]},\"assembly\":\"P.dll\",\"files\":[{\"path\":\"P.dll\",\"sha256\":\"" + new string('0', 64) + "\"}]}");
 		var refused = asks is null ? said : PluginHost2.Admit(asks, SignatureCheck.None, PluginApi.HeadDesktop, true);
 		check(caps.Offered.Contains(HostPanels.Capability) && HostInfo.ProductCapabilities.Length == 0 && refused is not null && refused.EndsWith("does not offer files.ports/1", StringComparison.Ordinal), $"PN15 the frame offers {HostPanels.Capability}, and an add-on that needs a product's own ports is refused in the bare kit with the reason ({refused})");
+	}
+	private sealed class Desk
+	{
+		public readonly FakeDrawer Drawer = new();
+		public readonly PanelSurface Surface;
+		public readonly List<string> Ran = [];
+		public readonly Dictionary<string, TaskCompletionSource> Gates = [];
+		public Func<IReadOnlyList<PanelNode>> View;
+
+		public Desk(Func<IReadOnlyList<PanelNode>> view)
+		{
+			View = view;
+			Surface = new PanelSurface(Slot(new Provider((_, _) => new Screen(() => View(), async a =>
+			{
+				Ran.Add(a.Text is { } text ? $"{a.Id}={text}" : a.Id);
+				if (Gates.TryGetValue(a.Id, out var gate))
+					await gate.Task;
+			}))), "section", new PanelHead("desktop", new NoAsk(), work => work()), Drawer.Draw);
+			Drawer.Act = act => _ = Surface.ActAsync(act, Drawer.Action);
+			Surface.DrawNow();
+		}
+
+		public TaskCompletionSource Slow(string id) => Gates[id] = new TaskCompletionSource();
+
+		public string Said => string.Join(", ", Ran);
+	}
+
+	private static PanelNode[] Form(string value = "", int revision = 0, bool go = true) =>
+	[
+		new("name", PanelNodeKind.Entry) { Value = value, Revision = revision },
+		new("go", PanelNodeKind.Button) { Text = "Go", Enabled = go },
+		new("clear", PanelNodeKind.Button) { Text = "Clear" },
+		new("long", PanelNodeKind.Button) { Text = "Long" },
+	];
+
+	private static void Entries(Action<bool, string> check)
+	{
+		var line = "";
+		bool First()
+		{
+			var desk = new Desk(() => Form());
+			desk.Drawer.Type("name", "abc");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("go");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("go");
+			line = desk.Said;
+			return line == "name=abc, go, go";
+		}
+		var first = First();
+		var real = line;
+		check(first && !Planted("panel-entry-late", First), $"PN16 text typed in an entry reaches the add-on before the press that follows it, even when the entry never lost the focus, and only once ({real}) (plant: the entry is not committed first, and the check fails)");
+
+		bool Held()
+		{
+			var desk = new Desk(() => Form());
+			var gate = desk.Slow("name");
+			desk.Drawer.Type("name", "abc");
+			desk.Drawer.NextAction();
+			desk.Drawer.Left("name");
+			desk.Drawer.Press("go");
+			desk.Drawer.Press("clear");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("clear");
+			var early = desk.Said;
+			gate.SetResult();
+			line = $"{early}; then {desk.Said}";
+			return early == "name=abc" && desk.Said == "name=abc, go" && !desk.Surface.Busy;
+		}
+		var held = Held();
+		real = line;
+		check(held && !Planted("panel-press-lost", Held), $"PN17 a press made by the tap that commits an entry waits for that commit and runs once; a second press, and a press of a later tap, are dropped as before ({real}) (plant: the press is dropped, and the check fails)");
+
+		bool Dropped()
+		{
+			var desk = new Desk(() => Form());
+			var gate = desk.Slow("long");
+			desk.Drawer.Press("long");
+			desk.Drawer.Type("name", "abc");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("clear");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("long");
+			var early = desk.Said;
+			gate.SetResult();
+			line = $"{early}; then {desk.Said}";
+			return early == "long" && desk.Said == "long, name=abc";
+		}
+		var dropped = Dropped();
+		real = line;
+		check(dropped && !Planted("panel-press-queued", Dropped), $"PN18 a press made while another act runs is dropped, never run later, also when it follows typing; the typed text itself is kept and given when the act ends ({real}) (plant: every press is queued, and the check fails)");
+
+		string Changed(Func<IReadOnlyList<PanelNode>> after)
+		{
+			var desk = new Desk(() => Form("old"));
+			var gate = desk.Slow("long");
+			desk.Drawer.Press("long");
+			desk.Drawer.Type("name", "abc");
+			desk.Drawer.Left("name");
+			desk.View = after;
+			gate.SetResult();
+			return $"{desk.Said} \"{desk.Drawer.ViewOf("name")?.Typed}\"";
+		}
+		var other = Changed(() => Form("another"));
+		var raised = Changed(() => Form("old", 1));
+		var gone = Changed(() => [Text("name")]);
+		var same = Changed(() => Form("old"));
+		check(other == "long \"another\"" && raised == "long \"old\"" && gone == "long \"\"" && same == "long, name=abc \"abc\"", $"PN19 text kept for later is given only while its entry is still the same: a new value, a raised revision or another node drops it ({same}; {other}; {raised}; {gone})");
+
+		var failing = new Desk(() => Form());
+		var stop = failing.Slow("name");
+		failing.Drawer.Type("name", "bad");
+		failing.Drawer.NextAction();
+		failing.Drawer.Press("go");
+		stop.SetException(new InvalidOperationException("not a name"));
+		var refusing = new Desk(() => Form());
+		var allowed = refusing.Slow("name");
+		refusing.Drawer.Type("name", "abc");
+		refusing.Drawer.NextAction();
+		refusing.Drawer.Press("go");
+		refusing.View = () => Form("abc", 0, false);
+		allowed.SetResult();
+		check(failing.Said == "name=bad" && failing.Surface.Last[0].Text.Contains("not a name", StringComparison.Ordinal) && refusing.Said == "name=abc", $"PN20 the waiting press is not made when the commit failed or when the commit turned its button off ({failing.Said}; {refusing.Said})");
+
+		var live = new FakeDrawer();
+		live.Draw(Form("1"));
+		live.ViewOf("name")!.Focused = true;
+		live.Draw(Form("2"));
+		var kept = live.ViewOf("name")!.Typed;
+		live.ViewOf("name")!.Focused = false;
+		live.Left("name");
+		var shown = live.ViewOf("name")!.Typed;
+		check(kept == "1" && shown == "2" && live.TypedIn("name") == "2", $"PN21 a value that changed while the entry had the focus is shown when the focus leaves and nothing was typed ({kept}, then {shown})");
 	}
 }

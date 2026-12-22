@@ -42,7 +42,9 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 	private void Start()
 	{
 		Spacing = 4;
-		drawer.Act = act => _ = Surface.ActAsync(act);
+		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
+		AddHandler(PointerPressedEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
+		AddHandler(KeyDownEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
 		Surface.DrawNow();
 	}
 
@@ -127,8 +129,6 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	private sealed class Field : TextBox
 	{
 		protected override Type StyleKeyOverride => typeof(TextBox);
-
-		public string Committed = "";
 	}
 
 	protected override Control Make(PanelNode node)
@@ -175,19 +175,16 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case PanelNodeKind.Entry:
 			{
 				var field = new Field();
-				void Commit()
+				field.PropertyChanged += (_, e) =>
 				{
-					var text = field.Text ?? "";
-					if (text == field.Committed)
-						return;
-					field.Committed = text;
-					Said(new PanelAct(id, PanelActKind.Commit) { Text = text });
-				}
-				field.LostFocus += (_, _) => Commit();
+					if (e.Property == TextBox.TextProperty)
+						Typed(id, field.Text ?? "");
+				};
+				field.LostFocus += (_, _) => Left(id);
 				field.AddHandler(InputElement.KeyDownEvent, (_, e) =>
 				{
 					if (e.Key == Key.Enter)
-						Commit();
+						Commit(id);
 				}, RoutingStrategies.Tunnel);
 				return field;
 			}
@@ -253,11 +250,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case Field field:
 				field.FontSize = Points(node.Size);
 				field.PlaceholderText = node.Hint;
-				if (was is null || was.Revision != node.Revision || was.Value != node.Value && !field.IsFocused)
-				{
-					field.Committed = node.Value ?? "";
-					field.Text = field.Committed;
-				}
+				SetEntry(field, node, was, field.IsFocused);
 				break;
 			case ProgressBar bar:
 				bar.IsIndeterminate = node.Part is null;
@@ -269,6 +262,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				break;
 		}
 	}
+
+	protected override void Put(Control view, string text) => ((Field) view).Text = text;
 
 	private Panel Inside(Control? parent) => parent switch
 	{
