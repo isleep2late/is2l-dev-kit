@@ -230,8 +230,10 @@ as a click on a button straight after typing, gives the `Commit` first and the p
 What arrives while an act of yours is still running:
 
 - The `Commit` waits until the act ends and is then given, unless the entry got another `Value` or `Revision` or went
-  away meanwhile. A `Value` that is the text you were just told (a live search that keeps what it is told) counts as no
-  change. Text committed again before it was given replaces the text that waits, unless a press waits for that text.
+  away meanwhile. While the act is an `Edit` or a `Commit` of the same entry, another `Value` is taken as your answer to
+  that text (a search that keeps what it is told, trimmed or in lower case) and what was typed after it is still given;
+  only a raised `Revision` replaces it. Text committed again before it was given replaces the text that waits, unless a
+  press waits for that text.
 - The press (or toggle or choice) that belongs to the same action as the `Commit` waits for it, however long the commit
   takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press waits for that
   `Edit` also when the `Commit` did not have to, because the entry has `Overlaps`. The press is not made when the commit

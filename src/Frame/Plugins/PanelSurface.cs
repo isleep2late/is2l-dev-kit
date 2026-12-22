@@ -56,13 +56,13 @@ public sealed class PanelSurface : IDisposable
 	private PanelAct? press;
 	private PanelNode? pressNode;
 	private int pressAction;
-	private readonly Dictionary<string, string?> telling = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, int> telling = new(StringComparer.Ordinal);
 	private string? trouble;
 	private string? sought;
 	private IReadOnlyList<PanelNode> last = [];
 	private IReadOnlyList<PanelNode> shown = [];
 
-	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value, string? Told);
+	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value, bool Told);
 
 	public PanelSurface(HostSlot<IPanelProvider> slot, string surface, PanelHead head, Action<IReadOnlyList<PanelNode>> draw)
 	{
@@ -322,7 +322,7 @@ public sealed class PanelSurface : IDisposable
 		if (!usable || later || !node.Overlaps && Busy)
 		{
 			if (kept)
-				late[Key(act)] = new Late(act, action, node.Revision, node.Value, telling.GetValueOrDefault(act.Id));
+				late[Key(act)] = new Late(act, action, node.Revision, node.Value, telling.ContainsKey(act.Id));
 			Redraw();
 			return;
 		}
@@ -368,17 +368,17 @@ public sealed class PanelSurface : IDisposable
 	private bool Own(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
 
 	private static bool Stale(Late waiting, PanelNode? node) =>
-		node is null || node.Revision != waiting.Revision || node.Value != waiting.Value && (waiting.Told is null || node.Value != waiting.Told);
+		node is null || node.Revision != waiting.Revision || node.Value != waiting.Value && (!waiting.Told || PluginHost2.ProofPlant == "panel-answer-replaces");
 
 	public bool Keeps(PanelNode node) => late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Act.Id == node.Id && !Stale(l, node));
 
 	private void Tells(PanelAct act)
 	{
-		telling[act.Id] = act.Text;
+		telling[act.Id] = telling.GetValueOrDefault(act.Id) + 1;
 		if (PanelTree.Find(last, act.Id) is not { } node)
 			return;
 		foreach (var (key, waiting) in late.Where(l => l.Value.Act.Id == act.Id && !Stale(l.Value, node)).ToList())
-			late[key] = waiting with { Value = node.Value, Told = act.Text };
+			late[key] = waiting with { Value = node.Value, Told = true };
 	}
 
 	private void Settled(PanelAct act)
@@ -459,7 +459,10 @@ public sealed class PanelSurface : IDisposable
 			Interlocked.Decrement(ref acting);
 			if (act.Kind == PanelActKind.Edit)
 				edits--;
-			telling.Remove(act.Id);
+			if (telling.GetValueOrDefault(act.Id) > 1)
+				telling[act.Id]--;
+			else if (PanelTree.Typed(act.Kind))
+				telling.Remove(act.Id);
 			Redraw();
 		}
 	}

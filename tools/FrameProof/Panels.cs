@@ -850,6 +850,32 @@ internal static class PanelProof
 		check(still2 && swapUnder == "first|Press" && swapDrawn[^1] == "built-in|Press" && given == 0 && !Planted("panel-moved-under-pointer", Still2),
 			$"PN51 nothing moves while the pointer is down: the panel is drawn anew after the release, the press reaches its button, and it is still judged by the newest tree and by the add-on that drew the button ({real}) (plant: the panel is drawn at once, and the check fails)");
 
+		bool Answers()
+		{
+			string One(Func<string, string> keeps, bool raised)
+			{
+				var (value, revision) = ("", 0);
+				var desk = new Desk(() => Live(value, revision));
+				desk.Does = a => value = a.Kind == PanelActKind.Commit ? keeps(a.Text!) : value;
+				var edit = desk.Slow("name");
+				desk.Drawer.Type("name", "Two ");
+				desk.Drawer.Wait(50);
+				desk.Surface.DrawNow();
+				desk.Drawer.Type("name", "Two words");
+				Click(desk, "go");
+				(value, revision) = (keeps("Two "), raised ? 1 : 0);
+				desk.Surface.DrawNow();
+				edit.SetResult();
+				desk.Surface.DrawNow();
+				return $"{desk.Said} \"{desk.Drawer.ViewOf("name")!.Typed}\"";
+			}
+			line = $"{One(t => t.Trim(), false)}; {One(t => t.ToLowerInvariant(), false)}; {One(t => t.Trim(), true)}";
+			return line == "name~Two , name=Two words, go \"Two words\"; name~Two , name=Two words, go \"two words\"; name~Two  \"Two\"";
+		}
+		var answers = Answers();
+		real = line;
+		check(answers && !Planted("panel-answer-replaces", Answers), $"PN52 an add-on that keeps the live text trimmed or in lower case does not take away what is typed after it: the whole text and the press arrive; only a raised revision replaces it ({real}) (plant: the shorter value replaces the typed text, and the check fails)");
+
 		var twice3 = new Desk(() => Form());
 		var stored = "";
 		twice3.View = () => Form(stored);
