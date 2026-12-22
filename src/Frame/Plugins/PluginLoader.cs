@@ -187,6 +187,11 @@ public sealed class PluginLoader
 	private void LoadOne(InstalledPlugin plugin)
 	{
 		var m = plugin.Manifest;
+		if (registry.Head == PluginApi.HeadIos)
+		{
+			AddLog($"{m.Name} {m.Version}: it carries program code, which this app does not run on iPhone and iPad, so it was not loaded");
+			return;
+		}
 		string? wrong = null;
 		try
 		{

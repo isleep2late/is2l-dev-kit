@@ -144,7 +144,7 @@ The other types of the SDK:
 | Type | What it is |
 |---|---|
 | `IIs2lPlugin` | the interface your class implements: `void Register(IPluginContext context)` |
-| `PluginApi` | constants: `Version` and `Frozen` (2), `FrozenFrame` (`"1.0.6"`), `HeadDesktop` (`"desktop"`), `HeadAndroid` (`"android"`), `HeadIos` (`"ios"`; this kit has no iOS head), `SchemaV1`, `SchemaV2`, `ExtVerbPrefix`, `Unsupported`, `NeedsNewerHost` |
+| `PluginApi` | constants: `Version` and `Frozen` (2), `FrozenFrame` (`"1.0.6"`), `HeadDesktop` (`"desktop"`), `HeadAndroid` (`"android"`), `HeadIos` (`"ios"`; this kit's iOS head runs in the iPhone simulator, is not run on a device and is not published), `SchemaV1`, `SchemaV2`, `ExtVerbPrefix`, `Unsupported`, `NeedsNewerHost` |
 | `PanelSpec` | a panel: `Id`, `Title`, `Create`, optional `Group` and `System` |
 | `AutoModeSpec` | a script: `Id`, `Title`, `Script` |
 | `PluginGame` | a record with `System`, `Title`, `Sha1`; see `Game` above |

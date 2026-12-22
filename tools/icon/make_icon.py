@@ -77,6 +77,14 @@ def ico(sizes):
     return head + entries + b"".join(images)
 
 
+def icns(kinds):
+    body = b""
+    for kind, size in kinds:
+        image = png(size)
+        body += kind + struct.pack(">I", len(image) + 8) + image
+    return b"icns" + struct.pack(">I", len(body) + 8) + body
+
+
 def main(argv):
     out = argv[0] if argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "Desktop", "Assets")
     os.makedirs(out, exist_ok=True)
@@ -84,7 +92,10 @@ def main(argv):
         f.write(png(256))
     with open(os.path.join(out, "icon.ico"), "wb") as f:
         f.write(ico([16, 32, 48, 256]))
-    print(f"wrote icon.png and icon.ico to {os.path.normpath(out)}")
+    with open(os.path.join(out, "icon.icns"), "wb") as f:
+        f.write(icns([(b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024),
+                      (b"ic11", 32), (b"ic12", 64), (b"ic13", 256), (b"ic14", 512)]))
+    print(f"wrote icon.png, icon.ico and icon.icns to {os.path.normpath(out)}")
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Frame\**\*.cs" LinkBase="Frame" />
-		<AvaloniaResource Include="Assets\**" />
+		<AvaloniaResource Include="Assets\**" Exclude="Assets\icon.icns" />
 	</ItemGroup>
 
 	<ItemGroup>

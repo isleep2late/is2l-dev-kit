@@ -19,7 +19,7 @@ the limits listed under What differs.
 | Update index | schema `is2l-plugin-index/1` |
 | State file | `plugins/state.json`, schema `is2l-plugin-state/1` |
 | Pack tool | the same `tools/plugins/pack.py` |
-| Head names | `desktop`, `android`, and `ios` for iPhone and iPad (isleep2late Files only; the Dev Kit has no iOS head) |
+| Head names | `desktop`, `android`, and `ios` for iPhone and iPad (the Dev Kit's iOS head runs in the iPhone simulator and compiles, unsigned, for devices; not run on a device; not published) |
 | Desktop panel toolkit | Avalonia 12.1.6 |
 
 So one package, signed or not, is valid for both, and a key line in `trusted-keys.txt` means the same in both.
