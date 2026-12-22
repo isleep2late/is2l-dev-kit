@@ -227,7 +227,7 @@ public sealed class PanelSurface : IDisposable
 	{
 		if (disposed || screen is null || provider is null)
 			return;
-		var typed = act.Kind == PanelActKind.Commit;
+		var typed = PanelTree.Typed(act.Kind);
 		if (!typed && action != 0 && action == failed)
 		{
 			Redraw();
@@ -241,7 +241,7 @@ public sealed class PanelSurface : IDisposable
 			return;
 		}
 		if (typed)
-			late.Remove(act.Id);
+			Settled(act);
 		else if (node.Enabled && press is null && action != 0 && action == committing && (node.Overlaps || Volatile.Read(ref acting) == commits) && PluginHost2.ProofPlant != "panel-press-lost"
 			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
 		{
@@ -251,7 +251,7 @@ public sealed class PanelSurface : IDisposable
 		if (!node.Enabled || !node.Overlaps && Busy)
 		{
 			if (typed)
-				late[act.Id] = new Late(act, action, node.Revision, node.Value);
+				late[Key(act)] = new Late(act, action, node.Revision, node.Value);
 			Redraw();
 			return;
 		}
@@ -275,22 +275,31 @@ public sealed class PanelSurface : IDisposable
 		await FollowAsync();
 	}
 
+	private static string Key(PanelAct act) => act.Kind + " " + act.Id;
+
+	private void Settled(PanelAct act)
+	{
+		late.Remove(Key(act));
+		if (act.Kind == PanelActKind.Commit)
+			late.Remove(PanelActKind.Edit + " " + act.Id);
+	}
+
 	private async Task FollowAsync()
 	{
 		if (disposed || late.Count == 0 && press is null)
 			return;
 		if (Volatile.Read(ref queued) != 0)
 			DrawNow();
-		foreach (var (id, waiting) in late.ToList())
+		foreach (var (key, waiting) in late.OrderBy(l => l.Value.Act.Kind == PanelActKind.Edit).ToList())
 		{
-			if (PanelTree.Find(last, id) is not { } node || node.Revision != waiting.Revision || node.Value != waiting.Value)
+			if (PanelTree.Find(last, waiting.Act.Id) is not { } node || node.Revision != waiting.Revision || node.Value != waiting.Value)
 			{
-				late.Remove(id);
+				late.Remove(key);
 				continue;
 			}
 			if (!node.Enabled || !node.Overlaps && Busy)
 				continue;
-			late.Remove(id);
+			late.Remove(key);
 			await ActAsync(waiting.Act, waiting.Action);
 			return;
 		}
@@ -354,7 +363,7 @@ public sealed class PanelSurface : IDisposable
 
 		public T? Port<T>() where T : class => owner.head.Port(typeof(T)) as T;
 
-		public bool Has(string feature) => feature == HostPanels.Capability || owner.head.Has(feature);
+		public bool Has(string feature) => feature is HostPanels.Capability or HostPanels.Later || owner.head.Has(feature);
 
 		public void Changed() => owner.Redraw();
 	}

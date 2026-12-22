@@ -21,6 +21,8 @@ internal static class PanelProof
 	{
 		public readonly List<FakeView> Root = [];
 		public bool Fires;
+		public long Clock;
+		private readonly List<(long Due, Action Work)> waiting = [];
 
 		protected override FakeView Make(PanelNode node) => new(node.Id, node.Kind);
 
@@ -34,6 +36,20 @@ internal static class PanelProof
 		}
 
 		protected override void Put(FakeView view, string text) => view.Typed = text;
+
+		protected override long Now => Clock;
+
+		protected override void After(int milliseconds, Action work) => waiting.Add((Clock + milliseconds, work));
+
+		public void Wait(int milliseconds)
+		{
+			Clock += milliseconds;
+			foreach (var next in waiting.Where(w => w.Due <= Clock).ToList())
+			{
+				waiting.Remove(next);
+				next.Work();
+			}
+		}
 
 		public void Type(string id, string text)
 		{
@@ -339,7 +355,7 @@ internal static class PanelProof
 			View = view;
 			Surface = new PanelSurface(Slot(new Provider((_, _) => new Screen(() => View(), async a =>
 			{
-				Ran.Add(a.Text is { } text ? $"{a.Id}={text}" : a.Id);
+				Ran.Add(a.Text is { } text ? $"{a.Id}{(a.Kind == PanelActKind.Edit ? "~" : "=")}{text}" : a.Id);
 				if (Gates.TryGetValue(a.Id, out var gate))
 					await gate.Task;
 			}))), "section", new PanelHead("desktop", new NoAsk(), work => work()), Drawer.Draw);
@@ -448,6 +464,66 @@ internal static class PanelProof
 		refusing.View = () => Form("abc", 0, false);
 		allowed.SetResult();
 		check(failing.Said == "name=bad" && failing.Surface.Last[0].Text.Contains("not a name", StringComparison.Ordinal) && refusing.Said == "name=abc", $"PN20 the waiting press is not made when the commit failed or when the commit turned its button off ({failing.Said}; {refusing.Said})");
+
+		PanelNode number = new("n", PanelNodeKind.Entry) { Input = PanelInput.Number, Min = -6, Max = 252, Step = 4 };
+		PanelNode part = new("p", PanelNodeKind.Entry) { Input = PanelInput.Number, Min = 0, Step = 0.25 };
+		PanelNode hex = new("h", PanelNodeKind.Entry) { Input = PanelInput.Hex, MaxLength = 4 };
+		PanelNode url = new("u", PanelNodeKind.Entry) { Input = PanelInput.Url };
+		PanelNode brief = new("t", PanelNodeKind.Entry) { MaxLength = 3 };
+		bool Fits()
+		{
+			string[] got = [.. new[] { (number, "300"), (number, " 12 "), (number, "-9"), (number, "1.5"), (number, "x"), (number, ""), (number, "007"), (part, "1,5"), (part, ".5"), (part, "-1"), (hex, "0x1f 2"), (hex, "12345"), (hex, "wx"), (url, " https://example.org "), (brief, "four"), (brief, "ab\U0001F9E9") }.Select(t => PanelInputs.Fit(t.Item1, t.Item2) ?? "(back)")];
+			line = string.Join(" | ", got);
+			return line == "252 | 12 | -6 | (back) | (back) |  | 007 | 1.5 | 0.5 | 0 | 1f2 | 1234 | (back) | https://example.org | fou | ab";
+		}
+		var fits = Fits();
+		real = line;
+		var steps = string.Join(" ", new[] { PanelInputs.Nudge(number, "250", true), PanelInputs.Nudge(number, "-4", false), PanelInputs.Nudge(number, "", true), PanelInputs.Nudge(part, "0.5", true), PanelInputs.Nudge(part, "0.1", false) });
+		check(fits && steps == "252 -6 0 0.75 0" && !PanelInputs.Allows(number, ".") && PanelInputs.Allows(part, ".") && !PanelInputs.Allows(hex, "g") && PanelInputs.Allows(brief, "é") && !Planted("panel-entry-unchecked", Fits), $"PN23 a number entry keeps to its limits and steps, a hex entry takes hex digits only, an address loses its outer blanks and no text is longer than its maximum; what cannot be made right goes back ({real}; steps {steps}) (plant: the text is taken as it is, and the check fails)");
+
+		static PanelNode[] Search(string value = "a", int? after = 200) => [new("find", PanelNodeKind.Entry) { Value = value, LiveAfter = after }, new("lines", PanelNodeKind.Entry) { Lines = 4 }];
+		var quick = new Desk(() => Search());
+		quick.Drawer.Type("find", "ab");
+		quick.Drawer.Wait(150);
+		quick.Drawer.Type("find", "abc");
+		quick.Drawer.Wait(150);
+		var soon = quick.Said;
+		quick.Drawer.Wait(60);
+		var sent = quick.Said;
+		quick.Drawer.Type("find", "abcd");
+		quick.Drawer.Commit("find");
+		quick.Drawer.Wait(500);
+		check(soon == "" && sent == "find~abc" && quick.Said == "find~abc, find=abcd", $"PN24 an entry that asks for live changes gives them once the typing has paused for its delay, and a commit replaces the change still waiting ({quick.Said})");
+
+		bool Escaped()
+		{
+			var desk = new Desk(() => Search());
+			desk.Drawer.Type("find", "ab");
+			desk.Drawer.Wait(200);
+			desk.Drawer.Type("find", "abc");
+			var took = desk.Drawer.Cancel("find");
+			desk.Drawer.Left("find");
+			desk.Drawer.Wait(500);
+			line = $"{desk.Said}; \"{desk.Drawer.ViewOf("find")!.Typed}\"";
+			return took && !desk.Drawer.Cancel("find") && line == "find~ab, find~a; \"a\"";
+		}
+		var escaped = Escaped();
+		real = line;
+		check(escaped && !Planted("panel-escape-keeps", Escaped), $"PN25 Escape puts the committed text back, tells an add-on that saw a live change, and commits nothing ({real}) (plant: the typed text stays, and the check fails)");
+
+		var stepped = new Desk(() => [number with { Value = "8" }]);
+		stepped.Drawer.Nudge("n", true);
+		stepped.Drawer.Wait(300);
+		stepped.Drawer.Nudge("n", true);
+		stepped.Drawer.Wait(300);
+		var pausing = stepped.Said;
+		stepped.Drawer.Wait(200);
+		var lines = new FakeDrawer();
+		lines.Draw(Search());
+		var short1 = lines.ViewOf("find");
+		var tall1 = lines.ViewOf("lines");
+		lines.Draw([Search()[0] with { MaxLength = 9 }, Search()[1] with { Lines = 0 }]);
+		check(pausing == "" && stepped.Said == "n=16" && ReferenceEquals(short1, lines.ViewOf("find")) && !ReferenceEquals(tall1, lines.ViewOf("lines")), $"PN26 the step buttons commit once, after the last press ({stepped.Said}); an entry is made again only when it changes between one line and several");
 
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");

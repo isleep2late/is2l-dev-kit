@@ -10,6 +10,11 @@ public static class PanelTree
 {
 	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
 
+	public static bool Typed(PanelActKind kind) => kind is PanelActKind.Commit or PanelActKind.Edit;
+
+	public static bool SameView(PanelNode a, PanelNode b) =>
+		a.Kind == b.Kind && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
+
 	public static bool WheelTurnsPicker(bool open) => open || PluginHost2.ProofPlant == "panel-wheel-chooses";
 
 	public static PanelNode? Find(IEnumerable<PanelNode> tree, string id) => All(tree).FirstOrDefault(n => n.Id == id);
@@ -63,9 +68,30 @@ public static class PanelTree
 				text.Append(' ').Append(n.Role);
 			if (n.Tip is { } tip)
 				text.Append(" tip \"").Append(Line(tip)).Append('"');
+			Grown(text, n);
 			text.Append('\n');
 			Print(text, n.Children, depth + 1);
 		}
+	}
+
+	private static string Number(double value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+
+	private static void Grown(StringBuilder text, PanelNode n)
+	{
+		if (n.Input != PanelInput.Text)
+			text.Append(' ').Append(n.Input);
+		if (n.Min is { } min)
+			text.Append(" min ").Append(Number(min));
+		if (n.Max is { } max)
+			text.Append(" max ").Append(Number(max));
+		if (n.Step is { } step)
+			text.Append(" step ").Append(Number(step));
+		if (n.MaxLength > 0)
+			text.Append(" length ").Append(n.MaxLength);
+		if (n.Lines > 0)
+			text.Append(" lines ").Append(n.Lines);
+		if (n.LiveAfter is { } live)
+			text.Append(" live ").Append(live);
 	}
 
 	private static string Line(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
@@ -86,6 +112,8 @@ public abstract class PanelDrawer<TView> where TView : class
 		public PanelNode Node = null!;
 		public string Text = "";
 		public string Committed = "";
+		public string? Edited;
+		public int Turn;
 		public bool Missed;
 		public bool Owed;
 	}
@@ -120,6 +148,10 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 	}
 
+	protected virtual void After(int milliseconds, Action work)
+	{
+	}
+
 	protected virtual long Now => Environment.TickCount64;
 
 	public int Action { get; private set; } = 1;
@@ -145,12 +177,22 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	private void Give(TView view, Typing entry)
 	{
-		entry.Text = entry.Committed = entry.Node.Value ?? "";
+		entry.Committed = entry.Node.Value ?? "";
 		entry.Missed = entry.Owed = false;
+		entry.Edited = null;
+		entry.Turn++;
+		Write(view, entry, entry.Committed);
+	}
+
+	private void Write(TView? view, Typing entry, string text)
+	{
+		entry.Text = text;
+		if (view is null)
+			return;
 		setting++;
 		try
 		{
-			Put(view, entry.Text);
+			Put(view, text);
 		}
 		finally
 		{
@@ -162,13 +204,55 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	public void Typed(string id, string text)
 	{
-		if (!Setting && typing.TryGetValue(id, out var entry))
-			entry.Text = text;
+		if (Setting || !typing.TryGetValue(id, out var entry) || entry.Text == text)
+			return;
+		entry.Text = text;
+		entry.Turn++;
+		if (entry.Node.LiveAfter is { } wait)
+			Then(id, entry, Math.Max(wait, PanelInputs.LeastDelay), () => Edit(id, entry));
+	}
+
+	private void Then(string id, Typing entry, int milliseconds, Action work)
+	{
+		var turn = ++entry.Turn;
+		After(milliseconds, () =>
+		{
+			if (entry.Turn == turn && typing.TryGetValue(id, out var now) && ReferenceEquals(now, entry))
+				work();
+		});
+	}
+
+	private void Edit(string id, Typing entry)
+	{
+		if (entry.Text == (entry.Edited ?? entry.Committed) || PanelInputs.Fit(entry.Node, entry.Text) != entry.Text)
+			return;
+		entry.Edited = entry.Text;
+		Said(new PanelAct(id, PanelActKind.Edit) { Text = entry.Text });
+	}
+
+	public bool Cancel(string id)
+	{
+		if (Setting || !typing.TryGetValue(id, out var entry) || entry.Text == entry.Committed && entry.Edited is null)
+			return false;
+		entry.Turn++;
+		if (PluginHost2.ProofPlant != "panel-escape-keeps")
+			Write(ViewOf(id), entry, entry.Committed);
+		Edit(id, entry);
+		entry.Edited = null;
+		return true;
+	}
+
+	public void Nudge(string id, bool up)
+	{
+		if (Setting || !typing.TryGetValue(id, out var entry) || PanelInputs.Nudge(entry.Node, entry.Text, up) is var next && next == entry.Text)
+			return;
+		Write(ViewOf(id), entry, next);
+		Then(id, entry, PanelInputs.NudgeDelay, () => Commit(id));
 	}
 
 	public void Commit(string id)
 	{
-		if (!typing.TryGetValue(id, out var entry) || entry.Text == entry.Committed)
+		if (!typing.TryGetValue(id, out var entry) || entry.Text == entry.Committed && entry.Edited is null)
 			return;
 		if (Setting)
 		{
@@ -176,6 +260,21 @@ public abstract class PanelDrawer<TView> where TView : class
 			return;
 		}
 		entry.Owed = false;
+		if (PanelInputs.Fit(entry.Node, entry.Text) is not { } fit)
+		{
+			Cancel(id);
+			return;
+		}
+		if (fit != entry.Text)
+			Write(ViewOf(id), entry, fit);
+		if (entry.Text == entry.Committed)
+		{
+			Edit(id, entry);
+			entry.Edited = null;
+			return;
+		}
+		entry.Turn++;
+		entry.Edited = null;
 		entry.Missed = false;
 		entry.Committed = entry.Text;
 		Said(new PanelAct(id, PanelActKind.Commit) { Text = entry.Text });
@@ -218,7 +317,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 		if (Setting && PluginHost2.ProofPlant != "panel-self-firing")
 			return;
-		if (act.Kind != PanelActKind.Commit && PluginHost2.ProofPlant != "panel-entry-late")
+		if (!PanelTree.Typed(act.Kind) && PluginHost2.ProofPlant != "panel-entry-late")
 			CommitAll();
 		Touch(act.Id);
 		Act?.Invoke(act);
@@ -250,7 +349,7 @@ public abstract class PanelDrawer<TView> where TView : class
 		for (var i = held.Count - 1; i >= 0; i--)
 		{
 			var h = held[i];
-			if (wanted.TryGetValue(h.Node.Id, out var next) && next.Kind == h.Node.Kind)
+			if (wanted.TryGetValue(h.Node.Id, out var next) && PanelTree.SameView(next, h.Node))
 				continue;
 			Remove(parent, h.View);
 			held.RemoveAt(i);

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -129,6 +130,20 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	private sealed class Field : TextBox
 	{
 		protected override Type StyleKeyOverride => typeof(TextBox);
+
+		public PanelNode Node = null!;
+	}
+
+	private Control Steps(string id)
+	{
+		var steps = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+		foreach (var up in new[] { true, false })
+		{
+			var step = new RepeatButton { Content = up ? "▴" : "▾", FontSize = 8, Padding = new Thickness(5, 0), MinHeight = 0, MinWidth = 0, Focusable = false, Background = Brushes.Transparent };
+			step.Click += (_, _) => Nudge(id, up);
+			steps.Children.Add(step);
+		}
+		return steps;
 	}
 
 	private sealed class Choice : ComboBox
@@ -185,7 +200,16 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Entry:
 			{
-				var field = new Field();
+				var field = new Field { Node = node, NewLine = "\n" };
+				if (node.Lines > 1)
+				{
+					field.AcceptsReturn = true;
+					field.TextWrapping = TextWrapping.Wrap;
+				}
+				else if (node.Step is not null)
+				{
+					field.InnerRightContent = Steps(id);
+				}
 				field.PropertyChanged += (_, e) =>
 				{
 					if (e.Property == TextBox.TextProperty)
@@ -194,9 +218,22 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				field.LostFocus += (_, _) => Left(id);
 				field.AddHandler(InputElement.KeyDownEvent, (_, e) =>
 				{
-					if (e.Key == Key.Enter)
-						Commit(id);
+					switch (e.Key)
+					{
+						case Key.Enter when !field.AcceptsReturn || e.KeyModifiers.HasFlag(KeyModifiers.Control):
+							Commit(id);
+							e.Handled = field.AcceptsReturn;
+							break;
+						case Key.Escape:
+							e.Handled = Cancel(id);
+							break;
+						case Key.Up or Key.Down when field.Node.Input == PanelInput.Number:
+							Nudge(id, e.Key == Key.Up);
+							e.Handled = true;
+							break;
+					}
 				}, RoutingStrategies.Tunnel);
+				field.AddHandler(InputElement.TextInputEvent, (_, e) => e.Handled = e.Text is { } typed && !PanelInputs.Allows(field.Node, typed), RoutingStrategies.Tunnel);
 				return field;
 			}
 			case PanelNodeKind.Progress:
@@ -261,6 +298,13 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case Field field:
 				field.FontSize = Points(node.Size);
 				field.PlaceholderText = node.Hint;
+				field.Node = node;
+				field.MaxLength = Math.Max(0, node.MaxLength);
+				if (node.Lines > 1)
+				{
+					field.MinLines = node.Lines;
+					field.MaxLines = node.Lines;
+				}
 				SetEntry(field, node, was, field.IsFocused);
 				break;
 			case ProgressBar bar:
@@ -274,7 +318,15 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		}
 	}
 
-	protected override void Put(Control view, string text) => ((Field) view).Text = text;
+	protected override void Put(Control view, string text)
+	{
+		var field = (Field) view;
+		field.Text = text;
+		if (field.IsFocused)
+			field.CaretIndex = text.Length;
+	}
+
+	protected override void After(int milliseconds, Action work) => DispatcherTimer.RunOnce(work, TimeSpan.FromMilliseconds(milliseconds));
 
 	private Panel Inside(Control? parent) => parent switch
 	{

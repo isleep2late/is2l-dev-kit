@@ -114,6 +114,54 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 
 	private sealed class Field : Entry;
 
+	private sealed class LongField : Editor;
+
+	private sealed class StepLine : Grid
+	{
+		public readonly Field Field;
+
+		public StepLine(Field field, Action<bool> nudge)
+		{
+			Field = field;
+			ColumnSpacing = 4;
+			ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)];
+			this.Add(field, 0);
+			foreach (var up in new[] { false, true })
+			{
+				var step = Ui.Action(up ? "+" : "−");
+				step.Padding = new Thickness(14, 0);
+				step.Clicked += (_, _) => nudge(up);
+				this.Add(step, up ? 2 : 1);
+			}
+		}
+	}
+
+	private static InputView? TypedIn(View view) => view switch
+	{
+		StepLine line => line.Field,
+		InputView input => input,
+		_ => null,
+	};
+
+	private static Keyboard KeysOf(PanelInput input) => input switch
+	{
+		PanelInput.Number => Keyboard.Numeric,
+		PanelInput.Hex => Keyboard.Plain,
+		PanelInput.Url => Keyboard.Url,
+		_ => Keyboard.Default,
+	};
+
+	private void Escapes(InputView field, string id)
+	{
+#if ANDROID
+		field.HandlerChanged += (_, _) =>
+		{
+			if (field.Handler?.PlatformView is Android.Views.View box)
+				box.KeyPress += (_, e) => e.Handled = e.KeyCode == Android.Views.Keycode.Escape && e.Event?.Action == Android.Views.KeyEventActions.Down && Cancel(id);
+		};
+#endif
+	}
+
 	private const int TouchDown = 150;
 
 	private const int WholeTap = 700;
@@ -181,16 +229,22 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			}
 			case PanelNodeKind.Entry:
 			{
-				var field = new Field { TextColor = Ui.Text, BackgroundColor = Ui.Surface, PlaceholderColor = Ui.Muted };
+				var one = node.Lines > 1 ? null : new Field();
+				InputView field = one ?? (InputView) new LongField { AutoSize = EditorAutoSizeOption.Disabled };
+				field.TextColor = Ui.Text;
+				field.BackgroundColor = Ui.Surface;
+				field.PlaceholderColor = Ui.Muted;
 				field.TextChanged += (_, e) => Typed(id, e.NewTextValue ?? "");
-				field.Completed += (_, _) =>
-				{
-					NextAction();
-					Commit(id);
-					NextAction();
-				};
+				if (one is not null)
+					one.Completed += (_, _) =>
+					{
+						NextAction();
+						Commit(id);
+						NextAction();
+					};
 				field.Unfocused += (_, _) => Left(id);
-				return field;
+				Escapes(field, id);
+				return one is not null && node.Step is not null ? new StepLine(one, up => Nudge(id, up)) : field;
 			}
 			case PanelNodeKind.Progress:
 				return new ProgressBar { ProgressColor = Ui.Accent };
@@ -239,6 +293,18 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	{
 		if (was?.Tip != node.Tip)
 			SemanticProperties.SetHint(view, node.Tip);
+		if (TypedIn(view) is { } field)
+		{
+			view.IsEnabled = node.Enabled;
+			field.FontSize = Points(node.Size);
+			field.Placeholder = node.Hint;
+			field.Keyboard = KeysOf(node.Input);
+			field.MaxLength = node.MaxLength > 0 ? node.MaxLength : int.MaxValue;
+			if (node.Lines > 1)
+				field.HeightRequest = 20 + node.Lines * Points(node.Size) * 1.45;
+			SetEntry(view, node, was, field.IsFocused);
+			return;
+		}
 		switch (view)
 		{
 			case SwitchLine row:
@@ -268,12 +334,6 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 					picker.ItemsSource = node.Choices.ToList();
 				picker.SelectedIndex = node.Index;
 				break;
-			case Field field:
-				field.IsEnabled = node.Enabled;
-				field.FontSize = Points(node.Size);
-				field.Placeholder = node.Hint;
-				SetEntry(field, node, was, field.IsFocused);
-				break;
 			case ProgressBar bar:
 				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);
 				break;
@@ -283,7 +343,9 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		}
 	}
 
-	protected override void Put(View view, string text) => ((Field) view).Text = text;
+	protected override void Put(View view, string text) => TypedIn(view)!.Text = text;
+
+	protected override void After(int milliseconds, Action work) => root.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(milliseconds), work);
 
 	private Layout Inside(View? parent) => parent switch
 	{

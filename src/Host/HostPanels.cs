@@ -12,6 +12,8 @@ public static class HostPanels
 
 	public const string Capability = "panel/1";
 
+	public const string Later = "panel/1.1";
+
 	public const string OwnSurface = "panel";
 
 	public static string SlotOf(string row) => "host.panel." + row;
@@ -50,6 +52,15 @@ public enum PanelActKind
 	Toggle,
 	Commit,
 	Choose,
+	Edit,
+}
+
+public enum PanelInput
+{
+	Text,
+	Number,
+	Hex,
+	Url,
 }
 
 public sealed record PanelAct(string Id, PanelActKind Kind)
@@ -137,6 +148,20 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 	public int Revision { get; init; }
 
 	public double Weight { get; init; }
+
+	public PanelInput Input { get; init; }
+
+	public int MaxLength { get; init; }
+
+	public double? Min { get; init; }
+
+	public double? Max { get; init; }
+
+	public double? Step { get; init; }
+
+	public int Lines { get; init; }
+
+	public int? LiveAfter { get; init; }
 
 	public IReadOnlyList<string> Choices { get; init; } = [];
 
