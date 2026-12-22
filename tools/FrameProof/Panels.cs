@@ -924,6 +924,7 @@ internal static class PanelProof
 		var pasted = Pasted();
 		real = line;
 		check(pasted && !Planted("panel-paste-cut-first", Pasted)
+			&& PanelInputs.Pasted(address, "ABCD", 4, 4, "0x0202") == ("ABCD0202", 8) && PanelInputs.Pasted(address, "12", 2, 0, "0202 4284") == ("02024284", 8) && PanelInputs.Pasted(address, "12", 1, 1, "f") == ("1f2", 2)
 			&& PanelInputs.BoxLimit(address) == 0 && PanelInputs.BoxLimit(brief) == 3
 			&& PanelInputs.Takes(address, "0", 1, 1, "x") && !PanelInputs.Takes(address, "10", 2, 2, "x") && PanelInputs.Takes(address, "0x0202428", 9, 9, "4") && !PanelInputs.Takes(address, "0x02024284", 10, 10, "4") && !PanelInputs.Takes(address, "02024284", 8, 8, "4") && PanelInputs.Takes(address, "02024284", 8, 7, "4"),
 			$"PN44 pasted text is cleaned of 0x and blanks before it is measured against the longest length, so an address keeps all its digits; what is still too long loses the end of what was added, and a digit typed into a full entry is not taken ({real}) (plant: the text is cut first, and the check fails)");

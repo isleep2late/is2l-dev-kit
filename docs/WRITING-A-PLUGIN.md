@@ -301,7 +301,7 @@ classes of its own, as the example does, because an older host does not have tho
 | `Entry` | `MaxLength` | the longest text. In a `Number`, `Hex` or `Url` entry, blanks and a leading `0x` are taken off before the length counts, so a pasted `0x02024284` fits in 8 digits; the add-on gets the digits without `0x`. A longer text is cut at its end |
 | `Entry` | `Lines` | more than 1 gives an entry of that many lines: Enter starts a new line, Ctrl+Enter or leaving the entry commits |
 | `Entry` | `LiveAfter` | an `Edit` act that many milliseconds after the last letter (50 at least), besides the `Commit` |
-| `Entry` | | Escape puts the last committed text back |
+| `Entry` | | Escape puts the last committed text back. On the desktop, Ctrl+Z after a paste brings back the text from before the paste, also when blanks, `0x` or a too long end were taken off |
 | `Picker` | `Value` | names the choice by its text. It wins over `Index`, survives a change of `Choices` and is shown even when `Choices` does not hold it |
 | `Picker` | `Search` | a search line over the choices |
 | `Picker` | `FillOnOpen` | an `Open` act when the picker opens; put the choices into the next `View()`. `Hint` is shown until they come |

@@ -68,6 +68,13 @@ public static class PanelInputs
 		return (now[..head] + added + now[^tail..], head + added.Length);
 	}
 
+	public static (string Text, int Caret) Pasted(PanelNode node, string text, int from, int to, string added)
+	{
+		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
+		var next = text[..from] + added + text[to..];
+		return Shorter(node, text, next) ?? (next, from + added.Length);
+	}
+
 	public static string? Fit(PanelNode node, string text)
 	{
 		if (PluginHost2.ProofPlant == "panel-entry-unchecked")

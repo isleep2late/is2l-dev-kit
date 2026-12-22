@@ -11,6 +11,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -640,6 +641,27 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 							break;
 					}
 				}, RoutingStrategies.Tunnel);
+				field.PastingFromClipboard += async (_, e) =>
+				{
+					if (field.Node.MaxLength <= 0 || PanelInputs.BoxLimit(field.Node) > 0 || TopLevel.GetTopLevel(field)?.Clipboard is not { } clipboard)
+						return;
+					e.Handled = true;
+					string? added;
+					try
+					{
+						added = await clipboard.TryGetTextAsync();
+					}
+					catch (Exception)
+					{
+						return;
+					}
+					if (string.IsNullOrEmpty(added))
+						return;
+					var (text, caret) = PanelInputs.Pasted(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, added.ReplaceLineEndings(" "));
+					field.SelectAll();
+					field.SelectedText = text;
+					field.CaretIndex = caret;
+				};
 				field.AddHandler(InputElement.TextInputEvent, (_, e) => e.Handled = e.Text is { } typed && !PanelInputs.Takes(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, typed), RoutingStrategies.Tunnel);
 				return field;
 			}
