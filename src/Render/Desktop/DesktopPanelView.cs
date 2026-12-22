@@ -172,6 +172,76 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		}
 	}
 
+	private sealed class PanesBox : Grid
+	{
+		private ScrollViewer? around;
+		private PanelNode node = new("", PanelNodeKind.Panes);
+		private bool? stacked;
+
+		public PanesBox() => (ColumnSpacing, RowSpacing) = (PanelLook.PaneGap, PanelLook.PaneGap);
+
+		public void Lay(PanelNode next)
+		{
+			node = next;
+			stacked = null;
+			InvalidateMeasure();
+		}
+
+		protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+		{
+			base.OnAttachedToVisualTree(e);
+			around = this.GetVisualAncestors().OfType<ScrollViewer>().LastOrDefault();
+			if (around is not null)
+				around.PropertyChanged += OnAround;
+			stacked = null;
+			InvalidateMeasure();
+		}
+
+		protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+		{
+			base.OnDetachedFromVisualTree(e);
+			if (around is not null)
+				around.PropertyChanged -= OnAround;
+			around = null;
+		}
+
+		private void OnAround(object? sender, AvaloniaPropertyChangedEventArgs e)
+		{
+			if (e.Property == ScrollViewer.ViewportProperty)
+				Bound();
+		}
+
+		private void Bound()
+		{
+			var most = stacked == false && around is { Viewport.Height: > 0 and var tall } ? Math.Max(PanelLook.ShortestPane, tall - 24) : double.PositiveInfinity;
+			foreach (var pane in Children)
+				pane.MaxHeight = most;
+		}
+
+		protected override Size MeasureOverride(Size constraint)
+		{
+			var stack = !double.IsInfinity(constraint.Width) && PanelLook.Stacked(node, constraint.Width);
+			if (stack != stacked)
+			{
+				stacked = stack;
+				ColumnDefinitions.Clear();
+				RowDefinitions.Clear();
+				for (var i = 0; i < Children.Count && i < node.Children.Count; i++)
+				{
+					if (stack)
+						RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+					else
+						ColumnDefinitions.Add(node.Children[i] is { Weight: > 0 } wide ? new ColumnDefinition(wide.Weight, GridUnitType.Star) { MinWidth = PanelLook.Least(wide) } : new ColumnDefinition(PanelLook.Least(node.Children[i]), GridUnitType.Pixel));
+					SetColumn(Children[i], stack ? 0 : i);
+					SetRow(Children[i], stack ? i : 0);
+					((ScrollViewer) Children[i]).VerticalScrollBarVisibility = stack ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+				}
+				Bound();
+			}
+			return base.MeasureOverride(constraint);
+		}
+	}
+
 	private sealed record Found(int Index, string Text);
 
 	private sealed class FindBox : Grid
@@ -468,6 +538,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				return new Border { Background = Brush("#111A2C"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8), Child = new StackPanel { Spacing = 4 } };
 			case PanelNodeKind.Row:
 				return new Grid { ColumnSpacing = 6 };
+			case PanelNodeKind.Panes:
+				return new PanesBox();
 			case PanelNodeKind.Wrap:
 				return new WrapPanel { Orientation = Orientation.Horizontal };
 			case PanelNodeKind.Switch:
@@ -588,7 +660,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	protected override void Set(Control view, PanelNode node, PanelNode? was)
 	{
 		view.IsEnabled = node.Enabled;
-		if (node.MinWidth > 0)
+		if (node.MinWidth > 0 && view.Parent is not ScrollViewer { Parent: PanesBox })
 			view.MinWidth = node.MinWidth;
 		else if (was is { MinWidth: > 0 })
 			view.ClearValue(Layoutable.MinWidthProperty);
@@ -684,13 +756,29 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		var into = Inside(parent);
 		if (into is WrapPanel)
 			child.Margin = new Thickness(0, 0, 6, 4);
+		if (into is PanesBox)
+		{
+			child.ClearValue(Layoutable.MinWidthProperty);
+			child = new ScrollViewer { Content = child, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+		}
 		into.Children.Insert(index, child);
 	}
 
-	protected override void Remove(Control? parent, Control child) => Inside(parent).Children.Remove(child);
+	protected override void Remove(Control? parent, Control child)
+	{
+		var from = Inside(parent);
+		if (from is PanesBox && child.Parent is ScrollViewer pane)
+		{
+			pane.Content = null;
+			child = pane;
+		}
+		from.Children.Remove(child);
+	}
 
 	protected override void Arrange(Control parent, PanelNode node)
 	{
+		if (parent is PanesBox panes)
+			panes.Lay(node);
 		if (parent is not Grid grid || node.Kind != PanelNodeKind.Row)
 			return;
 		grid.ColumnDefinitions.Clear();

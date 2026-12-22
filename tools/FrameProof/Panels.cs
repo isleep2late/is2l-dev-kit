@@ -639,6 +639,12 @@ internal static class PanelProof
 			&& new[] { true, false }.All(phone => Enum.GetValues<PanelTextSize>().All(s => PanelLook.Points(PanelTextSize.Large, phone) >= PanelLook.Points(s, phone)) && PanelLook.Points(PanelTextSize.Large, phone) > PanelLook.Points(PanelTextSize.Title, phone)),
 			"PN33 text can be monospaced, keep a least width and be one size larger than a title");
 
+		PanelNode panes = new("panes", PanelNodeKind.Panes) { Children = [new("left", PanelNodeKind.Group) { MinWidth = 460, Children = [Text("in the left")] }, new("right", PanelNodeKind.Group) { Weight = 1, Children = [Text("in the right")] }] };
+		bool Stacks() => PanelLook.Stacked(panes, 400) && PanelLook.Stacked(panes, 709) && !PanelLook.Stacked(panes, 710) && !PanelLook.Stacked(panes, 1200) && !PanelLook.Stacked(panes, 0);
+		var paned = new FakeDrawer();
+		paned.Draw([panes]);
+		check(Stacks() && !Planted("panel-panes-squeezed", Stacks) && paned.Shape == "panes(left(in the left),right(in the right))" && PanelTree.Print([panes]).StartsWith("Panes panes\n\tGroup left least 460\n", StringComparison.Ordinal), "PN34 panes stand side by side while each has its least width, and one above the other on a narrow screen (plant: they never stack, and the check fails)");
+
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");
 

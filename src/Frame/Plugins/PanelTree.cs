@@ -462,7 +462,7 @@ public abstract class PanelDrawer<TView> where TView : class
 			Commit(id);
 	}
 
-	public static bool HasChildren(PanelNodeKind kind) => kind is PanelNodeKind.Group or PanelNodeKind.Card or PanelNodeKind.Row or PanelNodeKind.Wrap or PanelNodeKind.Fold;
+	public static bool HasChildren(PanelNodeKind kind) => kind is PanelNodeKind.Group or PanelNodeKind.Card or PanelNodeKind.Row or PanelNodeKind.Wrap or PanelNodeKind.Fold or PanelNodeKind.Panes;
 
 	public static bool Known(PanelNodeKind kind) => Enum.IsDefined(kind);
 
@@ -555,7 +555,7 @@ public abstract class PanelDrawer<TView> where TView : class
 				had.Touched = false;
 				Set(had.View, node, was);
 				Changes++;
-				moved |= was.Weight != node.Weight;
+				moved |= was.Weight != node.Weight || was.MinWidth != node.MinWidth;
 			}
 			if (HasChildren(node.Kind) && Update(had.View, node, had.Children, node.Children))
 				Arrange(had.View, node);

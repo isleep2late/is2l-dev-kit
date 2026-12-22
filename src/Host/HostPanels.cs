@@ -90,6 +90,7 @@ public enum PanelNodeKind
 	Fold,
 	List,
 	Table,
+	Panes,
 }
 
 public enum PanelInk

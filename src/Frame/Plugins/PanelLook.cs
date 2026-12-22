@@ -1,9 +1,19 @@
+using System.Linq;
 using Is2l.Host;
 
 namespace Isleep2late.Files.Services.Plugins;
 
 public static class PanelLook
 {
+	public const double PaneGap = 10;
+
+	public const double ShortestPane = 240;
+
+	public static double Least(PanelNode pane) => pane.MinWidth > 0 ? pane.MinWidth : pane.Weight > 0 ? 240 : 300;
+
+	public static bool Stacked(PanelNode panes, double width) =>
+		PluginHost2.ProofPlant != "panel-panes-squeezed" && width > 0 && width < panes.Children.Sum(Least) + PaneGap * (panes.Children.Count - 1);
+
 	public static double Points(PanelTextSize size, bool phone) => size switch
 	{
 		PanelTextSize.Tiny => phone ? 11 : 9,

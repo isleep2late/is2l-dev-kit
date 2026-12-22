@@ -194,6 +194,65 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		};
 	}
 
+	private sealed class PanesBox : Grid
+	{
+		private ScrollView? around;
+		private PanelNode node = new("", PanelNodeKind.Panes);
+		private bool? stacked;
+
+		public PanesBox()
+		{
+			ColumnSpacing = RowSpacing = PanelLook.PaneGap;
+			SizeChanged += (_, _) => Settle();
+			Loaded += (_, _) =>
+			{
+				ScrollView? outer = null;
+				for (Element? at = Parent; at is not null; at = at.Parent)
+					if (at is ScrollView scroll)
+						outer = scroll;
+				if (ReferenceEquals(outer, around))
+					return;
+				if (around is not null)
+					around.SizeChanged -= OnAround;
+				around = outer;
+				if (around is not null)
+					around.SizeChanged += OnAround;
+				Bound();
+			};
+		}
+
+		private void OnAround(object? sender, EventArgs e) => Bound();
+
+		public void Lay(PanelNode next)
+		{
+			node = next;
+			stacked = null;
+			Settle();
+		}
+
+		private void Bound() => MaximumHeightRequest = stacked == false && around is { Height: > 0 and var tall } ? Math.Max(PanelLook.ShortestPane, tall - 24) : double.PositiveInfinity;
+
+		private void Settle()
+		{
+			var stack = Width <= 0 || PanelLook.Stacked(node, Width);
+			if (stack == stacked)
+				return;
+			stacked = stack;
+			ColumnDefinitions.Clear();
+			RowDefinitions.Clear();
+			for (var i = 0; i < Children.Count && i < node.Children.Count; i++)
+			{
+				if (stack)
+					RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+				else
+					ColumnDefinitions.Add(new ColumnDefinition(node.Children[i] is { Weight: > 0 } wide ? new GridLength(wide.Weight, GridUnitType.Star) : new GridLength(PanelLook.Least(node.Children[i]))));
+				this.SetColumn(Children[i], stack ? 0 : i);
+				this.SetRow(Children[i], stack ? i : 0);
+			}
+			Bound();
+		}
+	}
+
 	private sealed class FindBox : VerticalStackLayout
 	{
 		private const int Most = 100;
@@ -462,6 +521,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				return Ui.Card(new VerticalStackLayout { Spacing = 6 });
 			case PanelNodeKind.Row:
 				return new Grid { ColumnSpacing = 6 };
+			case PanelNodeKind.Panes:
+				return new PanesBox();
 			case PanelNodeKind.Wrap:
 				return new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
 			case PanelNodeKind.Switch:
@@ -588,7 +649,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	{
 		if (was?.Tip != node.Tip)
 			SemanticProperties.SetHint(view, node.Tip);
-		if (node.MinWidth > 0 || was is { MinWidth: > 0 })
+		if ((node.MinWidth > 0 || was is { MinWidth: > 0 }) && view.Parent is not ScrollView { Parent: PanesBox })
 			view.MinimumWidthRequest = node.MinWidth > 0 ? node.MinWidth : -1;
 		if (TypedIn(view) is { } field)
 		{
@@ -676,13 +737,29 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		var into = Inside(parent);
 		if (into is FlexLayout)
 			child.Margin = new Thickness(0, 0, 6, 6);
+		if (into is PanesBox)
+		{
+			child.MinimumWidthRequest = -1;
+			child = new ScrollView { Content = child };
+		}
 		into.Insert(index, child);
 	}
 
-	protected override void Remove(View? parent, View child) => Inside(parent).Remove(child);
+	protected override void Remove(View? parent, View child)
+	{
+		var from = Inside(parent);
+		if (from is PanesBox && child.Parent is ScrollView pane)
+		{
+			pane.Content = null;
+			child = pane;
+		}
+		from.Remove(child);
+	}
 
 	protected override void Arrange(View parent, PanelNode node)
 	{
+		if (parent is PanesBox panes)
+			panes.Lay(node);
 		if (parent is not Grid grid || node.Kind != PanelNodeKind.Row)
 			return;
 		grid.ColumnDefinitions.Clear();
