@@ -43,6 +43,10 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 
 	public PanelSurface Surface { get; }
 
+	public const string MarkClass = "panel-landmark";
+
+	public static bool IsMark(Control view) => view.Classes.Contains(MarkClass);
+
 	public Control? ViewOf(string id) => drawer.ViewOf(id);
 
 	private void Start()
@@ -645,7 +649,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	private static void Write(TextBlock text, PanelNode node)
 	{
 		text.Text = node.Text;
-		text.FontSize = Points(node.Size);
+		text.FontSize = PanelLook.Points(node, false);
+		text.Classes.Set(DesktopPanelView.MarkClass, PanelLook.Marked(node));
 		text.Foreground = Ink(node);
 		text.FontWeight = node.Bold || node.Kind == PanelNodeKind.Heading ? FontWeight.Bold : FontWeight.Normal;
 		if (node.Mono)

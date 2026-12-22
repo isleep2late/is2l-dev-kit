@@ -29,6 +29,10 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 
 	public PanelSurface Surface { get; }
 
+	public static readonly BindableProperty MarkProperty = BindableProperty.CreateAttached("Mark", typeof(bool), typeof(PhonePanelView), false);
+
+	public static bool IsMark(BindableObject view) => (bool) view.GetValue(MarkProperty);
+
 	public View? ViewOf(string id) => drawer.ViewOf(id);
 
 	private void Start()
@@ -628,7 +632,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 
 	private static void Write(Label label, PanelNode node)
 	{
-		if (node is { Kind: PanelNodeKind.Heading, Ink: PanelInk.Head })
+		label.SetValue(PhonePanelView.MarkProperty, PanelLook.Marked(node));
+		if (node is { Kind: PanelNodeKind.Heading, Ink: PanelInk.Head, Landmark: false })
 		{
 			label.Text = node.Text.ToUpperInvariant();
 			label.FontSize = 12;
@@ -639,7 +644,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		}
 		label.Text = node.Text;
 		label.FontFamily = Face(node);
-		label.FontSize = Points(node.Size);
+		label.FontSize = PanelLook.Points(node, true);
 		label.TextColor = Ink(node);
 		label.FontAttributes = node.Bold || node.Kind == PanelNodeKind.Heading ? FontAttributes.Bold : FontAttributes.None;
 		if (node is { Kind: PanelNodeKind.Text, Size: PanelTextSize.Tiny })

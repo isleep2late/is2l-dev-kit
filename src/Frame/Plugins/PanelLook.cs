@@ -5,6 +5,14 @@ namespace Isleep2late.Files.Services.Plugins;
 
 public static class PanelLook
 {
+	public static bool Marked(PanelNode node) => node is { Kind: PanelNodeKind.Heading, Landmark: true };
+
+	public static double Points(PanelNode node, bool phone)
+	{
+		var points = Points(node.Size, phone);
+		return Marked(node) && points is (12 or 14) && PluginHost2.ProofPlant != "panel-landmark-as-header" ? points + 1 : points;
+	}
+
 	public const double PaneGap = 10;
 
 	public const double ShortestPane = 240;

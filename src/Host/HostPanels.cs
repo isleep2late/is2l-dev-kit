@@ -179,6 +179,8 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 
 	public double Weight { get; init; }
 
+	public bool Landmark { get; init; }
+
 	public bool Mono { get; init; }
 
 	public double MinWidth { get; init; }

@@ -681,6 +681,11 @@ internal static class PanelProof
 		real = line;
 		check(sought && !Planted("panel-scroll-hidden", Sought), $"PN35 a panel can ask for one of its nodes to be scrolled to: once, after the next draw, at the closed fold that hides it if there is one, and an unknown id does nothing ({real}) (plant: a node inside a closed fold is scrolled to, and the check fails)");
 
+		static bool Plain() => Enum.GetValues<PanelTextSize>().All(size => new[] { true, false }.All(phone => PanelLook.Points(new PanelNode("h", PanelNodeKind.Heading) { Landmark = true, Size = size, Ink = PanelInk.Accent }, phone) is not (12 or 14)));
+		PanelNode[] marked = [new("a", PanelNodeKind.Heading) { Text = "A", Landmark = true }, new("b", PanelNodeKind.Heading) { Text = "B" }, new("c", PanelNodeKind.Text) { Landmark = true }, new("fold", PanelNodeKind.Fold) { Children = [new("d", PanelNodeKind.Heading) { Text = "D", Landmark = true }] }];
+		check(Plain() && !Planted("panel-landmark-as-header", Plain) && string.Join(",", PanelTree.Marks(marked).Select(n => n.Id)) == "a,d" && PanelTree.Print(marked[..1]) == "Heading a \"A\" landmark\n",
+			"PN36 a heading can be marked as a landmark that a host's jump list and search may use; it is never drawn in the 12 or 14 points of an app's own section headers, on either head (plant: it keeps the size it asked for, and the check fails)");
+
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");
 

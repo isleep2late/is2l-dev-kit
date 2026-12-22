@@ -10,6 +10,8 @@ public static class PanelTree
 {
 	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
 
+	public static IReadOnlyList<PanelNode> Marks(IEnumerable<PanelNode> tree) => tree.SelectMany(n => PanelLook.Marked(n) ? [n] : Marks(n.Children)).ToList();
+
 	public static string? Shown(IEnumerable<PanelNode> tree, string id)
 	{
 		foreach (var node in tree)
@@ -153,6 +155,8 @@ public static class PanelTree
 
 	private static void Grown(StringBuilder text, PanelNode n)
 	{
+		if (n.Landmark)
+			text.Append(" landmark");
 		if (n.Mono)
 			text.Append(" mono");
 		if (n.MinWidth > 0)
