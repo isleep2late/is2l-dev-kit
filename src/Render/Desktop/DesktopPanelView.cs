@@ -131,6 +131,17 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		protected override Type StyleKeyOverride => typeof(TextBox);
 	}
 
+	private sealed class Choice : ComboBox
+	{
+		protected override Type StyleKeyOverride => typeof(ComboBox);
+
+		protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+		{
+			if (PanelTree.WheelTurnsPicker(IsDropDownOpen))
+				base.OnPointerWheelChanged(e);
+		}
+	}
+
 	protected override Control Make(PanelNode node)
 	{
 		var id = node.Id;
@@ -164,7 +175,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Picker:
 			{
-				var picker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+				var picker = new Choice { HorizontalAlignment = HorizontalAlignment.Stretch };
 				picker.SelectionChanged += (_, _) =>
 				{
 					if (picker.SelectedIndex >= 0)

@@ -10,6 +10,8 @@ public static class PanelTree
 {
 	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
 
+	public static bool WheelTurnsPicker(bool open) => open || PluginHost2.ProofPlant == "panel-wheel-chooses";
+
 	public static PanelNode? Find(IEnumerable<PanelNode> tree, string id) => All(tree).FirstOrDefault(n => n.Id == id);
 
 	public static string? Problem(IReadOnlyList<PanelNode> tree)

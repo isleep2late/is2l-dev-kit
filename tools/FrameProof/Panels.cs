@@ -449,6 +449,9 @@ internal static class PanelProof
 		allowed.SetResult();
 		check(failing.Said == "name=bad" && failing.Surface.Last[0].Text.Contains("not a name", StringComparison.Ordinal) && refusing.Said == "name=abc", $"PN20 the waiting press is not made when the commit failed or when the commit turned its button off ({failing.Said}; {refusing.Said})");
 
+		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
+		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");
+
 		var live = new FakeDrawer();
 		live.Draw(Form("1"));
 		live.ViewOf("name")!.Focused = true;
