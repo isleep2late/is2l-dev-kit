@@ -621,7 +621,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				field.PropertyChanged += (_, e) =>
 				{
 					if (e.Property == TextBox.TextProperty)
-						Typed(id, field.Text ?? "");
+						Typed(id, field.Text ?? "", true);
 				};
 				field.LostFocus += (_, _) => Left(id);
 				field.AddHandler(InputElement.KeyDownEvent, (_, e) =>

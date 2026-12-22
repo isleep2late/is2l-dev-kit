@@ -1049,7 +1049,7 @@ internal static class PanelProof
 				One(address, "1", "0x02024284"), One(address, "1", "0202 4284"), One(address, "1", " 0X0202 4284\t"), One(address, "", "0x1f"), One(address, "1", "0x"),
 				One(address, "02024284", "020249284"), One(address, "ab", "ab0x02024284"), One(address, "0202428411", "020242841"), One(address, "1", "0x0202428455"),
 				One(url with { MaxLength = 12 }, "", "  http://a.bc"), One(number with { MaxLength = 2 }, "1", "  12 "));
-			return line == "02024284 | 02024284 | 02024284 | 0x1f (h=1f) | 0x (nothing) | 02024284 (nothing) | ab020242 | 020242841 (h=02024284) | 02024284 | http://a.bc | 12";
+			return line == "02024284 | 02024284 | 02024284 | 1f | 0x (nothing) | 02024284 (nothing) | ab020242 | 020242841 (h=02024284) | 02024284 | http://a.bc | 12";
 		}
 		var pasted = Pasted();
 		real = line;
@@ -1073,12 +1073,64 @@ internal static class PanelProof
 			var pastes = new[] { ("AB", 2, 2, "0x4284"), ("AB", 0, 0, "0x4284"), ("ABCD", 2, 2, " 0X 11\t"), ("A0", 1, 1, "0x42"), ("AB", 0, 2, "0x4284"), ("AB", 1, 1, "0xZZ"), ("ABCDEF", 6, 6, "0x4284") };
 			line = string.Join(" | ", new[] { address, free }.Select(n => string.Join(" ", pastes.Select(p => PanelInputs.Pasted(n, p.Item1, p.Item2, p.Item3, p.Item4)))))
 				+ " | " + string.Join(" ", One(address, "AB", "AB0x4284"), One(free, "AB", "0x4284AB"), One(address, "ABCD", "AB 0X11 CD"), One(address, "A0", "A0x420"), One(free, "A0", "0x42A0"), One(address, "ABCDEF", "ABCDEF0x4284"), One(address, "0", "0x"), One(address, "0x", "0x1"), One(address, "0x1", "0x1f"), One(address, "", "0x1f"));
-			return line == "(AB4284, 6) (4284AB, 4) (AB11CD, 4) (A420, 3) (0x4284, 6) (A0xZZB, 5) (ABCDEF42, 8) | (AB4284, 6) (4284AB, 4) (AB11CD, 4) (A420, 3) (0x4284, 6) (A0xZZB, 5) (ABCDEF4284, 10)"
-				+ " | AB4284 4284AB AB11CD A420 42A0 ABCDEF42 0x () 0x1 (h=1) 0x1f (h=1f) 0x1f (h=1f)";
+			return line == "(AB4284, 6) (4284AB, 4) (AB11CD, 4) (A420, 3) (4284, 4) (A0xZZB, 5) (ABCDEF42, 8) | (AB4284, 6) (4284AB, 4) (AB11CD, 4) (A420, 3) (4284, 4) (A0xZZB, 5) (ABCDEF4284, 10)"
+				+ " | AB4284 4284AB AB11CD A420 42A0 ABCDEF42 0x () 0x1 (h=1) 0x1f (h=1f) 1f";
 		}
 		var marks = Marks();
 		real = line;
 		check(marks && !Planted("panel-paste-mark-kept", Marks), $"PN57 hex digits with 0x in front that are pasted before, behind or into digits that stay lose the 0x at once, with and without a longest length; letters that are no digits are left as they are and go back ({real}) (plant: the 0x stays inside the digits, and the check fails)");
+
+		bool Place()
+		{
+			PanelNode free = hex with { MaxLength = 0 };
+			PanelNode page = url with { MaxLength = 12 };
+			string One(PanelNode node, string text, int from, int to, string added, string typed)
+			{
+				var (now, caret) = PanelInputs.Pasted(node, text, from, to, added);
+				foreach (var key in typed.Select(k => k.ToString()).Where(k => PanelInputs.Takes(node, now, caret, caret, k)))
+					now = now.Insert(caret++, key);
+				return $"{now} {caret}";
+			}
+			line = string.Join(" | ",
+				One(address, "14", 0, 2, "0x02024", "AB"), One(address, "12345678", 0, 8, "0x87654378", ""), One(address, "", 0, 0, "0x1f", "2"), One(free, "14", 2, 0, " 0X02 024", "AB"), One(address, "1144", 1, 2, "0x24", "5"),
+				One(address, "0x14", 4, 4, "24", "5"), One(address, "0x14", 2, 4, "0x0202428455", "5"), One(address, "0x1", 2, 3, "2024284", "5"), One(address, "02024284", 2, 4, "0xABCD", "5"), One(page, "http://a.b", 7, 8, " cde ", "f"), One(page, "c", 0, 1, "  http://b.c ", "d"));
+			var random = new Random(60);
+			var wrong = "";
+			var count = 0;
+			for (var i = 0; i < 100000; i++)
+			{
+				string Some(int most) => string.Concat(Enumerable.Range(0, random.Next(most + 1)).Select(_ => "0123456789ABCDEFabcdef"[random.Next(22)]));
+				var most = random.Next(4) * 4;
+				var node = hex with { MaxLength = most };
+				var text = Some(most == 0 ? 12 : most);
+				var (from, to) = (random.Next(text.Length + 1), random.Next(text.Length + 1));
+				if (random.Next(3) == 0)
+					(from, to) = (0, text.Length);
+				var added = Some(12) + "7";
+				var typed = Some(3);
+				var (head, tail) = (text[..Math.Min(from, to)], text[Math.Max(from, to)..]);
+				if (added.Length > most - head.Length - tail.Length && most > 0)
+					added = added[..(most - head.Length - tail.Length)];
+				var all = head.Length + added.Length + tail.Length;
+				var kept = most > 0 ? typed[..Math.Min(typed.Length, most - all)] : typed;
+				var wanted = $"{head}{added}{kept}{tail} {head.Length + added.Length + kept.Length}";
+				var got = One(node, text, from, to, new[] { "", "0x", "0X", " 0x", "0x ", "\t0x" }[random.Next(6)] + added + (added.Length == 0 ? "7" : ""), typed);
+				if (got == wanted)
+					continue;
+				count++;
+				if (wrong.Length == 0)
+					wrong = $", first \"{text}\" {from} to {to}, \"{added}\" and \"{typed}\": {got}, not {wanted}";
+			}
+			line += $" | {count} of 100000 random pastes wrong{wrong}";
+			return line == "02024AB 7 | 87654378 8 | 1f2 3 | 02024AB 7 | 124544 4 | 14245 5 | 02024284 8 | 20242845 8 | 02AB4284 4 | http://cde.b 10 | http://b.cd 11 | 0 of 100000 random pastes wrong";
+		}
+		var place = Place();
+		real = line;
+		check(place && !Planted("panel-paste-place-guessed", Place), $"PN60 what is typed after a paste stands right behind what was pasted, whatever was selected and also when the old and the new digits end alike, and no pasted 0x stays in the entry ({real}) (plant: the place is worked out from the two texts, and the check fails)");
+
+		var pairs = new[] { ("14", "0x02024"), ("14", "0x4284"), ("AB", "0x4284AB"), ("0", "0x420"), ("0", "0x1f"), ("A0", "A0x1f"), ("1234", "0x1234"), ("0x12", "0x1234"), ("01234", "0x1234"), ("1", "0x0202428455"), ("", "0x1f"), ("", "0x1") };
+		var guessed = string.Join(" ", pairs.Select(p => PanelInputs.Shorter(address, p.Item1, p.Item2) is var (text, caret) ? $"{text},{caret}" : "-"));
+		check(guessed == "02024,4 4284,3 4284AB,4 420,3 1f,2 A1f,3 1234,4 1234,4 - 02024284,8 1f,2 1,1" && PanelInputs.Shorter(address, "1f", "0x12", true) is null, $"PN61 where only the text before and after a paste is known, 0x goes too, and the caret stands at the end of the part that changed ({guessed})");
 
 		bool Ends()
 		{

@@ -67,17 +67,21 @@ public static class PanelInputs
 
 	private static (string Text, int Caret)? Plainer(PanelNode node, string was, string now)
 	{
-		if (node.Input != PanelInput.Hex || was.Length == 0)
+		if (node.Input != PanelInput.Hex)
 			return null;
 		var (head, tail) = Around(was, now);
-		if (head > 0 && was[head - 1] == '0' && now[head..^tail] is ['x' or 'X', .., '0'])
-			(head, tail) = (head - 1, tail + 1);
-		return head + tail > 0 && Digits(node, now[head..^tail]) is { } digits ? (now[..head] + digits + now[^tail..], head + digits.Length) : null;
+		var several = now.Length - head - tail > 1;
+		if (head > 0 && was[head - 1] == '0' && now[head..^tail] is ['x' or 'X', ..])
+			head--;
+		var added = now[head..^tail];
+		if (Digits(node, added) is { } digits)
+			return (now[..head] + digits + now[^tail..], head + digits.Length);
+		return several && Digits(node, now) is { } whole ? (whole, Marked(added) ? whole.Length : Clean(node, now[..^tail]).Length) : null;
 	}
 
-	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now)
+	public static (string Text, int Caret)? Shorter(PanelNode node, string was, string now, bool placed = false)
 	{
-		if (Plainer(node, was, now) is var (plain, at))
+		if (!placed && Plainer(node, was, now) is var (plain, at))
 			return Shorter(node, was, plain) ?? (plain, at);
 		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || now.Length <= node.MaxLength)
 			return null;
@@ -97,11 +101,26 @@ public static class PanelInputs
 	public static (string Text, int Caret) Pasted(PanelNode node, string text, int from, int to, string added)
 	{
 		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
-		if (to - from < text.Length && Digits(node, added) is { } digits)
+		var guess = PluginHost2.ProofPlant == "panel-paste-place-guessed";
+		if (!guess && Digits(node, added) is { } digits)
 			added = digits;
 		added = added.ReplaceLineEndings(node.Lines > 1 && PluginHost2.ProofPlant != "panel-paste-lines-joined" ? "\n" : " ");
-		var next = text[..from] + added + text[to..];
-		return Shorter(node, text, next) ?? (next, from + added.Length);
+		var (head, tail) = (text[..from], text[to..]);
+		if (guess)
+			return Shorter(node, text, head + added + tail) ?? (head + added + tail, from + added.Length);
+		if (Marked(head) && Digits(node, head + added + tail) is not null)
+			head = Clean(node, head);
+		var next = head + added + tail;
+		if (node.MaxLength <= 0 || BoxLimit(node) > 0 || next.Length <= node.MaxLength)
+			return (next, head.Length + added.Length);
+		var whole = Clean(node, next);
+		if (whole.Length <= node.MaxLength)
+			return (whole, Math.Min(whole.Length, node.Input == PanelInput.Hex ? Clean(node, head + added).Length : (head + added).TrimStart().Length));
+		added = Clean(node, added);
+		var room = Math.Max(0, node.MaxLength - head.Length - tail.Length);
+		if (added.Length > room)
+			added = added[..room];
+		return (head + added + tail, head.Length + added.Length);
 	}
 
 	public static string? Fit(PanelNode node, string text)

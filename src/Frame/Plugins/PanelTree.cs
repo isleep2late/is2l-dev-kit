@@ -467,11 +467,11 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	public string? TypedIn(string id) => typing.TryGetValue(id, out var entry) ? entry.Text : null;
 
-	public void Typed(string id, string text)
+	public void Typed(string id, string text, bool placed = false)
 	{
 		if (Setting || !typing.TryGetValue(id, out var entry) || entry.Text == text)
 			return;
-		if (PanelInputs.Shorter(entry.Node, entry.Text, text) is var (shorter, caret))
+		if (PanelInputs.Shorter(entry.Node, entry.Text, text, placed) is var (shorter, caret))
 		{
 			var before = entry.Text;
 			Write(ViewOf(id), entry, shorter, caret);
