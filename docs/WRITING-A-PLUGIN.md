@@ -274,6 +274,11 @@ is every running act that is neither an `Edit` nor its commit.
 | text committed earlier still waits | keeps waiting, the text comes first |
 | more text is typed, or a picker is opened | keeps waiting and comes first |
 
+The panel is not drawn anew while a mouse button is down on it, or while a finger is down on one of its buttons, for two
+seconds at most. So a line that comes or goes when the text is committed does not move the button away from under the
+pointer. The press is still judged by the tree you describe at that moment: it is not made when its control is gone or
+disabled there. A pointer held for more than two seconds can lose its press when the button moves.
+
 With the keyboard, Tab to a button and Space on it are two actions, and so are Enter in an entry and a click on a
 button. The first one commits. If that commit is still running at the second one, the press is dropped; if the commit
 has ended, the press arrives. The same holds for a press made while an `Edit` runs when no text is left to commit, for

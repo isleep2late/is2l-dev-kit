@@ -54,7 +54,17 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Spacing = 4;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
-		AddHandler(PointerPressedEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
+		AddHandler(PointerPressedEvent, (_, _) =>
+		{
+			drawer.NextAction();
+			var hold = Surface.Hold();
+			DispatcherTimer.RunOnce(() => Surface.Release(hold), TimeSpan.FromMilliseconds(PanelSurface.LongestHold));
+		}, RoutingStrategies.Tunnel, true);
+		AddHandler(PointerReleasedEvent, (_, _) =>
+		{
+			var hold = Surface.Held;
+			Dispatcher.UIThread.Post(() => Surface.Release(hold));
+		}, RoutingStrategies.Tunnel, true);
 		AddHandler(KeyDownEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
 		Surface.Reveal = Reveal;
 		Surface.DrawNow();

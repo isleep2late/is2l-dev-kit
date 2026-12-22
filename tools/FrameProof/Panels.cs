@@ -805,6 +805,51 @@ internal static class PanelProof
 		real = line;
 		check(filtered && !Planted("panel-row-old-place", Filtered), $"PN50 a row or a choice made while the typed filter shortens its list is given with its place in the new list, and one that is gone gives nothing ({real}) (plant: the old place is given, and the check fails)");
 
+		bool Still2()
+		{
+			var name = "";
+			var off = false;
+			var desk = new Desk(() => [.. name.Length > 0 ? [Text("note")] : Array.Empty<PanelNode>(), .. Form(name, 0, !off)], true);
+			desk.Does = a => name = a.Text ?? name;
+			string Down(bool turnsOff)
+			{
+				desk.Ran.Clear();
+				(name, off) = ("", false);
+				desk.Surface.DrawNow();
+				desk.Drawer.Type("name", "abc");
+				desk.Drawer.NextAction();
+				var old = desk.Surface.Hold();
+				var hold = desk.Surface.Hold();
+				desk.Surface.Release(old);
+				desk.Drawer.Left("name");
+				off = turnsOff;
+				desk.Turn();
+				var under = desk.Drawer.Shape;
+				desk.Drawer.Press("go");
+				desk.Turn();
+				desk.Surface.Release(hold);
+				desk.Turn();
+				return $"{under}: {desk.Said}: {desk.Drawer.Shape}";
+			}
+			line = $"{Down(false)} | {Down(true)}";
+			return line == "name,go,clear,long: name=abc, go: note,name,go,clear,long | name,go,clear,long: name=abc: note,name,go,clear,long";
+		}
+		var still2 = Still2();
+		real = line;
+		var swapped = Slot(Says("built-in", _ => throw new InvalidOperationException("never")));
+		var given = 0;
+		var first1 = PluginSlots.Fill(Who("user.first", false), swapped.Name, Says("first", _ => { given++; return Task.CompletedTask; }));
+		var (swap, _, swapDrawn) = Seat(swapped);
+		swap.DrawNow();
+		var swapHold = swap.Hold();
+		first1.Dispose();
+		swap.Redraw();
+		swap.ActAsync(new PanelAct("press", PanelActKind.Press), 7).GetAwaiter().GetResult();
+		var swapUnder = swapDrawn[^1];
+		swap.Release(swapHold);
+		check(still2 && swapUnder == "first|Press" && swapDrawn[^1] == "built-in|Press" && given == 0 && !Planted("panel-moved-under-pointer", Still2),
+			$"PN51 nothing moves while the pointer is down: the panel is drawn anew after the release, the press reaches its button, and it is still judged by the newest tree and by the add-on that drew the button ({real}) (plant: the panel is drawn at once, and the check fails)");
+
 		var twice3 = new Desk(() => Form());
 		var stored = "";
 		twice3.View = () => Form(stored);

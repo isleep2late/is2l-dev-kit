@@ -30,12 +30,16 @@ public sealed class PanelSurface : IDisposable
 
 	public const int SlowMilliseconds = 50;
 
+	public const int LongestHold = 2000;
+
 	private readonly HostSlot<IPanelProvider> slot;
 	private readonly PanelHead head;
 	private readonly Action<IReadOnlyList<PanelNode>> draw;
 	private readonly CancellationTokenSource ending = new();
 	private IPanelProvider? provider;
+	private IPanelProvider? shownBy;
 	private IPanelScreen? screen;
+	private int holds;
 	private int seenRevision = -1;
 	private int queued;
 	private int acting;
@@ -100,11 +104,26 @@ public sealed class PanelSurface : IDisposable
 		}
 	}
 
+	public int Held { get; private set; }
+
+	public int Hold() => Held = PluginHost2.ProofPlant == "panel-moved-under-pointer" ? 0 : ++holds;
+
+	public void Release(int hold)
+	{
+		if (hold == 0 || hold != Held)
+			return;
+		Held = 0;
+		if (waiting)
+			Redraw();
+	}
+
+	private bool Behind => Volatile.Read(ref queued) != 0 || waiting && Held != 0;
+
 	public void Redraw()
 	{
 		if (disposed)
 			return;
-		if (!visible)
+		if (!visible || Held != 0)
 		{
 			waiting = true;
 			return;
@@ -113,7 +132,10 @@ public sealed class PanelSurface : IDisposable
 			head.Post(() =>
 			{
 				Volatile.Write(ref queued, 0);
-				DrawNow();
+				if (Held == 0)
+					DrawNow();
+				else
+					waiting = true;
 			});
 	}
 
@@ -123,12 +145,20 @@ public sealed class PanelSurface : IDisposable
 			return;
 		waiting = false;
 		last = Look();
-		shown = last;
+		if (Held != 0)
+			waiting = true;
+		else
+			Draw();
+		if (late.Count > 0 && !Busy)
+			head.Post(() => _ = FollowAsync());
+	}
+
+	private void Draw()
+	{
+		(shown, shownBy) = (last, provider);
 		draw(last);
 		if (Interlocked.Exchange(ref sought, null) is { } id && PanelTree.Shown(last, id) is { } seen)
 			Reveal?.Invoke(seen);
-		if (late.Count > 0 && !Busy)
-			head.Post(() => _ = FollowAsync());
 	}
 
 	private IReadOnlyList<PanelNode> Look()
@@ -255,9 +285,9 @@ public sealed class PanelSurface : IDisposable
 			return;
 		}
 		var was = from ?? PanelTree.Find(shown, act.Id);
-		if (!typed && action != 0 && action == committed && Volatile.Read(ref queued) != 0)
+		if (!typed && Behind && (action != 0 && action == committed || Held != 0))
 			DrawNow();
-		if (PanelTree.Find(last, act.Id) is not { } node)
+		if (!ReferenceEquals(provider, shownBy) || PanelTree.Find(last, act.Id) is not { } node)
 		{
 			Redraw();
 			return;
@@ -362,7 +392,7 @@ public sealed class PanelSurface : IDisposable
 	{
 		if (disposed || late.Count == 0 && press is null)
 			return;
-		if (Volatile.Read(ref queued) != 0)
+		if (Behind)
 			DrawNow();
 		foreach (var (key, waiting) in late.Where(l => Stale(l.Value, PanelTree.Find(last, l.Value.Act.Id))).ToList())
 		{

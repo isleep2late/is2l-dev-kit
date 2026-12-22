@@ -35,11 +35,23 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 
 	public View? ViewOf(string id) => drawer.ViewOf(id);
 
+	private const int AfterUp = 60;
+
 	private void Start()
 	{
 		Spacing = 6;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
+		drawer.Down = () =>
+		{
+			var hold = Surface.Hold();
+			Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(PanelSurface.LongestHold), () => Surface.Release(hold));
+		};
+		drawer.Up = () =>
+		{
+			var hold = Surface.Held;
+			Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(AfterUp), () => Surface.Release(hold));
+		};
 		Loaded += (_, _) => Surface.Visible = true;
 		Unloaded += (_, _) => Surface.Visible = false;
 		Surface.Reveal = Reveal;
@@ -194,6 +206,10 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 
 	private const int WholeTap = 700;
 
+	public Action? Down { get; set; }
+
+	public Action? Up { get; set; }
+
 	private void Tapped(PanelAct act, int within)
 	{
 		if (Setting)
@@ -205,7 +221,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 
 	private void Pressable(Button button, Func<PanelAct> act)
 	{
-		button.Pressed += (_, _) => Begin(TouchDown);
+		button.Pressed += (_, _) =>
+		{
+			Begin(TouchDown);
+			Down?.Invoke();
+		};
+		button.Released += (_, _) => Up?.Invoke();
 		button.Clicked += (_, _) =>
 		{
 			Said(act());
