@@ -463,6 +463,18 @@ internal static class PanelProof
 				next();
 		}
 
+		public int Deepest;
+
+		private int depth;
+
+		private void AtOnce(Action work)
+		{
+			Deepest = Math.Max(Deepest, ++depth);
+			if (depth < 40)
+				work();
+			depth--;
+		}
+
 		public Desk(Func<IReadOnlyList<PanelNode>> view, bool queues = false)
 		{
 			View = view;
@@ -472,7 +484,7 @@ internal static class PanelProof
 				Does?.Invoke(a);
 				if (Gates.TryGetValue(a.Id, out var gate))
 					await gate.Task;
-			}))), "section", new PanelHead("desktop", new NoAsk(), queues ? posts.Enqueue : work => work()), Drawer.Draw);
+			}))), "section", new PanelHead("desktop", new NoAsk(), queues ? posts.Enqueue : AtOnce), Drawer.Draw);
 			Drawer.Act = act => _ = Surface.ActAsync(act, Drawer.Action);
 			Drawer.Keeps = Surface.Keeps;
 			Surface.DrawNow();
@@ -1536,6 +1548,26 @@ internal static class PanelProof
 		var behind3 = Behind3();
 		real = line;
 		check(behind3 && !Planted("panel-press-behind-deleted", Behind3), $"PN66 a press of the action that told such text waits for it when that takes long, or when the change before it still runs, and comes before what is typed later; a press with Overlaps does not wait and takes the waiting one away, and a press of a later action is dropped ({real}) (plant: the press is dropped, and the check fails)");
+
+		bool Rests()
+		{
+			var desk = new Desk(() => Search());
+			var gate = desk.Slow("find");
+			desk.Drawer.Type("find", "ab");
+			desk.Drawer.Wait(200);
+			desk.Drawer.Type("find", "abc");
+			desk.Drawer.Wait(200);
+			var hold = desk.Surface.Hold();
+			desk.Gates.Clear();
+			gate.SetResult();
+			var held = desk.Said;
+			desk.Surface.Release(hold);
+			line = $"{held}; {(desk.Deepest < 10 ? "at rest" : "without end")}";
+			return line == "find~ab, find~abc; at rest";
+		}
+		var rested = Rests();
+		real = line;
+		check(rested && !Planted("panel-held-without-rest", Rests), $"PN67 text that waits is given while a pointer is down, also where the toolkit runs posted work at once, without the panel calling itself again and again ({real}) (plant: it calls itself without end, and the check fails)");
 
 		var stepped = new Desk(() => [number with { Value = "8" }]);
 		stepped.Drawer.Nudge("n", true);

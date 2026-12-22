@@ -142,7 +142,9 @@ public sealed class PanelSurface : IDisposable
 			});
 	}
 
-	public void DrawNow()
+	public void DrawNow() => DrawNow(true);
+
+	private void DrawNow(bool follows)
 	{
 		if (disposed)
 			return;
@@ -152,7 +154,7 @@ public sealed class PanelSurface : IDisposable
 			waiting = true;
 		else
 			Draw();
-		if (late.Count > 0 && !Busy)
+		if (follows && late.Count > 0 && !Busy)
 			head.Post(() => _ = FollowAsync());
 	}
 
@@ -404,7 +406,7 @@ public sealed class PanelSurface : IDisposable
 		if (disposed || late.Count == 0 && press is null)
 			return;
 		if (Behind)
-			DrawNow();
+			DrawNow(PluginHost2.ProofPlant == "panel-held-without-rest");
 		foreach (var (key, waiting) in late.Where(l => Stale(l.Value, PanelTree.Find(last, l.Value.Act.Id))).ToList())
 		{
 			late.Remove(key);
