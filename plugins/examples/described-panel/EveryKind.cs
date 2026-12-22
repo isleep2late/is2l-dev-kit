@@ -33,6 +33,9 @@ public sealed class EveryKindScreen : IPanelScreen
 	private string live = "";
 	private string? taken;
 	private string? ticket;
+	private readonly List<string> tickets = [];
+	private int printed;
+	private string runs = "";
 	private string drafted = "";
 	private string? row;
 	private double amount = 5;
@@ -59,6 +62,15 @@ public sealed class EveryKindScreen : IPanelScreen
 	private static PanelNode Mark(string id, string text) => new(id, PanelNodeKind.Heading) { Text = text, Landmark = true, Size = PanelTextSize.Title };
 
 	private static PanelNode Say(string id, string text) => new(id, PanelNodeKind.Text) { Text = text, Ink = PanelInk.Dim, Size = PanelTextSize.Body };
+
+	private IReadOnlyList<string> Tickets()
+	{
+		for (; printed < ticks / 8 + 20; printed++)
+			tickets.Insert(0, "Ticket " + printed);
+		if (tickets.Count > 20)
+			tickets.RemoveRange(20, tickets.Count - 20);
+		return tickets;
+	}
 
 	public IReadOnlyList<PanelNode> View() =>
 	[
@@ -103,13 +115,23 @@ public sealed class EveryKindScreen : IPanelScreen
 		new("live", PanelNodeKind.Entry) { Hint = "Told while you type", LiveAfter = 300, Value = "", Size = PanelTextSize.Body },
 		Say("live.text", live.Length == 0 ? "Nothing typed." : $"{live.Length} letters so far."),
 		new("late", PanelNodeKind.Check) { Text = "Answer to typing a second late", On = late, Size = PanelTextSize.Body },
+		.. live.Length % 2 == 1 ? [Say("live.odd", "This line is only here while the number of letters is odd.")] : Array.Empty<PanelNode>(),
 		new("take", PanelNodeKind.Button) { Text = "Take what is typed", Size = PanelTextSize.Body },
+		new("run", PanelNodeKind.Wrap)
+		{
+			Children =
+			[
+				new("start", PanelNodeKind.Button) { Text = "Start with it", Role = PanelRole.Positive, Size = PanelTextSize.Body },
+				new("stop", PanelNodeKind.Button) { Text = "Stop", Overlaps = true, Size = PanelTextSize.Body },
+			],
+		},
+		Say("run.text", runs.Length == 0 ? "Stopped." : $"Running with {runs}."),
 		Say("take.text", taken is null ? "Nothing taken." : $"Taken: {taken}."),
 		new("story", PanelNodeKind.Entry) { Hint = "Several lines", Lines = 4, Value = story, Size = PanelTextSize.Body },
 		Mark("pickers", "Pickers"),
 		new("layout", PanelNodeKind.Picker) { Text = "A layout", Choices = ["Plain", "Wide", "Tall"], Index = layout, Size = PanelTextSize.Body },
 		new("color", PanelNodeKind.Picker) { Text = "A colour", Choices = Colors, Value = color, Search = true, Size = PanelTextSize.Body },
-		new("ticket", PanelNodeKind.Picker) { Text = "A ticket, a new one every two seconds", Choices = Enumerable.Range(ticks / 8, 20).Reverse().Select(i => "Ticket " + i).ToList(), Value = ticket, Search = true, Hint = "A ticket", Size = PanelTextSize.Body },
+		new("ticket", PanelNodeKind.Picker) { Text = "A ticket, a new one every two seconds", Choices = Tickets(), Value = ticket, Search = true, Hint = "A ticket", Size = PanelTextSize.Body },
 		new("place", PanelNodeKind.Picker) { Text = "A place", Choices = found, Value = place, FillOnOpen = true, Hint = "Looking for places…", Size = PanelTextSize.Body },
 		Mark("group", "A group that can be disabled"),
 		new("allowed", PanelNodeKind.Switch) { Text = "Allow the controls below", On = allowed, Size = PanelTextSize.Body },
@@ -185,6 +207,12 @@ public sealed class EveryKindScreen : IPanelScreen
 				break;
 			case "take":
 				taken = live;
+				break;
+			case "start":
+				runs = live.Length == 0 ? "nothing" : live;
+				break;
+			case "stop":
+				runs = "";
 				break;
 			case "ticket":
 				ticket = act.Text;

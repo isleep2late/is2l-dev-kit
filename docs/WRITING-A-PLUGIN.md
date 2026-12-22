@@ -239,14 +239,14 @@ What arrives while an act of yours is still running:
   `Edit` also when the `Commit` did not have to, because the entry has `Overlaps`. The press is not made when the commit
   fails or is not given, or when its control is gone or disabled by then.
 - Everything else is dropped and never made later: a second press, a press of a later action, and any press while an act
-  of the user runs (a press, a toggle, a choice, the commit of an earlier action), also when it follows typing. The typed
-  text is not lost in these cases, only the press is.
+  of the user runs (a press, a toggle, a choice, the commit of an earlier action, the `Open` of a picker), also when it
+  follows typing. The typed text is not lost in these cases, only the press is.
 - A control with `Overlaps` is not dropped. It waits for a commit of its own action that is already running, and for
   nothing else.
 
-What the user does reaches you in the order they did it. So a press that waits is dropped as soon as another act of the
-user is given to you, which only a control with `Overlaps` can do: type, Start, then Stop gives the text and Stop, and
-never Start after Stop. A further press that is itself dropped does not take the waiting one away. Text typed after a
+A press is made in its turn or not at all. So a press that waits is dropped as soon as another act of the user is given
+to you, which only a control with `Overlaps` can do: type, Start, then Stop gives the text and Stop, and never Start
+after Stop. Such a control is given at once, so Stop can reach you before the text that still waits. A further press that is itself dropped does not take the waiting one away. Text typed after a
 waiting press, and a picker opened after it, come after it, also when their node has `Overlaps`.
 
 All cases, for one press (a press, a toggle or a choice). "Its commit" is a commit given by the same action. "Other act"
