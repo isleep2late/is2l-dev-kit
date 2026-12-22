@@ -180,6 +180,8 @@ public sealed class PanelSurface : IDisposable
 					saidSlow = true;
 					head.Log?.Invoke($"{slot.Name} {Name}: the panel took {watch.ElapsedMilliseconds} ms to describe itself (more than {SlowMilliseconds} ms is slow)");
 				}
+				if (wrong is null && tree.Any(n => n.Id == FaultId) && PluginHost2.ProofPlant != "panel-fault-id-taken")
+					wrong = $"the id {FaultId} is the app's own";
 				if (wrong is not null)
 					throw new InvalidOperationException($"the panel described itself wrongly: {wrong}");
 				return trouble is null ? tree : [Reason(trouble), .. tree];

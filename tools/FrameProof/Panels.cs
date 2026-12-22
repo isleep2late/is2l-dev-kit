@@ -319,6 +319,22 @@ internal static class PanelProof
 			&& PanelTree.All(steep).Count() == PanelTree.Deepest && PanelTree.Same(steep, Nested(100_000)) && PanelTree.All(fullDepth.Surface.Last).Count() == PanelTree.Deepest && rowList.Reads == 1 && !Planted("panel-tree-unchecked", Knots),
 			$"PN54 a tree that holds itself, shares one list between nodes of many levels or is more than {PanelTree.Deepest} levels deep is refused with one line without being read again and again, and no walk of a tree runs away; rows that many lists share are copied once ({knotReal}) (plant: the tree is taken unchecked, and the check fails)");
 
+		var ownLine = "";
+		bool OwnId()
+		{
+			var drawer = new FakeDrawer();
+			var log = new List<string>();
+			using var surface = PanelSurface.Of(new Provider((_, _) => new Screen(() => [Text(PanelSurface.FaultId, "mine"), new("go", PanelNodeKind.Button)], _ => throw new InvalidOperationException("no"))), new PanelHead("desktop", new NoAsk(), work => work()) { Log = log.Add }, drawer.Draw);
+			surface.DrawNow();
+			surface.ActAsync(new PanelAct("go", PanelActKind.Press)).GetAwaiter().GetResult();
+			surface.DrawNow();
+			ownLine = $"{drawer.Shape}, {log[0].Contains("the id surface.fault is the app's own", StringComparison.Ordinal)}";
+			return ownLine == "surface.fault, True";
+		}
+		var ownId = OwnId();
+		var ownReal = ownLine;
+		check(ownId && !Planted("panel-fault-id-taken", OwnId), $"PN59 a tree that uses the id of the app's own reason line is refused with one line, so a failing act cannot put that id there twice ({ownReal}) (plant: the id is taken, and the check fails)");
+
 		var guardLine = "";
 		bool Guarded()
 		{
