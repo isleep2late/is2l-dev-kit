@@ -15,6 +15,8 @@ do not change with the kit's version.
   the mouse wheel over a closed picker scrolls the panel instead of changing the choice; an open picker is not filled
   again; long button texts wrap; a disabled group disables what is inside it on Android too, and there selectable text
   can be selected.
+- Described panels: a tree that holds itself or is more than 32 levels deep is refused with one line, as one that uses
+  an id twice is.
 
 ## 0.0.5-beta (2026-12-17)
 
