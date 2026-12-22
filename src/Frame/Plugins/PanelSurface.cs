@@ -241,15 +241,16 @@ public sealed class PanelSurface : IDisposable
 			Redraw();
 			return;
 		}
+		var usable = PanelTree.Usable(last, act.Id);
 		if (kept)
 			Settled(act);
-		else if (node.Enabled && press is null && action != 0 && action == committing && (node.Overlaps || Volatile.Read(ref acting) == commits) && PluginHost2.ProofPlant != "panel-press-lost"
+		else if (usable && press is null && action != 0 && action == committing && (node.Overlaps || Volatile.Read(ref acting) == commits) && PluginHost2.ProofPlant != "panel-press-lost"
 			|| PluginHost2.ProofPlant == "panel-press-queued" && Busy && !node.Overlaps)
 		{
 			press = act;
 			return;
 		}
-		if (!node.Enabled || !node.Overlaps && Busy)
+		if (!usable || !node.Overlaps && Busy)
 		{
 			if (kept)
 				late[Key(act)] = new Late(act, action, node.Revision, node.Value);
@@ -298,7 +299,7 @@ public sealed class PanelSurface : IDisposable
 				late.Remove(key);
 				continue;
 			}
-			if (!node.Enabled || !node.Overlaps && Busy)
+			if (!PanelTree.Usable(last, waiting.Act.Id) || !node.Overlaps && Busy)
 				continue;
 			late.Remove(key);
 			await ActAsync(waiting.Act, waiting.Action);

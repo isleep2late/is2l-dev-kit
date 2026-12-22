@@ -18,6 +18,7 @@ internal static class PanelProof
 		public IReadOnlyList<string> Items = [];
 		public int Index = -1;
 		public int Filled;
+		public bool On;
 	}
 
 	private sealed class FakeDrawer : PanelDrawer<FakeView>
@@ -32,6 +33,7 @@ internal static class PanelProof
 		protected override void Set(FakeView view, PanelNode node, PanelNode? was)
 		{
 			view.Text = node.Text;
+			view.On = node.Enabled;
 			if (node.Kind == PanelNodeKind.Entry)
 				SetEntry(view, node, was, view.Focused);
 			if (node.Kind == PanelNodeKind.Picker)
@@ -611,6 +613,31 @@ internal static class PanelProof
 			&& PanelTree.Matching(["Old pine", "pine", "Pine cone", "épinette", "oak"], "pin").SequenceEqual([1, 2, 0, 3]) && PanelTree.Matching(first3, " ").Count == 3 && PanelTree.Matching(["red oak", "oak"], "oak red").SequenceEqual([0])
 			&& PanelTree.Print(Pick(first3, 1)) == "Picker tree [ash | *birch | cedar]\n",
 			"PN31 a picker's choice can be named by its text, so it is kept when the list changes and shown even when the list lacks it; the search finds every word anywhere, without regard to case or accents, and puts names that start with it first");
+
+		PanelNode[] Group(bool on, bool fold = true) => [new("group", PanelNodeKind.Group) { Enabled = on, Children = [new("fold", PanelNodeKind.Fold) { On = true, Enabled = fold, Children = [new("deep", PanelNodeKind.Button) { Text = "Deep" }] }, new("name", PanelNodeKind.Entry)] }, new("free", PanelNodeKind.Button)];
+		bool Grouped()
+		{
+			var on = true;
+			var desk = new Desk(() => Group(on));
+			var before = desk.Drawer.ViewOf("deep")!;
+			desk.Drawer.Press("deep");
+			on = false;
+			desk.Surface.DrawNow();
+			desk.Drawer.Press("deep");
+			desk.Drawer.Press("free");
+			var off = $"{desk.Drawer.ViewOf("deep")!.On} {desk.Drawer.ViewOf("name")!.On} {desk.Drawer.ViewOf("free")!.On}";
+			on = true;
+			desk.Surface.DrawNow();
+			line = $"{desk.Said}; {off}; {desk.Drawer.ViewOf("deep")!.On}";
+			return ReferenceEquals(before, desk.Drawer.ViewOf("deep")) && line == "deep, free; False False True; True";
+		}
+		var grouped = Grouped();
+		real = line;
+		check(grouped && !Planted("panel-group-ignored", Grouped) && !PanelTree.Usable(Group(true, false), "deep"), $"PN32 a disabled group, card or fold draws every control inside it disabled on every head, and their acts are refused; enabled again, the same controls come back ({real}) (plant: only the group itself is disabled, and the check fails)");
+
+		check(PanelTree.Print([new("t", PanelNodeKind.Text) { Text = "x", Mono = true, MinWidth = 80, Size = PanelTextSize.Large }]) == "Text t \"x\" mono least 80\n"
+			&& new[] { true, false }.All(phone => Enum.GetValues<PanelTextSize>().All(s => PanelLook.Points(PanelTextSize.Large, phone) >= PanelLook.Points(s, phone)) && PanelLook.Points(PanelTextSize.Large, phone) > PanelLook.Points(PanelTextSize.Title, phone)),
+			"PN33 text can be monospaced, keep a least width and be one size larger than a title");
 
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");

@@ -60,13 +60,18 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		_ => Ui.Text,
 	};
 
-	private static double Points(PanelTextSize size) => size switch
+	private static double Points(PanelTextSize size) => PanelLook.Points(size, true);
+
+	private static string? Face(PanelNode node) => !node.Mono ? null : DeviceInfo.Platform == DevicePlatform.Android ? "monospace" : "Menlo";
+
+	private static void MayBeSelected(Label label)
 	{
-		PanelTextSize.Tiny => 11,
-		PanelTextSize.Small => 12,
-		PanelTextSize.Title => 18,
-		_ => 14,
-	};
+#if ANDROID
+		if (label.Handler?.PlatformView is Android.Widget.TextView words)
+			words.SetTextIsSelectable(true);
+#endif
+	}
+
 
 	private static Color? Fill(PanelRole role) => role switch
 	{
@@ -332,6 +337,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		{
 			Text = cell.Text,
 			FontSize = Points(node.Size),
+			FontFamily = Face(node),
 			TextColor = Ink(cell.Ink),
 			FontAttributes = cell.Bold || heading ? FontAttributes.Bold : FontAttributes.None,
 			LineBreakMode = Table ? LineBreakMode.TailTruncation : LineBreakMode.WordWrap,
@@ -405,7 +411,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		public void Show(PanelNode next, PanelNode? was)
 		{
 			node = next;
-			var sized = was is null || was.Size != next.Size || was.Selectable != next.Selectable || !was.Columns.SequenceEqual(next.Columns);
+			var sized = was is null || was.Size != next.Size || was.Mono != next.Mono || was.Selectable != next.Selectable || !was.Columns.SequenceEqual(next.Columns);
 			if (sized)
 			{
 				rows.Clear();
@@ -536,7 +542,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				return fold;
 			}
 			default:
-				return new Label { LineBreakMode = LineBreakMode.WordWrap };
+			{
+				var label = new Label { LineBreakMode = LineBreakMode.WordWrap };
+				if (node.Selectable)
+					label.HandlerChanged += (_, _) => MayBeSelected(label);
+				return label;
+			}
 		}
 	}
 
@@ -552,6 +563,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			return;
 		}
 		label.Text = node.Text;
+		label.FontFamily = Face(node);
 		label.FontSize = Points(node.Size);
 		label.TextColor = Ink(node);
 		label.FontAttributes = node.Bold || node.Kind == PanelNodeKind.Heading ? FontAttributes.Bold : FontAttributes.None;
@@ -564,9 +576,11 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		var small = node.Size is PanelTextSize.Tiny or PanelTextSize.Small;
 		button.Text = text;
 		button.FontSize = small ? 12 : 14;
-		button.HeightRequest = small ? 34 : 44;
-		if (small)
-			button.Padding = new Thickness(10, 0);
+		button.FontFamily = Face(node);
+		button.LineBreakMode = LineBreakMode.WordWrap;
+		button.HeightRequest = -1;
+		button.MinimumHeightRequest = small ? 34 : 44;
+		button.Padding = new Thickness(small ? 10 : 14, small ? 4 : 8);
 		Ui.Enable(button, node.Enabled, Fill(node.Role));
 	}
 
@@ -574,10 +588,13 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	{
 		if (was?.Tip != node.Tip)
 			SemanticProperties.SetHint(view, node.Tip);
+		if (node.MinWidth > 0 || was is { MinWidth: > 0 })
+			view.MinimumWidthRequest = node.MinWidth > 0 ? node.MinWidth : -1;
 		if (TypedIn(view) is { } field)
 		{
 			view.IsEnabled = node.Enabled;
 			field.FontSize = Points(node.Size);
+			field.FontFamily = Face(node);
 			field.Placeholder = node.Hint;
 			field.Keyboard = KeysOf(node.Input);
 			field.MaxLength = node.MaxLength > 0 ? node.MaxLength : int.MaxValue;

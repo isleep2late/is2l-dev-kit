@@ -108,6 +108,7 @@ public enum PanelTextSize
 	Small,
 	Body,
 	Title,
+	Large,
 }
 
 public enum PanelRole
@@ -172,6 +173,10 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 	public int Revision { get; init; }
 
 	public double Weight { get; init; }
+
+	public bool Mono { get; init; }
+
+	public double MinWidth { get; init; }
 
 	public PanelInput Input { get; init; }
 

@@ -10,10 +10,22 @@ public static class PanelTree
 {
 	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
 
+	public static bool Usable(IEnumerable<PanelNode> tree, string id)
+	{
+		foreach (var node in tree)
+		{
+			if (node.Id == id)
+				return node.Enabled;
+			if (Find(node.Children, id) is not null)
+				return (node.Enabled || PluginHost2.ProofPlant == "panel-group-ignored") && Usable(node.Children, id);
+		}
+		return false;
+	}
+
 	public static bool Typed(PanelActKind kind) => kind is PanelActKind.Commit or PanelActKind.Edit;
 
 	public static bool SameView(PanelNode a, PanelNode b) =>
-		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
+		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Text || a.Selectable == b.Selectable) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
 
 	public static bool Finds(PanelNode node) => node.Kind == PanelNodeKind.Picker && (node.Search || node.FillOnOpen);
 
@@ -128,6 +140,10 @@ public static class PanelTree
 
 	private static void Grown(StringBuilder text, PanelNode n)
 	{
+		if (n.Mono)
+			text.Append(" mono");
+		if (n.MinWidth > 0)
+			text.Append(" least ").Append(Number(n.MinWidth));
 		if (n.Input != PanelInput.Text)
 			text.Append(' ').Append(n.Input);
 		if (n.Min is { } min)
@@ -490,6 +506,8 @@ public abstract class PanelDrawer<TView> where TView : class
 	private bool Update(TView? parent, PanelNode? parentNode, List<Held> held, IReadOnlyList<PanelNode> want)
 	{
 		var moved = false;
+		if (parentNode is { Enabled: false } && PluginHost2.ProofPlant != "panel-group-ignored")
+			want = want.Select(n => n.Enabled ? n with { Enabled = false } : n).ToList();
 		var wanted = want.ToDictionary(n => n.Id, StringComparer.Ordinal);
 		for (var i = held.Count - 1; i >= 0; i--)
 		{

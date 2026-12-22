@@ -96,13 +96,23 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 
 	private static IBrush Ink(PanelNode node) => Inks.GetValueOrDefault(node.Ink, Inks[PanelInk.Text]);
 
-	private static double Points(PanelTextSize size) => size switch
+	private static double Points(PanelTextSize size) => PanelLook.Points(size, false);
+
+	private static readonly string[] FixedNames = ["Consolas", "Menlo", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Ubuntu Mono", "Courier New"];
+
+	private static readonly FontFamily Fixed = new(FixedNames.FirstOrDefault(name => FontManager.Current.SystemFonts.Any(have => string.Equals(have.Name, name, StringComparison.OrdinalIgnoreCase))) ?? "monospace");
+
+	private static readonly FuncDataTemplate<string> Words = new((text, _) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
+
+	private static readonly FuncDataTemplate<string> CentredWords = new((text, _) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
+
+	private static void Face(TemplatedControl control, bool mono)
 	{
-		PanelTextSize.Tiny => 9,
-		PanelTextSize.Small => 10,
-		PanelTextSize.Title => 13,
-		_ => 11,
-	};
+		if (mono)
+			control.FontFamily = Fixed;
+		else
+			control.ClearValue(TemplatedControl.FontFamilyProperty);
+	}
 
 	private sealed class SwitchRow : Grid
 	{
@@ -121,7 +131,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 
 	private sealed class FoldBox : StackPanel
 	{
-		public readonly Button Head = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+		public readonly Button Head = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, ContentTemplate = Words };
 		public readonly StackPanel Inside = new() { Spacing = 3 };
 
 		public FoldBox()
@@ -324,7 +334,15 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 
 		private bool Table => node.Kind == PanelNodeKind.Table;
 
-		private TextBlock Cell(PanelCell cell, int column, bool heading) => new()
+		private TextBlock Cell(PanelCell cell, int column, bool heading)
+		{
+			var block = Blank(cell, column, heading);
+			if (node.Mono)
+				block.FontFamily = Fixed;
+			return block;
+		}
+
+		private TextBlock Blank(PanelCell cell, int column, bool heading) => new()
 		{
 			Text = cell.Text,
 			FontSize = Points(node.Size),
@@ -396,7 +414,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		public void Show(PanelNode next, PanelNode? was)
 		{
 			node = next;
-			var sized = was is null || was.Size != next.Size || !was.Columns.SequenceEqual(next.Columns);
+			var sized = was is null || was.Size != next.Size || was.Mono != next.Mono || !was.Columns.SequenceEqual(next.Columns);
 			if (sized)
 			{
 				head.Children.Clear();
@@ -466,7 +484,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Button:
 			{
-				var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+				var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ContentTemplate = CentredWords };
 				button.Click += (_, _) => Said(new PanelAct(id, PanelActKind.Press));
 				return button;
 			}
@@ -551,11 +569,16 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		text.FontSize = Points(node.Size);
 		text.Foreground = Ink(node);
 		text.FontWeight = node.Bold || node.Kind == PanelNodeKind.Heading ? FontWeight.Bold : FontWeight.Normal;
+		if (node.Mono)
+			text.FontFamily = Fixed;
+		else
+			text.ClearValue(TextBlock.FontFamilyProperty);
 	}
 
 	private static void Paint(Button button, PanelNode node, string text)
 	{
 		button.Content = text;
+		Face(button, node.Mono);
 		button.FontSize = Points(node.Size);
 		button.Background = Fills.GetValueOrDefault(node.Role, Fills[PanelRole.Plain]);
 		button.Foreground = node.Role == PanelRole.Plain ? Ink(node) : Brushes.White;
@@ -565,6 +588,10 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	protected override void Set(Control view, PanelNode node, PanelNode? was)
 	{
 		view.IsEnabled = node.Enabled;
+		if (node.MinWidth > 0)
+			view.MinWidth = node.MinWidth;
+		else if (was is { MinWidth: > 0 })
+			view.ClearValue(Layoutable.MinWidthProperty);
 		ToolTip.SetTip(view, node.Tip);
 		ToolTip.SetShowOnDisabled(view, node.Tip is not null);
 		switch (view)
@@ -595,6 +622,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case Field field:
 				field.FontSize = Points(node.Size);
 				field.PlaceholderText = node.Hint;
+				Face(field, node.Mono);
 				field.Node = node;
 				field.MaxLength = Math.Max(0, node.MaxLength);
 				if (node.Lines > 1)
