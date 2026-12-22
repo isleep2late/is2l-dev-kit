@@ -52,6 +52,7 @@ public sealed class PanelSurface : IDisposable
 	private int commits;
 	private int committed;
 	private int failed;
+	private int told;
 	private int edits;
 	private PanelAct? press;
 	private PanelNode? pressNode;
@@ -336,6 +337,8 @@ public sealed class PanelSurface : IDisposable
 			commits = committing == action ? commits + 1 : 1;
 			committing = action;
 		}
+		if (act.Kind == PanelActKind.Edit)
+			told = Math.Max(told, action);
 		if (!kept && press is { } waits && !Outlasts(waits, act) && PluginHost2.ProofPlant != "panel-press-after-later")
 			press = null;
 		var run = RunAsync(act);
@@ -366,13 +369,14 @@ public sealed class PanelSurface : IDisposable
 		if (Volatile.Read(ref acting) != edits + (own ? commits : 0))
 			return false;
 		return own || edits > 0 && (action == committed && PluginHost2.ProofPlant != "panel-press-behind-told"
-			|| PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action));
+			|| PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action)
+			|| PluginHost2.ProofPlant != "panel-press-behind-deleted" && (action == told || late.Values.Any(l => l.Act.Kind == PanelActKind.Edit && l.Action == action)));
 	}
 
 	private bool Outlasts(PanelAct waits, PanelAct given) =>
 		waits.Id != given.Id && PluginHost2.ProofPlant != "panel-stop-dropped" && PanelTree.Find(last, waits.Id) is { Overlaps: true };
 
-	private bool Own(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
+	private bool Own(Late waiting) => press is not null && PanelTree.Typed(waiting.Act.Kind) && waiting.Action == pressAction;
 
 	private static bool Stale(Late waiting, PanelNode? node) =>
 		node is null || node.Revision != waiting.Revision || node.Value != waiting.Value && (!waiting.Told || PluginHost2.ProofPlant == "panel-answer-replaces");

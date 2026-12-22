@@ -1490,6 +1490,53 @@ internal static class PanelProof
 		real = line;
 		check(deleted && !Planted("panel-deleted-text-back", Deleted), $"PN65 text typed back to the committed one after a live change told something else is told too when the entry is left or a button is pressed, before the press, and the text that was taken away does not come back ({real}) (plant: it is not told, and the check fails)");
 
+		string Emptied(bool running, string then, Action<Desk>? more = null)
+		{
+			var value = "";
+			var desk = new Desk(() => [new("find", PanelNodeKind.Entry) { Value = value, LiveAfter = 200 }, new("go", PanelNodeKind.Button), new("stop", PanelNodeKind.Button) { Overlaps = true }]);
+			desk.Does = a => value = a.Text ?? value;
+			var first = running ? desk.Slow("find") : null;
+			desk.Drawer.ViewOf("find")!.Focused = true;
+			desk.Drawer.Type("find", "green");
+			desk.Drawer.Wait(200);
+			desk.Surface.DrawNow();
+			var second = running ? null : desk.Slow("find");
+			desk.Drawer.Type("find", "");
+			desk.Drawer.NextAction();
+			desk.Drawer.ViewOf("find")!.Focused = false;
+			desk.Drawer.Left("find");
+			if (then.Length > 0)
+				desk.Drawer.Press(then);
+			var early = desk.Said;
+			desk.Gates.Remove("find");
+			more?.Invoke(desk);
+			first?.SetResult();
+			second?.SetResult();
+			desk.Drawer.Wait(500);
+			return $"{early}; {desk.Said}";
+		}
+		bool Behind3()
+		{
+			line = string.Join(" | ", Emptied(false, "go"), Emptied(true, "go"), Emptied(false, "stop"), Emptied(true, "go", desk =>
+			{
+				desk.Drawer.NextAction();
+				desk.Drawer.Type("find", "red");
+				desk.Drawer.Wait(200);
+			}), Emptied(false, "go", desk =>
+			{
+				desk.Drawer.NextAction();
+				desk.Drawer.Press("stop");
+			}), Emptied(false, "", desk =>
+			{
+				desk.Drawer.NextAction();
+				desk.Drawer.Press("go");
+			}));
+			return line == "find~green, find~; find~green, find~, go | find~green; find~green, find~, go | find~green, find~, stop; find~green, find~, stop | find~green; find~green, find~, go, find~red | find~green, find~; find~green, find~, stop | find~green, find~; find~green, find~";
+		}
+		var behind3 = Behind3();
+		real = line;
+		check(behind3 && !Planted("panel-press-behind-deleted", Behind3), $"PN66 a press of the action that told such text waits for it when that takes long, or when the change before it still runs, and comes before what is typed later; a press with Overlaps does not wait and takes the waiting one away, and a press of a later action is dropped ({real}) (plant: the press is dropped, and the check fails)");
+
 		var stepped = new Desk(() => [number with { Value = "8" }]);
 		stepped.Drawer.Nudge("n", true);
 		stepped.Drawer.Wait(300);

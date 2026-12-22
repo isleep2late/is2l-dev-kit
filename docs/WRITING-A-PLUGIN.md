@@ -241,6 +241,9 @@ What arrives while an act of yours is still running:
   takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press waits for that
   `Edit` also when the `Commit` did not have to, because the entry has `Overlaps`. The press is not made when the commit
   fails or is not given, or when its control is gone or disabled by then.
+- Text that was typed back to the committed one after an `Edit` told you something else, such as a word that is deleted
+  again, is told with one more `Edit` when the entry is left or a control is pressed. There is no `Commit` then. The
+  press of the same action waits for that `Edit`.
 - Everything else is dropped and never made later: a second press, a press of a later action, and any press while an act
   of the user runs (a press, a toggle, a choice, the commit of an earlier action, the `Open` of a picker), also when it
   follows typing. The typed text is not lost in these cases, only the press is.
@@ -266,6 +269,7 @@ is every running act that is neither an `Edit` nor its commit.
 |---|---|---|---|
 | none | nothing | is made | is made |
 | none | an `Edit` or another act | is dropped | is made |
+| none, but an `Edit` given by the same action | an `Edit` | waits for the `Edit` | is made |
 | has ended | nothing | is made | is made |
 | has ended | an `Edit` | waits for the `Edit` | is made |
 | has ended | another act | is dropped | is made |
