@@ -1437,6 +1437,59 @@ internal static class PanelProof
 		real = line;
 		check(escaped && !Planted("panel-escape-keeps", Escaped), $"PN25 Escape puts the committed text back, tells an add-on that saw a live change, and commits nothing ({real}) (plant: the typed text stays, and the check fails)");
 
+		(string Shown, string Has, string Said) Back(string value, string first, string then, bool mirrors, string how, bool slow)
+		{
+			var (has, given) = (value, value);
+			var desk = new Desk(() => [new("find", PanelNodeKind.Entry) { Value = given, LiveAfter = 200 }, new("go", PanelNodeKind.Button)]);
+			desk.Does = a =>
+			{
+				if (a.Text is null)
+					return;
+				has = a.Text;
+				if (mirrors || a.Kind == PanelActKind.Commit)
+					given = a.Text;
+			};
+			var view = desk.Drawer.ViewOf("find")!;
+			view.Focused = true;
+			desk.Drawer.Type("find", first);
+			desk.Drawer.Wait(200);
+			desk.Surface.DrawNow();
+			var gate = slow ? desk.Slow("find") : null;
+			desk.Drawer.Type("find", then);
+			desk.Drawer.NextAction();
+			if (how != "tap")
+			{
+				view.Focused = false;
+				desk.Drawer.Left("find");
+			}
+			if (how != "leave")
+				desk.Drawer.Press("go");
+			desk.Surface.DrawNow();
+			gate?.SetResult();
+			desk.Drawer.Wait(500);
+			desk.Surface.DrawNow();
+			return (view.Typed, has, desk.Said);
+		}
+		bool Deleted()
+		{
+			var told = new List<string>();
+			var right = true;
+			foreach (var (value, first, then) in new[] { ("", "green", ""), ("abc", "abcd", "abc"), ("7", "", "7") })
+			foreach (var mirrors in new[] { true, false })
+			foreach (var how in new[] { "leave", "click", "tap" })
+			{
+				var (shown, has, said) = Back(value, first, then, mirrors, how, false);
+				right &= shown == value && has == value && said == $"find~{first}, find~{then}{(how == "leave" ? "" : ", go")}";
+				if (mirrors && how != "leave")
+					told.Add($"{said} \"{shown}\"");
+			}
+			line = string.Join(" | ", told);
+			return right;
+		}
+		var deleted = Deleted();
+		real = line;
+		check(deleted && !Planted("panel-deleted-text-back", Deleted), $"PN65 text typed back to the committed one after a live change told something else is told too when the entry is left or a button is pressed, before the press, and the text that was taken away does not come back ({real}) (plant: it is not told, and the check fails)");
+
 		var stepped = new Desk(() => [number with { Value = "8" }]);
 		stepped.Drawer.Nudge("n", true);
 		stepped.Drawer.Wait(300);

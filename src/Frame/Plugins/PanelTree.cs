@@ -575,7 +575,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	{
 		if (!typing.TryGetValue(id, out var entry))
 			return;
-		if (entry.Text != entry.Committed)
+		if (Unsaid(entry))
 		{
 			leftAt = Now;
 			Commit(id);
@@ -588,9 +588,11 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	private void CommitAll()
 	{
-		foreach (var id in typing.Where(t => t.Value.Text != t.Value.Committed).Select(t => t.Key).ToList())
+		foreach (var id in typing.Where(t => Unsaid(t.Value)).Select(t => t.Key).ToList())
 			Commit(id);
 	}
+
+	private static bool Unsaid(Typing entry) => entry.Text != entry.Committed || entry.Edited is not null && PluginHost2.ProofPlant != "panel-deleted-text-back";
 
 	public static bool HasChildren(PanelNodeKind kind) => kind is PanelNodeKind.Group or PanelNodeKind.Card or PanelNodeKind.Row or PanelNodeKind.Wrap or PanelNodeKind.Fold or PanelNodeKind.Panes;
 
