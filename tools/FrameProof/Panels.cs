@@ -525,6 +525,43 @@ internal static class PanelProof
 		lines.Draw([Search()[0] with { MaxLength = 9 }, Search()[1] with { Lines = 0 }]);
 		check(pausing == "" && stepped.Said == "n=16" && ReferenceEquals(short1, lines.ViewOf("find")) && !ReferenceEquals(tall1, lines.ViewOf("lines")), $"PN26 the step buttons commit once, after the last press ({stepped.Said}); an entry is made again only when it changes between one line and several");
 
+		static PanelLine Row(int i, string note = "") => new("row:" + i, [new PanelCell("name " + i), new PanelCell(note) { Ink = PanelInk.Good }]);
+		static string Touches(IReadOnlyList<PanelLine> from, IReadOnlyList<PanelLine> to)
+		{
+			var shown = new System.Collections.ObjectModel.ObservableCollection<PanelRow>(from.Select(r => new PanelRow(r)));
+			var touched = 0;
+			shown.CollectionChanged += (_, _) => touched++;
+			PanelRows.Sync(shown, to, _ => touched++);
+			return $"{touched}{(PanelRows.Same(shown.Select(r => r.Line).ToList(), to) ? "" : " and wrong")}";
+		}
+		var hundred = Enumerable.Range(0, 100).Select(i => Row(i)).ToList();
+		bool FewTouches()
+		{
+			line = string.Join(", ",
+				Touches(hundred, hundred.Select((_, i) => Row(i)).ToList()),
+				Touches(hundred, hundred.Select((_, i) => Row(i, i == 40 ? "new" : "")).ToList()),
+				Touches(hundred, [.. hundred.Skip(1), Row(100)]),
+				Touches(hundred, [hundred[99], .. hundred.Take(99)]),
+				Touches(hundred, []));
+			return line == "0, 1, 2, 2, 100";
+		}
+		var few = FewTouches();
+		real = line;
+		check(few && !Planted("panel-rows-remade", FewTouches), $"PN27 a list or table changes only the rows that differ, so the scroll place and the chosen row stay: equal, one cell, a log moving on, one row moved, emptied = {real} changes (plant: all rows are made again, and the check fails)");
+
+		var list = new PanelNode("list", PanelNodeKind.List) { Rows = [Row(1), Row(2)], Value = "row:2", Selectable = true, Lines = 6, Follow = true };
+		var table = new PanelNode("table", PanelNodeKind.Table) { Columns = [new PanelColumn("Name") { Weight = 1 }, new PanelColumn("Note") { AtEnd = true }], Rows = [Row(1, "x")] };
+		var printed = PanelTree.Print([list, table]);
+		check(PanelTree.Same([list, table], [list with { Rows = [Row(1), Row(2)] }, table with { Columns = [new PanelColumn("Name") { Weight = 1 }, new PanelColumn("Note") { AtEnd = true }] }])
+			&& !PanelTree.SameSelf(list, list with { Rows = [Row(1), Row(2, "y")] })
+			&& PanelTree.Problem([list with { Rows = [Row(1), Row(1)] }]) == "the row id row:1 is used twice in list"
+			&& PanelRows.Chosen(list) == 1 && PanelRows.Chosen(list with { Value = "row:9" }) == -1
+			&& PanelRows.Limit(list) == 6 && PanelRows.Limit(list with { Lines = 0 }) == 0 && PanelRows.Limit(list with { Lines = 0, Rows = Enumerable.Range(0, 900).Select(i => Row(i)).ToList() }) == PanelRows.LongListLines
+			&& PanelRows.Window(900, false, 200) == (0, 200) && PanelRows.Window(900, true, 200) == (700, 200)
+			&& PanelRows.AtEnd(80, 20, 100) && !PanelRows.AtEnd(60, 20, 100)
+			&& printed == "List list value \"row:2\" lines 6 follow choosable\n\trow row:1 \"name 1\" | \"\" Good\n\trow row:2 \"name 2\" | \"\" Good\nTable table\n\tcolumns Name weight 1 | Note end\n\trow row:1 \"name 1\" | \"x\" Good\n",
+			"PN28 a list and a table are compared and printed with their columns, rows, cells and inks; a row id used twice is refused; a list keeps its height limit, and a very long one gets one by itself");
+
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);
 		check(Still() && !Planted("panel-wheel-chooses", Still), "PN22 the mouse wheel over a closed picker is left to the panel behind it and never changes the choice; over an open one it moves the list (plant: the closed picker takes the wheel, and the check fails)");
 

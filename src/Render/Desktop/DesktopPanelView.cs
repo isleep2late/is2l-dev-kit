@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -7,11 +8,13 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Is2l.Host;
 using Isleep2late.Files.Services.Plugins;
@@ -157,6 +160,163 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		}
 	}
 
+	private sealed class RowsBox : Border
+	{
+		private const double Gap = 12;
+
+		private readonly Grid head = new() { ColumnSpacing = Gap, Margin = new Thickness(7, 3, 7, 3) };
+		private readonly TextBlock none = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(7, 4), Foreground = Inks[PanelInk.Dim] };
+		private readonly ObservableCollection<PanelRow> rows = [];
+		private readonly ScrollViewer across;
+		private PanelNode node = new("", PanelNodeKind.List);
+		private double[] widths = [];
+		private bool pinned = true;
+		private bool scrolling;
+
+		public readonly ListBox List;
+
+		public RowsBox()
+		{
+			BorderBrush = Brush("#1F2A40");
+			BorderThickness = new Thickness(1);
+			CornerRadius = new CornerRadius(6);
+			ClipToBounds = true;
+			List = new ListBox { ItemsSource = rows, Background = Brushes.Transparent, SelectionMode = SelectionMode.Single, AutoScrollToSelectedItem = false, ItemTemplate = new FuncDataTemplate<PanelRow>((row, _) => row is null ? null : RowOf(row)) };
+			List.Styles.Add(new Style(s => s.OfType<ListBoxItem>()) { Setters = { new Setter(PaddingProperty, new Thickness(7, 2)), new Setter(MinHeightProperty, 0.0) } });
+			List.Styles.Add(new Style(s => s.OfType<ListBox>().Class("still").Descendant().OfType<ListBoxItem>()) { Setters = { new Setter(IsHitTestVisibleProperty, false), new Setter(FocusableProperty, false) } });
+			var body = new DockPanel();
+			DockPanel.SetDock(head, Dock.Top);
+			DockPanel.SetDock(none, Dock.Top);
+			body.Children.Add(head);
+			body.Children.Add(none);
+			body.Children.Add(List);
+			across = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = body };
+			Child = across;
+			List.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) =>
+			{
+				if (!scrolling && List.Scroll is { } now)
+					pinned = PanelRows.AtEnd(now.Offset.Y, now.Viewport.Height, now.Extent.Height);
+			});
+			List.Loaded += (_, _) => Settle(true);
+		}
+
+		private bool Table => node.Kind == PanelNodeKind.Table;
+
+		private TextBlock Cell(PanelCell cell, int column, bool heading) => new()
+		{
+			Text = cell.Text,
+			FontSize = Points(node.Size),
+			FontWeight = cell.Bold || heading ? FontWeight.Bold : FontWeight.Normal,
+			Foreground = Inks.GetValueOrDefault(cell.Ink, Inks[PanelInk.Text]),
+			TextWrapping = Table ? TextWrapping.NoWrap : TextWrapping.Wrap,
+			TextTrimming = Table ? TextTrimming.CharacterEllipsis : TextTrimming.None,
+			TextAlignment = Table && column < node.Columns.Count && node.Columns[column].AtEnd ? TextAlignment.Right : TextAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Center,
+		};
+
+		private Grid RowOf(PanelRow row)
+		{
+			var grid = new Grid { ColumnSpacing = Gap };
+			row.View = grid;
+			Write(row);
+			return grid;
+		}
+
+		private void Write(PanelRow row)
+		{
+			if (row.View is not Grid grid)
+				return;
+			grid.Children.Clear();
+			for (var i = 0; i < row.Line.Cells.Count; i++)
+			{
+				var cell = Cell(row.Line.Cells[i], i, false);
+				Grid.SetColumn(cell, i);
+				grid.Children.Add(cell);
+			}
+			Lay(grid, row.Line.Cells.Count);
+		}
+
+		private void Lay(Grid grid, int cells)
+		{
+			grid.ColumnDefinitions.Clear();
+			for (var i = 0; i < (Table ? Math.Max(cells, node.Columns.Count) : cells); i++)
+				grid.ColumnDefinitions.Add(new ColumnDefinition(
+					!Table ? i == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto
+					: i < node.Columns.Count && node.Columns[i].Weight is > 0 and var weight ? new GridLength(weight, GridUnitType.Star)
+					: i < widths.Length ? new GridLength(widths[i]) : GridLength.Auto));
+		}
+
+		private void Measure(bool afresh)
+		{
+			if (!Table)
+				return;
+			var count = Math.Max(node.Columns.Count, node.Rows.Count == 0 ? 0 : node.Rows.Max(r => r.Cells.Count));
+			var next = new double[count];
+			for (var i = 0; i < count; i++)
+			{
+				next[i] = !afresh && i < widths.Length ? widths[i] : 0;
+				foreach (var text in PanelRows.Longest(node, i, 3).Append(i < node.Columns.Count ? node.Columns[i].Text : ""))
+				{
+					var probe = Cell(new PanelCell(text) { Bold = true }, i, true);
+					probe.Measure(Size.Infinity);
+					next[i] = Math.Max(next[i], Math.Ceiling(probe.DesiredSize.Width) + 1);
+				}
+			}
+			if (next.SequenceEqual(widths) && !afresh)
+				return;
+			widths = next;
+			Lay(head, node.Columns.Count);
+			foreach (var item in List.GetRealizedContainers().OfType<ListBoxItem>())
+				if (item.Presenter?.Child is Grid grid)
+					Lay(grid, grid.Children.Count);
+		}
+
+		public void Show(PanelNode next, PanelNode? was)
+		{
+			node = next;
+			var sized = was is null || was.Size != next.Size || !was.Columns.SequenceEqual(next.Columns);
+			if (sized)
+			{
+				head.Children.Clear();
+				for (var i = 0; i < next.Columns.Count; i++)
+				{
+					var cell = Cell(new PanelCell(next.Columns[i].Text) { Ink = PanelInk.Dim }, i, true);
+					Grid.SetColumn(cell, i);
+					head.Children.Add(cell);
+				}
+				head.IsVisible = Table && next.Columns.Any(c => c.Text.Length > 0);
+				across.HorizontalScrollBarVisibility = Table && !next.Columns.Any(c => c.Weight > 0) ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+				none.FontSize = Points(next.Size);
+				if (was is not null)
+					rows.Clear();
+			}
+			Measure(sized);
+			none.Text = next.Hint;
+			none.IsVisible = next.Rows.Count == 0 && !string.IsNullOrEmpty(next.Hint);
+			List.Classes.Set("still", !next.Selectable);
+			List.MaxHeight = PanelRows.Limit(next) is > 0 and var lines ? lines * (Math.Ceiling(Points(next.Size) * 1.22) + 4) + 2 : double.PositiveInfinity;
+			var chosen = PanelRows.Chosen(next);
+			var moved = was is null || PanelRows.Chosen(was) != chosen;
+			PanelRows.Sync(rows, next.Rows, Write);
+			List.SelectedIndex = next.Selectable ? chosen : -1;
+			Settle(moved);
+		}
+
+		private void Settle(bool moved)
+		{
+			var to = node.Follow && pinned ? rows.Count - 1 : moved ? PanelRows.Chosen(node) : -1;
+			if (to < 0 || scrolling)
+				return;
+			scrolling = true;
+			Dispatcher.UIThread.Post(() =>
+			{
+				scrolling = false;
+				if (to < rows.Count)
+					List.ScrollIntoView(node.Follow && pinned ? rows.Count - 1 : to);
+			}, DispatcherPriority.Loaded);
+		}
+	}
+
 	protected override Control Make(PanelNode node)
 	{
 		var id = node.Id;
@@ -236,6 +396,16 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				field.AddHandler(InputElement.TextInputEvent, (_, e) => e.Handled = e.Text is { } typed && !PanelInputs.Allows(field.Node, typed), RoutingStrategies.Tunnel);
 				return field;
 			}
+			case PanelNodeKind.List or PanelNodeKind.Table:
+			{
+				var rows = new RowsBox();
+				rows.List.SelectionChanged += (_, _) =>
+				{
+					if (rows.List is { SelectedIndex: >= 0 and var at, SelectedItem: PanelRow row })
+						Said(new PanelAct(id, PanelActKind.Choose) { Index = at, Text = row.Line.Id });
+				};
+				return rows;
+			}
 			case PanelNodeKind.Progress:
 				return new ProgressBar { Minimum = 0, Maximum = 1, Height = 6 };
 			case PanelNodeKind.Fold:
@@ -306,6 +476,9 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 					field.MaxLines = node.Lines;
 				}
 				SetEntry(field, node, was, field.IsFocused);
+				break;
+			case RowsBox rows:
+				rows.Show(node, was);
 				break;
 			case ProgressBar bar:
 				bar.IsIndeterminate = node.Part is null;

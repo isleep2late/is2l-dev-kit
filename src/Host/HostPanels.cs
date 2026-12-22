@@ -87,6 +87,8 @@ public enum PanelNodeKind
 	Entry,
 	Progress,
 	Fold,
+	List,
+	Table,
 }
 
 public enum PanelInk
@@ -113,6 +115,27 @@ public enum PanelRole
 	Primary,
 	Positive,
 	Danger,
+}
+
+public sealed record PanelCell(string Text)
+{
+	public PanelInk Ink { get; init; }
+
+	public bool Bold { get; init; }
+}
+
+public sealed record PanelLine(string Id, IReadOnlyList<PanelCell> Cells)
+{
+	public PanelLine(string id, string text) : this(id, [new PanelCell(text)])
+	{
+	}
+}
+
+public sealed record PanelColumn(string Text)
+{
+	public double Weight { get; init; }
+
+	public bool AtEnd { get; init; }
 }
 
 public sealed record PanelNode(string Id, PanelNodeKind Kind)
@@ -162,6 +185,12 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 	public int Lines { get; init; }
 
 	public int? LiveAfter { get; init; }
+
+	public bool Follow { get; init; }
+
+	public IReadOnlyList<PanelLine> Rows { get; init; } = [];
+
+	public IReadOnlyList<PanelColumn> Columns { get; init; } = [];
 
 	public IReadOnlyList<string> Choices { get; init; } = [];
 

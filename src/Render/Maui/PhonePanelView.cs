@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using Is2l.Host;
 using Isleep2late.Files.Services.Plugins;
@@ -47,7 +49,9 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 {
 	private static readonly Color Warn = Color.FromArgb("#E4B02E");
 
-	private static Color Ink(PanelNode node) => node.Ink switch
+	private static Color Ink(PanelNode node) => Ink(node.Ink);
+
+	private static Color Ink(PanelInk ink) => ink switch
 	{
 		PanelInk.Dim or PanelInk.Head => Ui.Muted,
 		PanelInk.Accent => Ui.Accent,
@@ -185,6 +189,167 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		};
 	}
 
+	private sealed class RowsBox : Border
+	{
+		private const double Gap = 12;
+
+		private readonly Grid head = new() { ColumnSpacing = Gap, Padding = new Thickness(10, 6) };
+		private readonly Label none = new() { TextColor = Ui.Muted, LineBreakMode = LineBreakMode.WordWrap, Margin = new Thickness(10, 6) };
+		private readonly VerticalStackLayout lines = [];
+		private readonly ScrollView down;
+		private readonly ScrollView across;
+		private readonly Button more = Ui.Action("");
+		private readonly ObservableCollection<PanelRow> rows = [];
+		private readonly Action<int, PanelLine> choose;
+		private PanelNode node = new("", PanelNodeKind.List);
+		private double[] widths = [];
+		private int most = PanelRows.LongList;
+
+		public RowsBox(Action<int, PanelLine> choose)
+		{
+			this.choose = choose;
+			Stroke = Ui.Stroke;
+			BackgroundColor = Colors.Transparent;
+			StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 };
+			down = new ScrollView { Content = lines };
+			across = new ScrollView { Orientation = ScrollOrientation.Neither, Content = new VerticalStackLayout { Children = { head, none, down } } };
+			more.Clicked += (_, _) =>
+			{
+				most += PanelRows.LongList;
+				Fill();
+			};
+			Content = new VerticalStackLayout { Children = { across, more } };
+			rows.CollectionChanged += (_, e) =>
+			{
+				if (e.Action == NotifyCollectionChangedAction.Reset)
+					lines.Clear();
+				if (e.OldItems is not null)
+					lines.RemoveAt(e.OldStartingIndex);
+				if (e.NewItems is not null)
+					lines.Insert(e.NewStartingIndex, RowOf((PanelRow) e.NewItems[0]!));
+			};
+			down.Loaded += (_, _) => ToEnd(true);
+		}
+
+		private bool Table => node.Kind == PanelNodeKind.Table;
+
+		private Label Cell(PanelCell cell, int column, bool heading) => new()
+		{
+			Text = cell.Text,
+			FontSize = Points(node.Size),
+			TextColor = Ink(cell.Ink),
+			FontAttributes = cell.Bold || heading ? FontAttributes.Bold : FontAttributes.None,
+			LineBreakMode = Table ? LineBreakMode.TailTruncation : LineBreakMode.WordWrap,
+			MaxLines = Table ? 1 : -1,
+			HorizontalTextAlignment = Table && column < node.Columns.Count && node.Columns[column].AtEnd ? TextAlignment.End : TextAlignment.Start,
+			VerticalTextAlignment = TextAlignment.Center,
+		};
+
+		private Grid RowOf(PanelRow row)
+		{
+			var grid = new Grid { ColumnSpacing = Gap, Padding = new Thickness(10, node.Selectable ? 9 : 3), BackgroundColor = Fill(row.Line) };
+			row.View = grid;
+			Write(row);
+			if (node.Selectable)
+			{
+				var tap = new TapGestureRecognizer();
+				tap.Tapped += (_, _) =>
+				{
+					for (var i = 0; node.Enabled && i < node.Rows.Count; i++)
+						if (node.Rows[i].Id == row.Line.Id)
+						{
+							choose(i, node.Rows[i]);
+							return;
+						}
+				};
+				grid.GestureRecognizers.Add(tap);
+			}
+			return grid;
+		}
+
+		private void Write(PanelRow row)
+		{
+			if (row.View is not Grid grid)
+				return;
+			grid.Clear();
+			for (var i = 0; i < row.Line.Cells.Count; i++)
+				grid.Add(Cell(row.Line.Cells[i], i, false), i);
+			Lay(grid, row.Line.Cells.Count);
+		}
+
+		private Color Fill(PanelLine row) => node.Selectable && row.Id == node.Value ? Ui.SurfaceAlt : Colors.Transparent;
+
+		private void Lay(Grid grid, int cells)
+		{
+			grid.ColumnDefinitions.Clear();
+			for (var i = 0; i < (Table ? Math.Max(cells, node.Columns.Count) : cells); i++)
+				grid.ColumnDefinitions.Add(new ColumnDefinition(
+					!Table ? i == 0 ? GridLength.Star : GridLength.Auto
+					: i < node.Columns.Count && node.Columns[i].Weight is > 0 and var weight ? new GridLength(weight, GridUnitType.Star)
+					: i < widths.Length ? new GridLength(widths[i]) : GridLength.Auto));
+		}
+
+		private void Measure(bool afresh)
+		{
+			if (!Table)
+				return;
+			var next = new double[Math.Max(node.Columns.Count, node.Rows.Count == 0 ? 0 : node.Rows.Max(r => r.Cells.Count))];
+			for (var i = 0; i < next.Length; i++)
+			{
+				var longest = PanelRows.Longest(node, i, 1).Append(i < node.Columns.Count ? node.Columns[i].Text : "").Max(t => t.Length);
+				next[i] = Math.Max(!afresh && i < widths.Length ? widths[i] : 0, Math.Ceiling(longest * Points(node.Size) * 0.62) + 4);
+			}
+			if (next.SequenceEqual(widths) && !afresh)
+				return;
+			widths = next;
+			Lay(head, node.Columns.Count);
+			foreach (var grid in lines.Children.OfType<Grid>())
+				Lay(grid, grid.Children.Count);
+		}
+
+		public void Show(PanelNode next, PanelNode? was)
+		{
+			node = next;
+			var sized = was is null || was.Size != next.Size || was.Selectable != next.Selectable || !was.Columns.SequenceEqual(next.Columns);
+			if (sized)
+			{
+				rows.Clear();
+				head.Clear();
+				for (var i = 0; i < next.Columns.Count; i++)
+					head.Add(Cell(new PanelCell(next.Columns[i].Text) { Ink = PanelInk.Dim }, i, true), i);
+				head.IsVisible = Table && next.Columns.Any(c => c.Text.Length > 0);
+				across.Orientation = Table && !next.Columns.Any(c => c.Weight > 0) ? ScrollOrientation.Horizontal : ScrollOrientation.Neither;
+				none.FontSize = Points(next.Size);
+			}
+			Measure(sized);
+			none.Text = next.Hint;
+			none.IsVisible = next.Rows.Count == 0 && !string.IsNullOrEmpty(next.Hint);
+			var limit = PanelRows.Limit(next);
+			down.MaximumHeightRequest = limit > 0 ? limit * (Points(next.Size) * 1.35 + (next.Selectable ? 18 : 6)) : double.PositiveInfinity;
+			Fill();
+			Opacity = next.Enabled ? 1 : 0.5;
+		}
+
+		private void Fill()
+		{
+			var end = node.Follow && PanelRows.AtEnd(down.ScrollY, down.Height, lines.Height);
+			var (first, count) = PanelRows.Window(node.Rows.Count, node.Follow, most);
+			PanelRows.Sync(rows, count == node.Rows.Count ? node.Rows : node.Rows.Skip(first).Take(count).ToList(), Write);
+			foreach (var row in rows)
+				if (row.View is Grid grid)
+					grid.BackgroundColor = Fill(row.Line);
+			more.IsVisible = count < node.Rows.Count;
+			more.Text = $"{node.Rows.Count - count} more";
+			ToEnd(end);
+		}
+
+		private void ToEnd(bool end)
+		{
+			if (node.Follow && end)
+				Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(60), () => _ = down.ScrollToAsync(0, Math.Max(0, lines.Height - down.Height), false));
+		}
+	}
+
 	protected override View Make(PanelNode node)
 	{
 		var id = node.Id;
@@ -246,6 +411,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				Escapes(field, id);
 				return one is not null && node.Step is not null ? new StepLine(one, up => Nudge(id, up)) : field;
 			}
+			case PanelNodeKind.List or PanelNodeKind.Table:
+				return new RowsBox((index, row) => Tapped(new PanelAct(id, PanelActKind.Choose) { Index = index, Text = row.Id }, WholeTap));
 			case PanelNodeKind.Progress:
 				return new ProgressBar { ProgressColor = Ui.Accent };
 			case PanelNodeKind.Fold:
@@ -333,6 +500,9 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				if (was is null || !was.Choices.SequenceEqual(node.Choices, StringComparer.Ordinal))
 					picker.ItemsSource = node.Choices.ToList();
 				picker.SelectedIndex = node.Index;
+				break;
+			case RowsBox rows:
+				rows.Show(node, was);
 				break;
 			case ProgressBar bar:
 				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);

@@ -28,12 +28,16 @@ public static class PanelTree
 				return $"a {node.Kind} node (\"{node.Text}\") has no id";
 			if (!seen.Add(node.Id))
 				return $"the id {node.Id} is used twice";
+			if (node.Rows.Count > 0 && PanelRows.Problem(node) is { } rows)
+				return rows;
 		}
 		return null;
 	}
 
 	public static bool SameSelf(PanelNode a, PanelNode b) =>
-		ReferenceEquals(a, b) || (a with { Children = b.Children, Choices = b.Choices }) == b && a.Choices.SequenceEqual(b.Choices, StringComparer.Ordinal);
+		ReferenceEquals(a, b) || (a with { Children = b.Children, Choices = b.Choices, Rows = b.Rows, Columns = b.Columns }) == b && SameChoices(a, b) && PanelRows.Same(a.Rows, b.Rows) && a.Columns.SequenceEqual(b.Columns);
+
+	public static bool SameChoices(PanelNode a, PanelNode b) => ReferenceEquals(a.Choices, b.Choices) || a.Choices.SequenceEqual(b.Choices, StringComparer.Ordinal);
 
 	public static bool Same(IReadOnlyList<PanelNode> a, IReadOnlyList<PanelNode> b) =>
 		ReferenceEquals(a, b) || a.Count == b.Count && a.Zip(b).All(p => SameSelf(p.First, p.Second) && Same(p.First.Children, p.Second.Children));
@@ -70,6 +74,7 @@ public static class PanelTree
 				text.Append(" tip \"").Append(Line(tip)).Append('"');
 			Grown(text, n);
 			text.Append('\n');
+			Rows(text, n, depth + 1);
 			Print(text, n.Children, depth + 1);
 		}
 	}
@@ -92,6 +97,18 @@ public static class PanelTree
 			text.Append(" lines ").Append(n.Lines);
 		if (n.LiveAfter is { } live)
 			text.Append(" live ").Append(live);
+		if (n.Follow)
+			text.Append(" follow");
+		if (PanelRows.Has(n.Kind) && n.Selectable)
+			text.Append(" choosable");
+	}
+
+	private static void Rows(StringBuilder text, PanelNode n, int depth)
+	{
+		if (n.Columns.Count > 0)
+			text.Append('\t', depth).Append("columns ").Append(string.Join(" | ", n.Columns.Select(c => Line(c.Text) + (c.Weight > 0 ? " weight " + Number(c.Weight) : "") + (c.AtEnd ? " end" : "")))).Append('\n');
+		foreach (var row in n.Rows)
+			text.Append('\t', depth).Append("row ").Append(row.Id).Append(' ').Append(string.Join(" | ", row.Cells.Select(c => "\"" + Line(c.Text) + "\"" + (c.Ink == PanelInk.Text ? "" : " " + c.Ink) + (c.Bold ? " bold" : "")))).Append('\n');
 	}
 
 	private static string Line(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
