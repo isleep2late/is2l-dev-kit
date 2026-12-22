@@ -69,7 +69,7 @@ You need the .NET SDK 10.0.302 or a later 10.0 feature band (see `global.json`),
 | Windows x64 | `dotnet publish src/Desktop/Desktop.csproj -c Release -r win-x64 --self-contained` | `is2l-dev-kit.exe` | not built |
 | macOS (arm64/x64) | `dotnet publish src/Desktop/Desktop.csproj -c Release -r osx-arm64 --self-contained` | `is2l-dev-kit` | built from source on Apple Silicon; no published package |
 | Android | `./build.sh android` | `artifacts/android/is2l-dev-kit.apk` | APK built; not installed on a device |
-| iOS | none | | no iOS head in the kit |
+| iOS | `./build.sh ios-sim` (a Mac with Xcode) | `artifacts/ios-sim/Is2l.DevKit.app` | an iOS head exists: it runs in the iPhone simulator and compiles, unsigned, for devices; not run on a device; not published |
 
 Then:
 
@@ -329,7 +329,7 @@ offered.
 - The same from the command line: `--plugins-report`, `--plugin-hide`, `--plugin-show`, `--plugin-show-all`,
   `--plugin-star`, `--plugin-unstar`, `--plugin-move`, `--plugin-reset-order`, `--plugin-update`, `--remove-plugin`,
   `--version`. Details in [docs/USING-PANELS.md](docs/USING-PANELS.md).
-- Data lives in `~/.is2l-dev-kit` (on Android in the app's own storage). Nothing is shared with any other program.
+- Data lives in `~/.is2l-dev-kit` (on Android and iOS in the app's own storage). Nothing is shared with any other program.
 
 ## Platform status
 
@@ -339,7 +339,7 @@ offered.
 | Frame console proof | `./build.sh proof`: 110 of 110 checks pass |
 | Android | APK built (debug-signed); not installed or opened on any device or emulator |
 | Windows x64, macOS | not built for 0.0.5-beta; the commands above are expected to work but are untested |
-| iOS | no iOS head |
+| iOS | an iOS head exists: it runs in the iPhone simulator and compiles, unsigned, for devices; not run on a device; not published |
 | Decompiler library | built for Linux only; no Android, iOS, Windows or macOS build was made for 0.0.5-beta |
 
 ## Known limits

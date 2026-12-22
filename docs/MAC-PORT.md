@@ -9,7 +9,7 @@ Platform facts for the ports of the IS2L Dev Kit. One line per finished step, ne
 | macOS arm64 | builds, runs, packages as a signed `.app` and a `.dmg` (ad-hoc signature) |
 | macOS x64 | not tried |
 | Windows x64 | not tried on this branch |
-| iOS | no head project yet |
+| iOS | head project `src/iOS`; runs in the iPhone simulator; compiles, unsigned, for devices; not run on a device |
 
 ## Log
 
@@ -21,3 +21,4 @@ Platform facts for the ports of the IS2L Dev Kit. One line per finished step, ne
   copied out of the disk image passes `codesign --verify --deep --strict` and runs. Not verified: an Intel Mac,
   another Mac (Gatekeeper), Developer ID signing and notarization, the Decompiler panel loading a file in the packaged
   app.
+- 2026-12-22: iOS head added in `src/iOS` (.NET iOS pack 26.5, Xcode 26.6): `./build.sh ios-sim` (Debug, interpreter, no trimming) and `./build.sh ios` (Release `ios-arm64`, unsigned, ahead-of-time compiled, framework trimmed) both compile. In the iPhone simulator (iOS 27.2) the app opens, shows the Plug-ins page and stores the desktop-only example plug-in without loading it. The loader refuses program code from a plug-in file on the iOS head. Not run on a device.

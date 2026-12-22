@@ -11,6 +11,10 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh proof [-- <FrameProof options>]  build and run tools/FrameProof with the packed example (exit 0 only when every check holds)
        ./build.sh android                          build the Android frame to artifacts/android (debug-signed APK; needs the .NET maui-android
                                                    workload, a JDK and the Android SDK: set ANDROID_HOME, or have it at ~/Android/Sdk)
+       ./build.sh ios-sim                          on a Mac: build the iOS frame for the simulator to artifacts/ios-sim (Debug, arm64, ad-hoc signature only;
+                                                   needs the .NET maui workload and the Xcode version the .NET iOS pack names: set DEVELOPER_DIR)
+       ./build.sh ios                              on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
+                                                   installed until it is signed; same needs as ios-sim)
        ./build.sh example                          build the hello-panel and host-probe examples, pack them and the hello-scripts example to artifacts/plugins
        ./build.sh sleigh [<target>]                build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
                                                    default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
@@ -64,6 +68,23 @@ sleigh_target() {
 		osx-*) echo macos ;;
 		*) echo "" ;;
 	esac
+}
+
+ios_build() {
+	local name="$1" config="$2" rid="$3"
+	shift 3
+	[ "$(uname -s)" = Darwin ] || { echo "build.sh $name: the iOS frame is built on a Mac with Xcode; this is $(uname -s)" >&2; exit 2; }
+	local dev version app out="$ROOT/artifacts/$name"
+	dev="${DEVELOPER_DIR:-$(xcode-select -p 2>/dev/null || true)}"
+	version="$(DEVELOPER_DIR="$dev" xcodebuild -version 2>/dev/null | head -1 || true)"
+	[ -n "$version" ] || { echo "build.sh $name: no Xcode at ${dev:-?}; install Xcode, or set DEVELOPER_DIR to <Xcode app>/Contents/Developer" >&2; exit 2; }
+	echo "$name: using $version at $dev; the .NET iOS pack names the Xcode version it needs, set DEVELOPER_DIR to use another one"
+	rm -rf "$out" "$ROOT/src/iOS/bin/$config/net10.0-ios/$rid"
+	mkdir -p "$out"
+	DEVELOPER_DIR="$dev" dotnet build "$ROOT/src/iOS/iOS.csproj" -f net10.0-ios -c "$config" -p:RuntimeIdentifier="$rid" "$@"
+	app="$ROOT/src/iOS/bin/$config/net10.0-ios/$rid/Is2l.DevKit.app"
+	[ -d "$app" ] || { echo "build.sh $name: the build made no $app" >&2; exit 1; }
+	ditto "$app" "$out/Is2l.DevKit.app"
 }
 
 cmd="${1:-}"
@@ -125,6 +146,20 @@ case "$cmd" in
 		fi
 		cp "$ROOT/src/Android/bin/Release/net10.0-android/com.isleep2late.devkit-Signed.apk" "$out/is2l-dev-kit.apk"
 		echo "android: $out/is2l-dev-kit.apk (signed with this machine's Android debug key, not a release key)"
+		;;
+	ios-sim)
+		ios_build ios-sim Debug iossimulator-arm64
+		sim_app="$ROOT/artifacts/ios-sim/Is2l.DevKit.app"
+		while IFS= read -r -d '' f; do
+			codesign --force --sign - --timestamp=none "$f" 2>/dev/null || { echo "ios-sim: codesign could not sign $f" >&2; exit 1; }
+		done < <(find "$sim_app" -type f \( -name '*.dylib' -o -path '*.framework/*' \) ! -name '*.plist' -print0)
+		codesign --force --sign - --timestamp=none "$sim_app" 2>/dev/null || { echo "ios-sim: codesign could not sign $sim_app" >&2; exit 1; }
+		codesign --verify --strict "$sim_app" || { echo "ios-sim: $sim_app does not verify after ad-hoc signing" >&2; exit 1; }
+		echo "ios-sim: $ROOT/artifacts/ios-sim/Is2l.DevKit.app (for the simulator only)"
+		;;
+	ios)
+		ios_build ios Release ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false
+		echo "ios: $ROOT/artifacts/ios/Is2l.DevKit.app (unsigned: it cannot be installed on a device until it is signed)"
 		;;
 	icon)
 		python3 "$ROOT/tools/icon/make_icon.py"
