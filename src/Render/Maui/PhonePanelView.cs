@@ -225,6 +225,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 #endif
 	}
 
+	private InputView? writing;
+
 	private const int TouchDown = 150;
 
 	private const int WholeTap = 700;
@@ -619,7 +621,11 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 					NextAction();
 				}
 				if (PanelTree.Finds(node))
-					return new FindBox(() => Opened(id), () => Closed(id), Chosen);
+					return new FindBox(() =>
+					{
+						writing?.Unfocus();
+						Opened(id);
+					}, () => Closed(id), Chosen);
 				var picker = new Picker { TextColor = Ui.Text, BackgroundColor = Ui.SurfaceAlt };
 				picker.PropertyChanged += (_, e) =>
 				{
@@ -652,7 +658,13 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 						Safely(id, () => Commit(id));
 						NextAction();
 					};
-				field.Unfocused += (_, _) => Safely(id, () => Left(id));
+				field.Focused += (_, _) => writing = field;
+				field.Unfocused += (_, _) =>
+				{
+					if (writing == field)
+						writing = null;
+					Safely(id, () => Left(id));
+				};
 				Escapes(field, id);
 				return one is not null && node.Step is not null ? new StepLine(one, up => Nudge(id, up)) : field;
 			}
