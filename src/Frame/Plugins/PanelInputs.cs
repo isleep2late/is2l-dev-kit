@@ -71,6 +71,7 @@ public static class PanelInputs
 	public static (string Text, int Caret) Pasted(PanelNode node, string text, int from, int to, string added)
 	{
 		(from, to) = (Math.Clamp(Math.Min(from, to), 0, text.Length), Math.Clamp(Math.Max(from, to), 0, text.Length));
+		added = added.ReplaceLineEndings(node.Lines > 1 && PluginHost2.ProofPlant != "panel-paste-lines-joined" ? "\n" : " ");
 		var next = text[..from] + added + text[to..];
 		return Shorter(node, text, next) ?? (next, from + added.Length);
 	}

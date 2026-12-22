@@ -999,6 +999,18 @@ internal static class PanelProof
 			&& PanelInputs.Takes(address, "0", 1, 1, "x") && !PanelInputs.Takes(address, "10", 2, 2, "x") && PanelInputs.Takes(address, "0x0202428", 9, 9, "4") && !PanelInputs.Takes(address, "0x02024284", 10, 10, "4") && !PanelInputs.Takes(address, "02024284", 8, 8, "4") && PanelInputs.Takes(address, "02024284", 8, 7, "4"),
 			$"PN44 pasted text is cleaned of 0x and blanks before it is measured against the longest length, so an address keeps all its digits; what is still too long loses the end of what was added, and a digit typed into a full entry is not taken ({real}) (plant: the text is cut first, and the check fails)");
 
+		bool Ends()
+		{
+			PanelNode many = url with { MaxLength = 60, Lines = 3 };
+			string One(PanelNode node, string text, int from, int to, string added) => PanelInputs.Pasted(node, text, from, to, added).Text.Replace("\n", "/", StringComparison.Ordinal);
+			var (_, caret) = PanelInputs.Pasted(many, "", 0, 0, "a\r\nb");
+			line = string.Join(" | ", One(many, "", 0, 0, "http://a.b\nhttp://c.d"), One(many, "x\ny", 1, 2, "\r\nz\r\n"), One(many with { Lines = 1 }, "", 0, 0, "http://a.b\nhttp://c.d"), One(address with { Lines = 3 }, "", 0, 0, "0202\r\n4284"), One(address, "", 0, 0, "0202\r\n4284"), caret);
+			return line == "http://a.b/http://c.d | x/z/y | http://a.b http://c.d | 02024284 | 02024284 | 3";
+		}
+		var ends = Ends();
+		real = line;
+		check(ends && !Planted("panel-paste-lines-joined", Ends), $"PN56 lines pasted into an entry of more than one line stay lines, also when it has a longest length; in an entry of one line a blank takes the place of the line end ({real}) (plant: the lines are joined, and the check fails)");
+
 		bool Points()
 		{
 			string One(PanelNode node, string keys)

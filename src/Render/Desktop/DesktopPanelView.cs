@@ -657,7 +657,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 					}
 					if (string.IsNullOrEmpty(added))
 						return;
-					var (text, caret) = PanelInputs.Pasted(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, added.ReplaceLineEndings(" "));
+					var (text, caret) = PanelInputs.Pasted(field.Node, field.Text ?? "", field.SelectionStart, field.SelectionEnd, added);
 					field.SelectAll();
 					field.SelectedText = text;
 					field.CaretIndex = caret;
