@@ -174,13 +174,13 @@ public sealed class PanelSurface : IDisposable
 			{
 				var watch = Stopwatch.StartNew();
 				Views++;
-				var tree = PanelTree.Taken(now.View());
+				var tree = PanelTree.Taken(now.View(), out var wrong);
 				if (watch.ElapsedMilliseconds > SlowMilliseconds && !saidSlow)
 				{
 					saidSlow = true;
 					head.Log?.Invoke($"{slot.Name} {Name}: the panel took {watch.ElapsedMilliseconds} ms to describe itself (more than {SlowMilliseconds} ms is slow)");
 				}
-				if (PanelTree.Problem(tree) is { } wrong)
+				if (wrong is not null)
 					throw new InvalidOperationException($"the panel described itself wrongly: {wrong}");
 				return trouble is null ? tree : [Reason(trouble), .. tree];
 			}

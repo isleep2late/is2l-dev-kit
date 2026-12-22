@@ -125,6 +125,33 @@ internal static class PanelProof
 	private static Provider Says(string line, Func<PanelAct, Task>? act = null) =>
 		new((_, _) => new Screen(() => [Text("line", line), new PanelNode("press", PanelNodeKind.Button) { Text = "Press" }], act));
 
+	private class Counted<T>(IReadOnlyList<T> all) : IReadOnlyList<T>
+	{
+		public int Reads;
+
+		public int Count => all.Count;
+
+		public T this[int index] => all[index];
+
+		public IEnumerator<T> GetEnumerator()
+		{
+			Reads++;
+			return all.GetEnumerator();
+		}
+
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+	}
+
+	private sealed class Counted(IReadOnlyList<PanelNode> all) : Counted<PanelNode>(all);
+
+	private static PanelNode[] Nested(int levels)
+	{
+		var inside = Text("d" + (levels - 1));
+		for (var i = levels - 2; i >= 0; i--)
+			inside = new PanelNode("d" + i, PanelNodeKind.Group) { Children = [inside] };
+		return [inside];
+	}
+
 	private static SlotOwner Who(string id, bool seeded) => new(id, id, "1.0.0", seeded, true, false, []);
 
 	private static bool Planted(string plant, Func<bool> check)
@@ -248,6 +275,49 @@ internal static class PanelProof
 		var views = Fall(new Provider((_, _) => new Screen(() => throw new InvalidOperationException("no"))));
 		var doubled = Fall(new Provider((_, _) => new Screen(() => [Text("x"), Text("x")])));
 		check(opens == Fell && views == Fell && doubled == Fell, $"PN8 a provider that throws while it opens, throws while it describes itself or uses an id twice is set aside until restart with one failure line, the built-in copy draws, and the log names who drew ({opens})");
+
+		var knotLine = "";
+		bool Knots()
+		{
+			static string Drawn(IReadOnlyList<PanelNode> tree)
+			{
+				var slot = Slot(Says("built-in"));
+				using var filled = PluginSlots.Fill(Who("seed.knot", true), slot.Name, new Provider((_, _) => new Screen(() => tree)));
+				var (surface, log, drawn) = Seat(slot);
+				surface.DrawNow();
+				surface.DrawNow();
+				var told = log.Where(l => l.Contains("described itself wrongly", StringComparison.Ordinal)).ToList();
+				return $"{drawn[^1]}, {told.Count} line, {(told.Count == 0 ? "" : told[0][(told[0].LastIndexOf(": ", StringComparison.Ordinal) + 2)..told[0].LastIndexOf(");", StringComparison.Ordinal)])}";
+			}
+			var itself = new List<PanelNode>();
+			itself.Add(new("g", PanelNodeKind.Group) { Children = itself });
+			var round = new List<PanelNode>();
+			round.Add(new("a", PanelNodeKind.Group) { Children = [new("b", PanelNodeKind.Fold) { Children = round }] });
+			var shared = new Counted([Text("leaf")]);
+			var all = new List<Counted> { shared };
+			for (var i = 0; i < 10; i++)
+				all.Add(shared = new([new("l" + i, PanelNodeKind.Group) { Children = shared }, new("r" + i, PanelNodeKind.Group) { Children = shared }]));
+			var many = Drawn(shared);
+			knotLine = string.Join("; ", Drawn(itself), Drawn(round), Drawn(Nested(100_000)), Drawn(Nested(PanelTree.Deepest + 1)), many, $"{all.Max(c => c.Reads)} read");
+			return knotLine == "built-in|Press, 1 line, the id g is used twice; built-in|Press, 1 line, the id a is used twice; built-in|Press, 1 line, d32 is more than 32 levels deep; built-in|Press, 1 line, d32 is more than 32 levels deep; built-in|Press, 1 line, the id leaf is used twice; 2 read";
+		}
+		var knots = Knots();
+		var knotReal = knotLine;
+		static List<PanelNode> Knot()
+		{
+			var both = new List<PanelNode>();
+			both.AddRange([new("one", PanelNodeKind.Group) { Children = both }, new("two", PanelNodeKind.Group) { Children = both }]);
+			return both;
+		}
+		var both = Knot();
+		var steep = Nested(100_000);
+		var fullDepth = Seat(Slot(new Provider((_, _) => new Screen(() => Nested(PanelTree.Deepest)))));
+		fullDepth.Surface.DrawNow();
+		var rowList = new Counted<PanelLine>([new("r", "row")]);
+		PanelTree.Taken([.. Enumerable.Range(0, 50).Select(i => new PanelNode("t" + i, PanelNodeKind.List) { Rows = rowList })]);
+		check(knots && PanelTree.All(both).Count() == 2 && PanelTree.Print(both) == "Group one\nGroup two\n" && PanelTree.Find(both, "three") is null && !PanelTree.Usable(both, "three") && PanelTree.Shown(both, "two") == "two" && PanelTree.Marks(both).Count == 0 && PanelTree.Same(both, Knot())
+			&& PanelTree.All(steep).Count() == PanelTree.Deepest && PanelTree.Same(steep, Nested(100_000)) && PanelTree.All(fullDepth.Surface.Last).Count() == PanelTree.Deepest && rowList.Reads == 1 && !Planted("panel-tree-unchecked", Knots),
+			$"PN54 a tree that holds itself, shares one list between nodes of many levels or is more than {PanelTree.Deepest} levels deep is refused with one line without being read again and again, and no walk of a tree runs away; rows that many lists share are copied once ({knotReal}) (plant: the tree is taken unchecked, and the check fails)");
 
 		var guardLine = "";
 		bool Guarded()

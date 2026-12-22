@@ -213,6 +213,8 @@ desktop and the phone. The manifest asks for the `panel/1` capability next to `h
 - The host copies every list of the tree (`Children`, `Choices`, `Rows`, `Cells`, `Columns`) when `View()` returns. You may
   keep one list and change it in place between two calls: the change is seen at the next `View()`, so call
   `parts.Changed()` after it. Do not change a list on another thread while `View()` may run; give a new list instead.
+- A tree may be 32 levels deep. One that is deeper, uses an id twice or holds itself (a list that is among its own
+  `Children`) is refused like an exception from `View()`: one line with the reason, and the app keeps running.
 - `ActAsync` receives each press, toggle, choice and committed text. While one runs, further acts are dropped unless
   their node sets `Overlaps`. Call `parts.Changed()` when something changes outside an act.
 - `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.

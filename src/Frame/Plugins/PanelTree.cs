@@ -8,44 +8,111 @@ namespace Isleep2late.Files.Services.Plugins;
 
 public static class PanelTree
 {
-	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
+	public const int Deepest = 32;
 
-	public static IReadOnlyList<PanelNode> Taken(IReadOnlyList<PanelNode> tree) => PluginHost2.ProofPlant == "panel-lists-shared" ? tree : tree.Select(Taken).ToArray();
-
-	private static PanelNode Taken(PanelNode node) => node.Children.Count + node.Choices.Count + node.Rows.Count + node.Columns.Count == 0 ? node : node with
+	private static IEnumerable<(PanelNode Node, int Depth)> Walk(IEnumerable<PanelNode> tree, Func<PanelNode, bool>? into = null)
 	{
-		Children = Taken(node.Children),
-		Choices = node.Choices.ToArray(),
-		Rows = node.Rows.Select(row => row with { Cells = row.Cells.ToArray() }).ToArray(),
-		Columns = node.Columns.ToArray(),
-	};
-
-	public static IReadOnlyList<PanelNode> Marks(IEnumerable<PanelNode> tree) => tree.SelectMany(n => PanelLook.Marked(n) ? [n] : Marks(n.Children)).ToList();
-
-	public static string? Shown(IEnumerable<PanelNode> tree, string id)
-	{
-		foreach (var node in tree)
+		var met = new HashSet<object>(ReferenceEqualityComparer.Instance) { tree };
+		var open = new Stack<IEnumerator<PanelNode>>([tree.GetEnumerator()]);
+		while (open.TryPeek(out var level))
 		{
-			if (node.Id == id)
-				return id;
-			if (Find(node.Children, id) is null)
+			if (!level.MoveNext())
+			{
+				open.Pop();
 				continue;
-			return node is { Kind: PanelNodeKind.Fold, On: false } && PluginHost2.ProofPlant != "panel-scroll-hidden" ? node.Id : Shown(node.Children, id);
+			}
+			var node = level.Current;
+			yield return (node, open.Count - 1);
+			if (open.Count < Deepest && node.Children.Count > 0 && into?.Invoke(node) != false && met.Add(node.Children))
+				open.Push(node.Children.GetEnumerator());
 		}
-		return null;
 	}
 
-	public static bool Usable(IEnumerable<PanelNode> tree, string id)
+	private static List<PanelNode> PathTo(IEnumerable<PanelNode> tree, string id)
 	{
-		foreach (var node in tree)
+		var path = new List<PanelNode>();
+		foreach (var (node, depth) in Walk(tree))
 		{
+			path.RemoveRange(depth, path.Count - depth);
+			path.Add(node);
 			if (node.Id == id)
-				return node.Enabled;
-			if (Find(node.Children, id) is not null)
-				return (node.Enabled || PluginHost2.ProofPlant == "panel-group-ignored") && Usable(node.Children, id);
+				return path;
 		}
-		return false;
+		return [];
 	}
+
+	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => Walk(tree).Select(at => at.Node);
+
+	private sealed class Taking
+	{
+		private readonly HashSet<string> ids = new(StringComparer.Ordinal);
+		private readonly Dictionary<object, Array> copies = new(ReferenceEqualityComparer.Instance);
+
+		public string? Problem { get; private set; }
+
+		public PanelNode[] Nodes(IReadOnlyList<PanelNode> from, int depth)
+		{
+			var taken = new List<PanelNode>();
+			foreach (var node in from)
+			{
+				Problem ??= Wrong(node, depth);
+				if (Problem is not null)
+					break;
+				if (depth <= Deepest)
+					taken.Add(Own(node, depth));
+			}
+			return taken.ToArray();
+		}
+
+		private string? Wrong(PanelNode node, int depth) =>
+			PluginHost2.ProofPlant == "panel-tree-unchecked" ? null
+			: string.IsNullOrWhiteSpace(node.Id) ? $"a {node.Kind} node (\"{node.Text}\") has no id"
+			: !ids.Add(node.Id) ? $"the id {node.Id} is used twice"
+			: depth > Deepest ? $"{node.Id} is more than {Deepest} levels deep"
+			: null;
+
+		private PanelNode Own(PanelNode node, int depth)
+		{
+			if (node.Children.Count + node.Choices.Count + node.Rows.Count + node.Columns.Count == 0)
+				return node;
+			var own = node with { Choices = Copy(node.Choices), Columns = Copy(node.Columns), Rows = Copy(node.Rows, row => row with { Cells = Copy(row.Cells) }) };
+			Problem ??= PanelRows.Problem(own);
+			return own with { Children = Nodes(node.Children, depth + 1) };
+		}
+
+		private IReadOnlyList<T> Copy<T>(IReadOnlyList<T> from, Func<T, T>? each = null)
+		{
+			if (from.Count == 0)
+				return [];
+			if (!copies.TryGetValue(from, out var copy))
+				copies[from] = copy = (each is null ? from : from.Select(each)).ToArray();
+			return (T[]) copy;
+		}
+	}
+
+	public static IReadOnlyList<PanelNode> Taken(IReadOnlyList<PanelNode> tree, out string? problem)
+	{
+		var taking = new Taking();
+		var taken = taking.Nodes(tree, 1);
+		problem = taking.Problem;
+		return PluginHost2.ProofPlant == "panel-lists-shared" ? tree : taken;
+	}
+
+	public static IReadOnlyList<PanelNode> Taken(IReadOnlyList<PanelNode> tree) => Taken(tree, out _);
+
+	public static string? Problem(IReadOnlyList<PanelNode> tree)
+	{
+		Taken(tree, out var problem);
+		return problem;
+	}
+
+	public static IReadOnlyList<PanelNode> Marks(IEnumerable<PanelNode> tree) => Walk(tree, n => !PanelLook.Marked(n)).Select(at => at.Node).Where(PanelLook.Marked).ToList();
+
+	public static string? Shown(IEnumerable<PanelNode> tree, string id) =>
+		PathTo(tree, id) is { Count: > 0 } path ? path.SkipLast(1).FirstOrDefault(n => n is { Kind: PanelNodeKind.Fold, On: false } && PluginHost2.ProofPlant != "panel-scroll-hidden")?.Id ?? id : null;
+
+	public static bool Usable(IEnumerable<PanelNode> tree, string id) =>
+		PathTo(tree, id) is { Count: > 0 } path && (PluginHost2.ProofPlant == "panel-group-ignored" ? path[^1].Enabled : path.All(n => n.Enabled));
 
 	public static bool Typed(PanelActKind kind) => kind is PanelActKind.Commit or PanelActKind.Edit;
 
@@ -112,39 +179,27 @@ public static class PanelTree
 
 	public static PanelNode? Find(IEnumerable<PanelNode> tree, string id) => All(tree).FirstOrDefault(n => n.Id == id);
 
-	public static string? Problem(IReadOnlyList<PanelNode> tree)
-	{
-		var seen = new HashSet<string>(StringComparer.Ordinal);
-		foreach (var node in All(tree))
-		{
-			if (string.IsNullOrWhiteSpace(node.Id))
-				return $"a {node.Kind} node (\"{node.Text}\") has no id";
-			if (!seen.Add(node.Id))
-				return $"the id {node.Id} is used twice";
-			if (node.Rows.Count > 0 && PanelRows.Problem(node) is { } rows)
-				return rows;
-		}
-		return null;
-	}
-
 	public static bool SameSelf(PanelNode a, PanelNode b) =>
 		ReferenceEquals(a, b) || (a with { Children = b.Children, Choices = b.Choices, Rows = b.Rows, Columns = b.Columns }) == b && SameChoices(a, b) && PanelRows.Same(a.Rows, b.Rows) && a.Columns.SequenceEqual(b.Columns);
 
 	public static bool SameChoices(PanelNode a, PanelNode b) => ReferenceEquals(a.Choices, b.Choices) || a.Choices.SequenceEqual(b.Choices, StringComparer.Ordinal);
 
-	public static bool Same(IReadOnlyList<PanelNode> a, IReadOnlyList<PanelNode> b) =>
-		ReferenceEquals(a, b) || a.Count == b.Count && a.Zip(b).All(p => SameSelf(p.First, p.Second) && Same(p.First.Children, p.Second.Children));
+	public static bool Same(IReadOnlyList<PanelNode> a, IReadOnlyList<PanelNode> b)
+	{
+		if (ReferenceEquals(a, b))
+			return true;
+		using var first = Walk(a).GetEnumerator();
+		using var second = Walk(b).GetEnumerator();
+		while (first.MoveNext())
+			if (!second.MoveNext() || first.Current.Depth != second.Current.Depth || !SameSelf(first.Current.Node, second.Current.Node))
+				return false;
+		return !second.MoveNext();
+	}
 
 	public static string Print(IReadOnlyList<PanelNode> tree)
 	{
 		var text = new StringBuilder();
-		Print(text, tree, 0);
-		return text.ToString();
-	}
-
-	private static void Print(StringBuilder text, IReadOnlyList<PanelNode> tree, int depth)
-	{
-		foreach (var n in tree)
+		foreach (var (n, depth) in Walk(tree))
 		{
 			text.Append('\t', depth).Append(n.Kind).Append(' ').Append(n.Id);
 			if (n.Text.Length > 0)
@@ -168,8 +223,8 @@ public static class PanelTree
 			Grown(text, n);
 			text.Append('\n');
 			Rows(text, n, depth + 1);
-			Print(text, n.Children, depth + 1);
 		}
+		return text.ToString();
 	}
 
 	private static string Number(double value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
@@ -547,8 +602,8 @@ public abstract class PanelDrawer<TView> where TView : class
 		try
 		{
 			if (PluginHost2.ProofPlant == "panel-rebuild-all")
-				Update(null, null, roots, []);
-			Update(null, null, roots, tree);
+				Update(null, null, roots, [], 1);
+			Update(null, null, roots, tree, 1);
 		}
 		finally
 		{
@@ -560,8 +615,10 @@ public abstract class PanelDrawer<TView> where TView : class
 			Commit(id);
 	}
 
-	private bool Update(TView? parent, PanelNode? parentNode, List<Held> held, IReadOnlyList<PanelNode> want)
+	private bool Update(TView? parent, PanelNode? parentNode, List<Held> held, IReadOnlyList<PanelNode> want, int depth)
 	{
+		if (depth > PanelTree.Deepest && want.Count > 0)
+			throw new InvalidOperationException($"{want[0].Id} is more than {PanelTree.Deepest} levels deep");
 		var moved = false;
 		if (parentNode is { Enabled: false } && PluginHost2.ProofPlant != "panel-group-ignored")
 			want = want.Select(n => n.Enabled ? n with { Enabled = false } : n).ToList();
@@ -588,7 +645,7 @@ public abstract class PanelDrawer<TView> where TView : class
 				Changes++;
 				byId[node.Id] = made;
 				Set(made.View, node, null);
-				if (HasChildren(node.Kind) && Update(made.View, node, made.Children, node.Children))
+				if (HasChildren(node.Kind) && Update(made.View, node, made.Children, node.Children, depth + 1))
 					Arrange(made.View, node);
 				held.Insert(i, made);
 				Insert(parent, i, made.View);
@@ -614,7 +671,7 @@ public abstract class PanelDrawer<TView> where TView : class
 				Changes++;
 				moved |= was.Weight != node.Weight || was.MinWidth != node.MinWidth;
 			}
-			if (HasChildren(node.Kind) && Update(had.View, node, had.Children, node.Children))
+			if (HasChildren(node.Kind) && Update(had.View, node, had.Children, node.Children, depth + 1))
 				Arrange(had.View, node);
 		}
 		return moved;
