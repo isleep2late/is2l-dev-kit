@@ -1567,6 +1567,7 @@ internal static class PanelProof
 				string Send(string sent, bool composing)
 				{
 					var text = drawer.ViewOf(node.Id)!.Typed;
+					shown = Math.Min(shown, text.Length);
 					var stays = drawer.Keys(node.Id, text, text.Length - shown, text.Length, sent, composing) ?? [];
 					var kept = string.Concat(sent.Where((_, i) => stays[i]));
 					drawer.Type(node.Id, text[..^shown] + kept);
