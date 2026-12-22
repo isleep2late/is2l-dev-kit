@@ -282,11 +282,11 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		private readonly Border box;
 		private readonly Action opened;
 		private readonly Action closed;
-		private readonly Action<int> chose;
+		private readonly Action<int, IReadOnlyList<string>> chose;
 		private PanelNode node = new("", PanelNodeKind.Picker);
 		private int turn;
 
-		public FindBox(Action opened, Action closed, Action<int> chose)
+		public FindBox(Action opened, Action closed, Action<int, IReadOnlyList<string>> chose)
 		{
 			this.opened = opened;
 			this.closed = closed;
@@ -336,15 +336,16 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		{
 			var found = PanelTree.Matching(node.Choices, node.Search ? query.Text ?? "" : "");
 			var chosen = PanelTree.Chosen(node);
+			var from = node.Choices;
 			lines.Clear();
 			foreach (var index in found.Take(Most))
 			{
-				var row = new Label { Text = node.Choices[index], FontSize = Points(node.Size), TextColor = Ui.Text, BackgroundColor = index == chosen ? Ui.SurfaceAlt : Colors.Transparent, Padding = new Thickness(10, 9), LineBreakMode = LineBreakMode.WordWrap };
+				var row = new Label { Text = from[index], FontSize = Points(node.Size), TextColor = Ui.Text, BackgroundColor = index == chosen ? Ui.SurfaceAlt : Colors.Transparent, Padding = new Thickness(10, 9), LineBreakMode = LineBreakMode.WordWrap };
 				var tap = new TapGestureRecognizer();
 				tap.Tapped += (_, _) =>
 				{
 					Open(false);
-					chose(index);
+					chose(index, from);
 				};
 				row.GestureRecognizers.Add(tap);
 				lines.Add(row);
@@ -564,12 +565,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			}
 			case PanelNodeKind.Picker:
 			{
-				void Chosen(int index)
+				void Chosen(int index, IReadOnlyList<string>? from)
 				{
 					if (Setting)
 						return;
 					Begin(WholeTap);
-					Chose(id, index);
+					Chose(id, index, from);
 					NextAction();
 				}
 				if (PanelTree.Finds(node))
@@ -587,7 +588,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				picker.SelectedIndexChanged += (_, _) =>
 				{
 					if (picker.SelectedIndex >= 0)
-						Chosen(picker.SelectedIndex);
+						Chosen(picker.SelectedIndex, null);
 				};
 				return picker;
 			}

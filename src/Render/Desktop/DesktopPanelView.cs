@@ -253,7 +253,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		}
 	}
 
-	private sealed record Found(int Index, string Text);
+	private sealed record Found(IReadOnlyList<string> From, int Index, string Text);
 
 	private sealed class FindBox : Grid
 	{
@@ -263,12 +263,12 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		private readonly TextBlock words = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
 		private readonly Button head = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 6), Background = Brush("#1F2A40") };
 		private readonly Popup popup;
-		private readonly Action<int> chose;
+		private readonly Action<int, IReadOnlyList<string>> chose;
 		private IReadOnlyList<string> choices = [];
 		private string? hint;
 		private bool search;
 
-		public FindBox(Action opened, Action closed, Action<int> chose)
+		public FindBox(Action opened, Action closed, Action<int, IReadOnlyList<string>> chose)
 		{
 			this.chose = chose;
 			var arrow = new TextBlock { Text = "▾", Foreground = Inks[PanelInk.Dim], VerticalAlignment = VerticalAlignment.Center };
@@ -343,12 +343,12 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		{
 			popup.IsOpen = false;
 			head.Focus();
-			chose(found.Index);
+			chose(found.Index, found.From);
 		}
 
 		private void Narrow()
 		{
-			var found = PanelTree.Matching(choices, search ? query.Text ?? "" : "").Select(i => new Found(i, choices[i])).ToList();
+			var found = PanelTree.Matching(choices, search ? query.Text ?? "" : "").Select(i => new Found(choices, i, choices[i])).ToList();
 			list.ItemsSource = found;
 			list.SelectedIndex = found.Count > 0 && !string.IsNullOrWhiteSpace(query.Text) ? 0 : found.FindIndex(f => f.Text == words.Text);
 			if (list.SelectedIndex > 0)
@@ -583,7 +583,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case PanelNodeKind.Picker:
 			{
 				if (PanelTree.Finds(node))
-					return new FindBox(() => Opened(id), () => Closed(id), index => Chose(id, index));
+					return new FindBox(() => Opened(id), () => Closed(id), (index, from) => Chose(id, index, from));
 				var picker = new Choice { HorizontalAlignment = HorizontalAlignment.Stretch };
 				picker.DropDownOpened += (_, _) => Opened(id);
 				picker.DropDownClosed += (_, _) => Closed(id);

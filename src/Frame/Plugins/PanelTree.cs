@@ -313,11 +313,11 @@ public abstract class PanelDrawer<TView> where TView : class
 			Show(view, picker);
 	}
 
-	public void Chose(string id, int index)
+	public void Chose(string id, int index, IReadOnlyList<string>? from = null)
 	{
 		if (Setting || !picking.TryGetValue(id, out var picker))
 			return;
-		var now = PanelTree.Now(picker.Shown, index, picker.Node.Choices);
+		var now = PanelTree.Now(PluginHost2.ProofPlant == "panel-choice-by-place" ? picker.Shown : from ?? picker.Shown, index, picker.Node.Choices);
 		if (now >= 0)
 			Said(new PanelAct(id, PanelActKind.Choose) { Index = now, Text = picker.Node.Choices[now] });
 		else if (picker.Open)

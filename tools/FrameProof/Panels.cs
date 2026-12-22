@@ -623,6 +623,33 @@ internal static class PanelProof
 		real = line;
 		check(waits && !Planted("panel-picker-refilled", Waits), $"PN29 an open picker keeps its rows while the choices change; a row chosen from it is given with its place in the new list, and the new list is shown once it closes ({real}) (plant: the open picker is filled again, and the check fails)");
 
+		bool Late()
+		{
+			var given = new List<string>();
+			void One(IReadOnlyList<string> after, bool fills)
+			{
+				var said = new List<string>();
+				var d = new FakeDrawer { Act = a => said.Add($"{a.Kind} {a.Index} {a.Text}") };
+				d.Draw(Pick(first3, 1, null, fills));
+				d.Opened("tree");
+				d.Draw(Pick(after, 0, null, fills));
+				d.Draw(Pick(after, 0, null, fills));
+				var from = d.ViewOf("tree")!.Items;
+				d.Draw(Pick(after.Prepend("acacia").ToList(), 0, null, fills));
+				d.Closed("tree");
+				d.Chose("tree", from.ToList().IndexOf("cedar"), from);
+				given.Add(string.Join(";", said));
+			}
+			One(later4, false);
+			One(later4, true);
+			One(["ash", "birch"], false);
+			line = string.Join(" | ", given);
+			return line == "Choose 4 cedar | Open -1 ;Choose 4 cedar | ";
+		}
+		var closedFirst = Late();
+		real = line;
+		check(closedFirst && !Planted("panel-choice-by-place", Late), $"PN39 a row chosen from a searched or filled picker is given by the list it stood in, also when the picker closes and shows its new choices before the row is told; a row that is gone gives nothing ({real}) (plant: the row's place is looked up in the new list, and the check fails)");
+
 		var filled = new List<string>();
 		var filling = new FakeDrawer { Act = a => filled.Add(a.Kind.ToString()) };
 		filling.Draw(Pick([], -1, "birch", true));
