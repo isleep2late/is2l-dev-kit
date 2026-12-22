@@ -99,8 +99,23 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	private static void MayBeSelected(Label label)
 	{
 #if ANDROID
-		if (label.Handler?.PlatformView is Android.Widget.TextView words)
-			words.SetTextIsSelectable(true);
+		if (label.Handler?.PlatformView is not Android.Widget.TextView words)
+			return;
+		words.SetTextIsSelectable(true);
+		void Scrolled(object? sender, EventArgs e) => words.Post(() =>
+		{
+			if (words.IsFocused && !words.GetGlobalVisibleRect(new Android.Graphics.Rect()))
+				words.ClearFocus();
+		});
+		Android.Views.ViewTreeObserver? seen = null;
+		words.FocusChange += (_, e) =>
+		{
+			if (seen is { IsAlive: true })
+				seen.ScrollChanged -= Scrolled;
+			seen = e.HasFocus ? words.ViewTreeObserver : null;
+			if (seen is { IsAlive: true })
+				seen.ScrollChanged += Scrolled;
+		};
 #endif
 	}
 
