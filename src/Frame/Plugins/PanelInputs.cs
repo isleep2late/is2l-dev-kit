@@ -13,11 +13,11 @@ public static class PanelInputs
 
 	private const NumberStyles Plain = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
-	public static bool Fractions(PanelNode node) => new[] { node.Step, node.Min, node.Max }.Any(v => v is { } n && n != Math.Floor(n));
+	public static bool Fractions(PanelNode node) => node is { Step: null, Min: null, Max: null } || new[] { node.Step, node.Min, node.Max }.Any(v => v is { } n && n != Math.Floor(n));
 
 	public static bool Allows(PanelNode node, string typed) => node.Input switch
 	{
-		PanelInput.Number => typed.All(c => char.IsAsciiDigit(c) || c == '-' && node.Min is null or < 0 || c is '.' or ',' && Fractions(node)),
+		PanelInput.Number => typed.All(c => char.IsAsciiDigit(c) || c == '-' && node.Min is null or < 0 || c is '.' or ',' && (PluginHost2.ProofPlant != "panel-point-swallowed" || Fractions(node))),
 		PanelInput.Hex => typed.All(char.IsAsciiHexDigit),
 		PanelInput.Url => !typed.Any(char.IsWhiteSpace),
 		_ => true,
@@ -93,10 +93,11 @@ public static class PanelInputs
 	{
 		if (text.Length == 0)
 			return "";
-		var fractions = Fractions(node);
-		if (fractions)
+		if (Fractions(node))
 			text = text.Replace(',', '.');
-		if (!decimal.TryParse(text, Plain, CultureInfo.InvariantCulture, out var value) || !fractions && value != decimal.Truncate(value))
+		else if (text.Contains('.'))
+			return null;
+		if (!decimal.TryParse(text, Plain, CultureInfo.InvariantCulture, out var value))
 			return null;
 		var held = Hold(node, value);
 		return held == value && char.IsAsciiDigit(text[^1]) && (char.IsAsciiDigit(text[0]) || text[0] == '-' && char.IsAsciiDigit(text[1])) ? text : Write(held);
@@ -119,6 +120,8 @@ public static class PanelInputs
 	{
 		if (!decimal.TryParse(text.Replace(',', '.'), Plain, CultureInfo.InvariantCulture, out var value))
 			return Write(Hold(node, 0));
+		if (!Fractions(node))
+			value = decimal.Truncate(value);
 		var step = node.Step is { } s && s > 0 ? Of(s) : 1;
 		try
 		{

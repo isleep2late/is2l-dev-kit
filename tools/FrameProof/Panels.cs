@@ -643,7 +643,7 @@ internal static class PanelProof
 		var fits = Fits();
 		real = line;
 		var steps = string.Join(" ", new[] { PanelInputs.Nudge(number, "250", true), PanelInputs.Nudge(number, "-4", false), PanelInputs.Nudge(number, "", true), PanelInputs.Nudge(part, "0.5", true), PanelInputs.Nudge(part, "0.1", false) });
-		check(fits && steps == "252 -6 0 0.75 0" && !PanelInputs.Allows(number, ".") && PanelInputs.Allows(part, ".") && !PanelInputs.Allows(hex, "g") && PanelInputs.Allows(brief, "é") && !Planted("panel-entry-unchecked", Fits), $"PN23 a number entry keeps to its limits and steps, a hex entry takes hex digits only, an address loses its outer blanks and no text is longer than its maximum; what cannot be made right goes back ({real}; steps {steps}) (plant: the text is taken as it is, and the check fails)");
+		check(fits && steps == "252 -6 0 0.75 0" && !PanelInputs.Allows(number, "e") && PanelInputs.Allows(part, ".") && !PanelInputs.Allows(hex, "g") && PanelInputs.Allows(brief, "é") && !Planted("panel-entry-unchecked", Fits), $"PN23 a number entry keeps to its limits and steps, a hex entry takes hex digits only, an address loses its outer blanks and no text is longer than its maximum; what cannot be made right goes back ({real}; steps {steps}) (plant: the text is taken as it is, and the check fails)");
 
 		PanelNode address = hex with { MaxLength = 8 };
 		bool Pasted()
@@ -668,6 +668,25 @@ internal static class PanelProof
 			&& PanelInputs.BoxLimit(address) == 0 && PanelInputs.BoxLimit(brief) == 3
 			&& PanelInputs.Takes(address, "0", 1, 1, "x") && !PanelInputs.Takes(address, "10", 2, 2, "x") && PanelInputs.Takes(address, "0x0202428", 9, 9, "4") && !PanelInputs.Takes(address, "0x02024284", 10, 10, "4") && !PanelInputs.Takes(address, "02024284", 8, 8, "4") && PanelInputs.Takes(address, "02024284", 8, 7, "4"),
 			$"PN44 pasted text is cleaned of 0x and blanks before it is measured against the longest length, so an address keeps all its digits; what is still too long loses the end of what was added, and a digit typed into a full entry is not taken ({real}) (plant: the text is cut first, and the check fails)");
+
+		bool Points()
+		{
+			string One(PanelNode node, string keys)
+			{
+				var desk = new Desk(() => [node with { Value = "8" }]);
+				var text = "";
+				foreach (var key in keys.Select(k => k.ToString()).Where(k => PanelInputs.Takes(node, text, text.Length, text.Length, k)))
+					desk.Drawer.Type(node.Id, text += key);
+				desk.Drawer.Commit(node.Id);
+				return $"{(desk.Said.Length == 0 ? "nothing" : desk.Said)}, shown {desk.Drawer.ViewOf(node.Id)!.Typed}";
+			}
+			PanelNode free = new("f", PanelNodeKind.Entry) { Input = PanelInput.Number };
+			line = string.Join(" | ", One(number, "2.75"), One(number, "2.0"), One(number, "1,000"), One(number, "12"), One(free, "2.75"), One(free, "2,75"), One(free with { Step = 1 }, "2.75"), One(part, "2.75"));
+			return line == "nothing, shown 8 | nothing, shown 8 | nothing, shown 8 | n=12, shown 12 | f=2.75, shown 2.75 | f=2.75, shown 2.75 | nothing, shown 8 | p=2.75, shown 2.75";
+		}
+		var points = Points();
+		real = line;
+		check(points && !Planted("panel-point-swallowed", Points) && PanelInputs.Nudge(number, "2.75", true) == "6", $"PN45 a number entry with only whole limits and a whole step takes whole numbers: a number typed with a point or a comma goes back and is never read without it; an entry without limits and step, or with a fraction in one of them, takes fractions ({real}) (plant: the point is swallowed while typing, and the check fails)");
 
 		static PanelNode[] Search(string value = "a", int? after = 200) => [new("find", PanelNodeKind.Entry) { Value = value, LiveAfter = after }, new("lines", PanelNodeKind.Entry) { Lines = 4 }];
 		var quick = new Desk(() => Search());

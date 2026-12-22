@@ -233,7 +233,7 @@ What arrives while an act of yours is still running:
   takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press is not made when
   the commit fails or is not given, or when its control is gone or disabled by then.
 - Everything else is dropped and never made later: a second press, a press of a later action, and any press while an act
-  of the user runs (a press, a toggle, a choice), also when it follows typing. The typed text is not lost in these
+  of the user runs (a press, a toggle, a choice, the commit of an earlier action), also when it follows typing. The typed text is not lost in these
   cases, only the press is.
 - A control with `Overlaps` is not dropped. It waits for a commit of its own action that is already running, and for
   nothing else.
@@ -254,6 +254,7 @@ classes of its own, as the example does, because an older host does not have tho
 | Node | Properties | What it does |
 |---|---|---|
 | `Entry` | `Input` (`Text`, `Number`, `Hex`, `Url`), `Min`, `Max`, `Step` | letters that cannot belong to the input are not accepted; a number is brought into its limits when it is committed; `Step` adds up and down buttons |
+| `Entry` | `Input = Number` | takes fractions when `Min`, `Max` and `Step` are all unset or when one of them has a fraction; a comma counts as the point and the add-on is given a point. When those that are set are whole, only whole numbers are taken: a number typed or pasted with a point or a comma (`2.75`, also `2.0`) is not committed and the last committed text comes back. For fractions between whole limits set a `Step` such as 0.01 |
 | `Entry` | `MaxLength` | the longest text. In a `Number`, `Hex` or `Url` entry, blanks and a leading `0x` are taken off before the length counts, so a pasted `0x02024284` fits in 8 digits; the add-on gets the digits without `0x`. A longer text is cut at its end |
 | `Entry` | `Lines` | more than 1 gives an entry of that many lines: Enter starts a new line, Ctrl+Enter or leaving the entry commits |
 | `Entry` | `LiveAfter` | an `Edit` act that many milliseconds after the last letter (50 at least), besides the `Commit` |
