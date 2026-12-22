@@ -294,9 +294,9 @@ public sealed class PanelSurface : IDisposable
 			if (committing == action && --commits == 0)
 				committing = 0;
 			if (done)
-				committed = action;
+				committed = Math.Max(committed, action);
 			else
-				failed = action;
+				failed = Math.Max(failed, action);
 			if (!done && action == pressAction)
 				press = null;
 		}
@@ -307,9 +307,13 @@ public sealed class PanelSurface : IDisposable
 
 	private bool Follows(int action, PanelNode node)
 	{
-		var running = Volatile.Read(ref acting);
-		return action == committing && (node.Overlaps || running == commits + edits)
-			|| !node.Overlaps && edits > 0 && running == edits && PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action);
+		var own = action == committing;
+		if (node.Overlaps)
+			return own;
+		if (Volatile.Read(ref acting) != edits + (own ? commits : 0))
+			return false;
+		return own || edits > 0 && (action == committed && PluginHost2.ProofPlant != "panel-press-behind-told"
+			|| PluginHost2.ProofPlant != "panel-press-behind-live" && late.Values.Any(l => l.Act.Kind == PanelActKind.Commit && l.Action == action));
 	}
 
 	private bool Ahead(Late waiting) => press is not null && waiting.Act.Kind == PanelActKind.Commit && waiting.Action == pressAction;
@@ -349,7 +353,7 @@ public sealed class PanelSurface : IDisposable
 		}
 		if (press is { } next && !late.Values.Any(Ahead))
 		{
-			if (committing != 0 || edits > 0 && Volatile.Read(ref acting) == edits)
+			if (committing == pressAction || Busy && PanelTree.Find(last, next.Id) is not { Overlaps: true })
 				return;
 			press = null;
 			await ActAsync(next, 0);

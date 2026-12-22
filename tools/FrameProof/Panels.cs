@@ -617,6 +617,57 @@ internal static class PanelProof
 		check(after.Desk.Said == "name~ab, name=abc, go, name=abcd" && broke.Desk.Said == "name~ab, name=abc, go" && refused2.Desk.Said == "name~ab, name=abc" && replaced.Text() == "name~ab \"other\"" && shut.Desk.Said == "name~ab, name=abc",
 			$"PN42 the waiting press follows the text it was made with, before any later text; it is still made when only the live change failed, and never when the commit failed, was replaced by a new value or could not be given at once ({after.Desk.Said}; {broke.Desk.Said}; {refused2.Desk.Said}; {replaced.Text()}; {shut.Desk.Said})");
 
+		static PanelNode[] Beside(string value = "") => [Live(value)[0] with { Overlaps = true }, .. Live()[1..]];
+		static (Desk Desk, TaskCompletionSource Edit) BesideTelling(TaskCompletionSource? commit = null)
+		{
+			var desk = new Desk(() => Beside());
+			var edit = desk.Slow("name");
+			desk.Drawer.Type("name", "ab");
+			desk.Drawer.Wait(50);
+			if (commit is null)
+				desk.Gates.Remove("name");
+			else
+				desk.Gates["name"] = commit;
+			return (desk, edit);
+		}
+		bool Beside2()
+		{
+			var (at, edit) = BesideTelling();
+			Click(at, "go");
+			Click(at, "clear");
+			var early = at.Said;
+			edit.SetResult();
+			var commit = new TaskCompletionSource();
+			var (held3, edit3) = BesideTelling(commit);
+			Click(held3, "go");
+			edit3.SetResult();
+			var during = held3.Said;
+			commit.SetResult();
+			line = $"{early}; {at.Said} | {during}; {held3.Said}";
+			return line == "name~ab, name=ab; name~ab, name=ab, go | name~ab, name=ab; name~ab, name=ab, go";
+		}
+		var beside = Beside2();
+		real = line;
+		var (over, overEdit) = BesideTelling();
+		Click(over, "stop");
+		var overAtOnce = over.Said;
+		overEdit.SetResult();
+		var overCommit = new TaskCompletionSource();
+		var (over2, _) = BesideTelling(overCommit);
+		Click(over2, "stop");
+		var overHeld = over2.Said;
+		overCommit.SetResult();
+		var (blocked, blockedEdit) = BesideTelling();
+		var blockedStop = blocked.Slow("stop");
+		blocked.Drawer.NextAction();
+		blocked.Drawer.Press("stop");
+		blocked.Drawer.Type("name", "abc");
+		Click(blocked, "go");
+		blockedStop.SetResult();
+		blockedEdit.SetResult();
+		check(beside && overAtOnce == "name~ab, name=ab, stop" && over.Said == overAtOnce && overHeld == "name~ab, name=ab" && over2.Said == "name~ab, name=ab, stop" && blocked.Said == "name~ab, name=ab, stop, name=abc" && !Planted("panel-press-behind-told", Beside2),
+			$"PN46 when an entry with Overlaps commits beside its own live change, the press of that action waits for the live change and for the commit, whichever ends last, and runs once; a press with Overlaps waits for the commit only, and behind an act of the user the press is dropped ({real}; {overHeld}; {blocked.Said}) (plant: a press whose commit has ended is dropped, and the check fails)");
+
 		var twice3 = new Desk(() => Form());
 		var stored = "";
 		twice3.View = () => Form(stored);

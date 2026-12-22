@@ -230,8 +230,9 @@ What arrives while an act of yours is still running:
   away meanwhile. A `Value` that is the text you were just told (a live search that keeps what it is told) counts as no
   change. Text committed again before it was given replaces the text that waits, unless a press waits for that text.
 - The press (or toggle or choice) that belongs to the same action as the `Commit` waits for it, however long the commit
-  takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press is not made when
-  the commit fails or is not given, or when its control is gone or disabled by then.
+  takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press waits for that
+  `Edit` also when the `Commit` did not have to, because the entry has `Overlaps`. The press is not made when the commit
+  fails or is not given, or when its control is gone or disabled by then.
 - Everything else is dropped and never made later: a second press, a press of a later action, and any press while an act
   of the user runs (a press, a toggle, a choice, the commit of an earlier action), also when it follows typing. The typed text is not lost in these
   cases, only the press is.
