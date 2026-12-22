@@ -973,6 +973,46 @@ internal static class PanelProof
 		real = line;
 		check(closedFirst && !Planted("panel-choice-by-place", Late), $"PN39 a row chosen from a searched or filled picker is given by the list it stood in, also when the picker closes and shows its new choices before the row is told; a row that is gone gives nothing ({real}) (plant: the row's place is looked up in the new list, and the check fails)");
 
+		bool InPlace()
+		{
+			var tickets = new List<string> { "two", "one" };
+			var cells = new List<PanelCell> { new("old") };
+			var rows = new List<PanelLine> { new("r1", cells) };
+			var children = new List<PanelNode> { Text("in") };
+			var given = new List<string>();
+			foreach (var search in new[] { false, true })
+			{
+				var desk = new Desk(() => [new("pick", PanelNodeKind.Picker) { Choices = tickets, Search = search }, new("list", PanelNodeKind.List) { Rows = rows, Columns = [] }, new("group", PanelNodeKind.Group) { Children = children }]);
+				desk.Does = a => given.Add($"{a.Index} {a.Text}");
+				var view = desk.Drawer.ViewOf("pick")!;
+				tickets.Insert(0, "three");
+				cells[0] = new("new");
+				rows.Add(new("r2", "more"));
+				children.Add(Text("also"));
+				var shown = desk.Surface.Last;
+				given.Add($"{shown[0].Choices.Count} {shown[1].Rows.Count} {shown[1].Rows[0].Cells[0].Text} {shown[2].Children.Count}");
+				desk.Surface.DrawNow();
+				given.Add($"{view.Items.Count} rows, {desk.Surface.Last[1].Rows[0].Cells[0].Text}, {desk.Drawer.ViewOf("group")!.Children.Count}");
+				desk.Drawer.Opened("pick");
+				var from = view.Items;
+				tickets.Insert(0, "four");
+				desk.Surface.DrawNow();
+				if (search)
+					desk.Drawer.Closed("pick");
+				desk.Drawer.Chose("pick", 2, search ? from : null);
+				desk.Drawer.Closed("pick");
+				given.Add($"{view.Items.Count} rows");
+				(tickets, cells) = (["two", "one"], [new("old")]);
+				(rows, children) = ([new("r1", cells)], [Text("in")]);
+			}
+			line = string.Join("; ", given);
+			const string Right = "2 1 old 1; 3 rows, new, 2; 3 one; 4 rows";
+			return line == $"{Right}; {Right}";
+		}
+		var inPlace = InPlace();
+		real = line;
+		check(inPlace && !Planted("panel-lists-shared", InPlace), $"PN49 an add-on may keep one list and change it in place: the choices, rows, cells and children that are drawn are copies, so every change is seen at the next draw, and the row chosen from a picker is the one that was shown, plain or searched ({real}) (plant: the add-on's own lists are used, and the check fails)");
+
 		var filled = new List<string>();
 		var filling = new FakeDrawer { Act = a => filled.Add(a.Kind.ToString()) };
 		filling.Draw(Pick([], -1, "birch", true));

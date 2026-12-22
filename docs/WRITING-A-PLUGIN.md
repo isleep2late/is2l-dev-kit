@@ -210,6 +210,9 @@ desktop and the phone. The manifest asks for the `panel/1` capability next to `h
 - `Open("panel", parts)` returns an `IPanelScreen`; return null for a surface name you do not draw.
 - `View()` returns the whole tree. Every node has an id that is unique in the tree and stays the same between calls;
   the host changes only what differs, so focus and half-typed text survive a redraw.
+- The host copies every list of the tree (`Children`, `Choices`, `Rows`, `Cells`, `Columns`) when `View()` returns. You may
+  keep one list and change it in place between two calls: the change is seen at the next `View()`, so call
+  `parts.Changed()` after it. Do not change a list on another thread while `View()` may run; give a new list instead.
 - `ActAsync` receives each press, toggle, choice and committed text. While one runs, further acts are dropped unless
   their node sets `Overlaps`. Call `parts.Changed()` when something changes outside an act.
 - `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.

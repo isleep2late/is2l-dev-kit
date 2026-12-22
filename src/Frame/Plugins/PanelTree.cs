@@ -10,6 +10,16 @@ public static class PanelTree
 {
 	public static IEnumerable<PanelNode> All(IEnumerable<PanelNode> tree) => tree.SelectMany(n => All(n.Children).Prepend(n));
 
+	public static IReadOnlyList<PanelNode> Taken(IReadOnlyList<PanelNode> tree) => PluginHost2.ProofPlant == "panel-lists-shared" ? tree : tree.Select(Taken).ToArray();
+
+	private static PanelNode Taken(PanelNode node) => node.Children.Count + node.Choices.Count + node.Rows.Count + node.Columns.Count == 0 ? node : node with
+	{
+		Children = Taken(node.Children),
+		Choices = node.Choices.ToArray(),
+		Rows = node.Rows.Select(row => row with { Cells = row.Cells.ToArray() }).ToArray(),
+		Columns = node.Columns.ToArray(),
+	};
+
 	public static IReadOnlyList<PanelNode> Marks(IEnumerable<PanelNode> tree) => tree.SelectMany(n => PanelLook.Marked(n) ? [n] : Marks(n.Children)).ToList();
 
 	public static string? Shown(IEnumerable<PanelNode> tree, string id)

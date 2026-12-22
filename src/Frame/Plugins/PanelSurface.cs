@@ -141,7 +141,7 @@ public sealed class PanelSurface : IDisposable
 			{
 				var watch = Stopwatch.StartNew();
 				Views++;
-				var tree = now.View();
+				var tree = PanelTree.Taken(now.View());
 				if (watch.ElapsedMilliseconds > SlowMilliseconds && !saidSlow)
 				{
 					saidSlow = true;
