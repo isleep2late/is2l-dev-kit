@@ -81,7 +81,9 @@ Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Ma
 
 - `./build.sh sleigh` builds for `linux` unless a target is named, so name `macos` on a Mac. The `macos` target builds
   for macOS 12.0 and later unless `MACOSX_DEPLOYMENT_TARGET` says otherwise. Without the library the Decompiler panel
-  says it is missing.
+  says it is missing. The library is built for the Mac it is built on; `IS2L_SLEIGH_CXXFLAGS="-arch x86_64"` builds
+  it for Intel and `IS2L_SLEIGH_CXXFLAGS="-arch arm64 -arch x86_64"` builds one library for both. Both were built on
+  Apple Silicon and answered a call, the Intel code under Rosetta; neither was tried inside an Intel build of the app.
 - `./build.sh desktop` publishes `artifacts/desktop/osx-arm64` with the `is2l-dev-kit` executable.
 - `./build.sh mac-app` makes `artifacts/platforms/osx-arm64/IS2L Dev Kit.app` (bundle id
   `com.isleep2late.devkit.desktop`; it declares macOS 12.0 as its minimum, and only macOS 27 has been tried) and signs it. Data folders that hold no program code move to
