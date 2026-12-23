@@ -408,6 +408,14 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		}
 	}
 
+	private static void Kept(Button button)
+	{
+#if ANDROID
+		if (button.Handler?.PlatformView is Android.Views.View { Parent: { } around })
+			around.RequestDisallowInterceptTouchEvent(true);
+#endif
+	}
+
 	private static readonly BindableProperty UnderProperty = BindableProperty.CreateAttached("Under", typeof(string), typeof(PhonePanelDrawer), null);
 
 	private static void Titled(Button button)
@@ -922,6 +930,28 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				return new ProgressLine();
 			case PanelNodeKind.Picture:
 				return new PictureBox();
+			case PanelNodeKind.Hold:
+			{
+				var button = Ui.Action(node.Text);
+				button.Pressed += (_, _) =>
+				{
+					if (Setting)
+						return;
+					Begin(TouchDown);
+					if (Pressed(id))
+						Kept(button);
+					NextAction();
+				};
+				button.Released += (_, _) => Released(id);
+				button.Unloaded += (_, _) => Released(id);
+				button.PropertyChanged += (_, e) =>
+				{
+					if (e.PropertyName == VisualElement.IsEnabledProperty.PropertyName && !button.IsEnabled)
+						Released(id);
+				};
+				button.HandlerChanged += (_, _) => Titled(button);
+				return button;
+			}
 			case PanelNodeKind.Secret:
 			{
 				var secret = new SecretLine();

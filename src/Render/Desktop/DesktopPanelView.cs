@@ -66,7 +66,12 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 	private void Start(PanelHead head)
 	{
 		Spacing = 4;
-		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
+		drawer.Act = act =>
+		{
+			if (act.Kind == PanelActKind.Down)
+				Surface.Release(Surface.Held);
+			_ = Surface.ActAsync(act, drawer.Action);
+		};
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
 		drawer.Pictures = pictures = head.Pictures;
@@ -350,6 +355,82 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		{
 			if (PanelTree.WheelTurnsPicker(IsDropDownOpen))
 				base.OnPointerWheelChanged(e);
+		}
+	}
+
+	private sealed class HoldButton(Func<bool> down, Action up) : Button
+	{
+		private bool held;
+
+		protected override Type StyleKeyOverride => typeof(Button);
+
+		private void Down()
+		{
+			if (!held && IsEffectivelyEnabled)
+				held = down();
+		}
+
+		private void Up()
+		{
+			if (!held)
+				return;
+			held = false;
+			up();
+		}
+
+		protected override void OnPointerPressed(PointerPressedEventArgs e)
+		{
+			base.OnPointerPressed(e);
+			if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+				return;
+			e.Pointer.Capture(this);
+			Down();
+		}
+
+		protected override void OnPointerReleased(PointerReleasedEventArgs e)
+		{
+			base.OnPointerReleased(e);
+			if (e.InitialPressMouseButton == MouseButton.Left)
+				Up();
+		}
+
+		protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+		{
+			base.OnPointerCaptureLost(e);
+			Up();
+		}
+
+		protected override void OnKeyDown(KeyEventArgs e)
+		{
+			base.OnKeyDown(e);
+			if (e.Key is Key.Space or Key.Enter)
+				Down();
+		}
+
+		protected override void OnKeyUp(KeyEventArgs e)
+		{
+			base.OnKeyUp(e);
+			if (e.Key is Key.Space or Key.Enter)
+				Up();
+		}
+
+		protected override void OnLostFocus(FocusChangedEventArgs e)
+		{
+			base.OnLostFocus(e);
+			Up();
+		}
+
+		protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+		{
+			base.OnDetachedFromVisualTree(e);
+			Up();
+		}
+
+		protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+		{
+			base.OnPropertyChanged(change);
+			if (change.Property == IsEffectivelyEnabledProperty && !IsEffectivelyEnabled)
+				Up();
 		}
 	}
 
@@ -920,6 +1001,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				return new ProgressBar { Minimum = 0, Maximum = 1, Height = 6 };
 			case PanelNodeKind.Picture:
 				return new PictureBox();
+			case PanelNodeKind.Hold:
+				return new HoldButton(() => Pressed(id), () => Released(id)) { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ContentTemplate = CentredWords };
 			case PanelNodeKind.Secret:
 			{
 				var secret = new SecretBox();

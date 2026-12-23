@@ -78,6 +78,8 @@ public enum PanelActKind
 	Choose,
 	Edit,
 	Open,
+	Down,
+	Up,
 }
 
 public enum PanelInput
@@ -119,6 +121,7 @@ public enum PanelNodeKind
 	Panes,
 	Picture,
 	Secret,
+	Hold,
 }
 
 public enum PanelInk

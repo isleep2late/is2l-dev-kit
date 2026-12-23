@@ -75,6 +75,9 @@ public sealed class PanelSurface : IDisposable
 	private Parts? seated;
 	private bool onScreen = true;
 	private bool toldShown;
+	private readonly HashSet<string> downs = new(StringComparer.Ordinal);
+	private readonly List<PanelAct> ups = [];
+	private (PanelAct Down, PanelAct Up)? early;
 
 	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value, bool Told);
 
@@ -207,6 +210,8 @@ public sealed class PanelSurface : IDisposable
 			visible = value;
 			if (value && waiting)
 				Redraw();
+			if (!value)
+				Lift(_ => true);
 			OnScreen = value;
 		}
 	}
@@ -258,7 +263,7 @@ public sealed class PanelSurface : IDisposable
 			waiting = true;
 		else
 			Draw();
-		if (follows && late.Count > 0 && !Busy)
+		if (follows && (late.Count > 0 || ups.Count > 0) && !Busy)
 			head.Post(() => _ = FollowAsync());
 	}
 
@@ -266,6 +271,8 @@ public sealed class PanelSurface : IDisposable
 	{
 		(shown, shownBy) = (last, provider);
 		draw(last);
+		if (downs.Count > 0)
+			Lift(id => PanelTree.Find(last, id) is not { Kind: PanelNodeKind.Hold } || !PanelTree.Usable(last, id) || PanelTree.Shown(last, id) != id);
 		if (Interlocked.Exchange(ref sought, null) is { } id && PanelTree.Shown(last, id) is { } seen)
 			Reveal?.Invoke(seen);
 	}
@@ -363,10 +370,63 @@ public sealed class PanelSurface : IDisposable
 		return null;
 	}
 
+	private void Lift(Func<string, bool> which)
+	{
+		foreach (var id in downs.Where(which).ToList())
+			_ = UpAsync(new PanelAct(id, PanelActKind.Up) { At = Stopwatch.GetTimestamp() });
+	}
+
+	private async Task UpAsync(PanelAct act)
+	{
+		if (press is { Kind: PanelActKind.Down } waits && waits.Id == act.Id)
+		{
+			early = (waits, act);
+			return;
+		}
+		if (!downs.Contains(act.Id) || PluginHost2.ProofPlant == "panel-hold-stuck")
+			return;
+		if (Busy && PanelTree.Find(last, act.Id) is not { Overlaps: true } && PluginHost2.ProofPlant != "panel-hold-early")
+		{
+			if (!ups.Exists(u => u.Id == act.Id))
+				ups.Add(act);
+			return;
+		}
+		downs.Remove(act.Id);
+		ups.RemoveAll(u => u.Id == act.Id);
+		await RunAsync(act);
+		await FollowAsync();
+	}
+
+	private void LastUps(IPanelScreen? old)
+	{
+		var owed = downs.ToList();
+		downs.Clear();
+		ups.Clear();
+		early = null;
+		if (old is null || PluginHost2.ProofPlant == "panel-hold-stuck")
+			return;
+		foreach (var id in owed)
+		{
+			try
+			{
+				var told = old.ActAsync(new PanelAct(id, PanelActKind.Up) { At = Stopwatch.GetTimestamp() }, CancellationToken.None);
+				if (!told.IsCompleted)
+					told.ContinueWith(t => head.Log?.Invoke($"{slot.Name} {Name}: Up {id} failed ({Why(t.Exception!.GetBaseException())})"), TaskContinuationOptions.OnlyOnFaulted);
+				else if (told.Exception is { } fault)
+					head.Log?.Invoke($"{slot.Name} {Name}: Up {id} failed ({Why(fault.GetBaseException())})");
+			}
+			catch (Exception ex)
+			{
+				head.Log?.Invoke($"{slot.Name} {Name}: Up {id} failed ({Why(ex)})");
+			}
+		}
+	}
+
 	private void Close()
 	{
 		var old = screen;
 		var parts = seated;
+		LastUps(old);
 		screen = null;
 		provider = null;
 		seated = null;
@@ -400,6 +460,11 @@ public sealed class PanelSurface : IDisposable
 	{
 		if (disposed || screen is null || provider is null)
 			return;
+		if (act.Kind == PanelActKind.Up)
+		{
+			await UpAsync(act);
+			return;
+		}
 		var typed = PanelTree.Typed(act.Kind);
 		var kept = typed || act.Kind == PanelActKind.Open;
 		if (!typed && action != 0 && action == failed)
@@ -459,10 +524,17 @@ public sealed class PanelSurface : IDisposable
 			told = Math.Max(told, action);
 		if (!kept && press is { } waits && !Outlasts(waits, act) && PluginHost2.ProofPlant != "panel-press-after-later")
 			press = null;
+		if (act.Kind == PanelActKind.Down)
+			downs.Add(act.Id);
 		var run = RunAsync(act);
 		if (!kept && late.Count > 0 && !run.IsCompleted)
 			head.Post(() => _ = FollowAsync());
 		var done = await run;
+		if (early is { } owed && ReferenceEquals(owed.Down, act))
+		{
+			early = null;
+			await UpAsync(owed.Up);
+		}
 		if (commit)
 		{
 			if (committing == action && --commits == 0)
@@ -519,8 +591,19 @@ public sealed class PanelSurface : IDisposable
 
 	private async Task FollowAsync()
 	{
-		if (disposed || late.Count == 0 && press is null)
+		if (disposed || late.Count == 0 && press is null && ups.Count == 0)
 			return;
+		if (ups.Count > 0 && !Busy)
+		{
+			var up = ups[0];
+			ups.RemoveAt(0);
+			if (downs.Remove(up.Id))
+			{
+				await RunAsync(up);
+				await FollowAsync();
+				return;
+			}
+		}
 		if (Behind)
 			DrawNow(PluginHost2.ProofPlant == "panel-held-without-rest");
 		foreach (var (key, waiting) in late.Where(l => Stale(l.Value, PanelTree.Find(last, l.Value.Act.Id))).ToList())
@@ -601,6 +684,7 @@ public sealed class PanelSurface : IDisposable
 		if (disposed)
 			return;
 		disposed = true;
+		LastUps(screen);
 		ending.Cancel();
 		Close();
 		result.TrySetResult(given);

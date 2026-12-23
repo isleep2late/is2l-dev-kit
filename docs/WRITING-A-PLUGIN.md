@@ -386,6 +386,7 @@ New kinds and properties:
 | `Button`, `Row` | `Chosen` | draws the button, or the whole row, as the one that is chosen, for example one of several buttons that work as a choice. It changes nothing but the look: set it from your own state |
 | `Button` | `Subtitle` | a second, smaller line under the text of the button |
 | `Progress` | `Part` not set | progress without a known end: a bar that keeps moving until `Part` is set |
+| `Hold` | `Text`, `Subtitle`, `Role`, `Overlaps` | a button that tells when it is pressed and when it is let go: a `Down` act and an `Up` act with its id, each with the time in `At` |
 
 A picture is named and not sent: the tree carries a key, and the app supplies the picture for it, at once or later. The
 place is painted when the picture arrives, so give it a size and the page does not jump. In this app, and in an app
@@ -404,6 +405,13 @@ panel can be tried out here. An app without a place for secrets shows the box di
 Every act says when the user did it: `act.At` is the value of `Stopwatch.GetTimestamp()` at that moment, so
 `Stopwatch.GetElapsedTime(act.At)` is how long ago it was. An act that had to wait for another one keeps the time of
 the press, not the time at which it was given. `At` is 0 on a host that does not offer `panel/1.2`.
+
+A hold button is for what lasts as long as the finger does. Its `Down` is a press like any other: it is told in its
+turn, and while another act of yours runs it is not told at all unless the node has `Overlaps`. Once a `Down` was told,
+its `Up` always follows, exactly once: when the user lets go, and also when the press is taken away from the button,
+when the button goes away, is disabled or is folded away, when the screen is hidden, and when it closes, before
+`Shown(false)` and `Dispose`. An `Up` waits for an act that is running, so end what the `Down` started in the `Up` and
+do not wait for it inside the `Down`. The page is redrawn while the button is held.
 
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
 times a second. An app built on the kit draws the same nodes in its own

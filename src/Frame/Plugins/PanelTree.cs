@@ -321,6 +321,9 @@ public abstract class PanelDrawer<TView> where TView : class
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, (string Key, byte[]? Pixels)> pictured = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, (string Name, bool Held)> secret = new(StringComparer.Ordinal);
+	private readonly HashSet<string> pressed = new(StringComparer.Ordinal);
+	private readonly List<string> lifted = [];
+	private int drawing;
 	private int setting;
 
 	public Action<PanelAct>? Act { get; set; }
@@ -752,6 +755,26 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	protected virtual long Stamp => System.Diagnostics.Stopwatch.GetTimestamp();
 
+	public bool Pressed(string id)
+	{
+		if (Setting || !byId.ContainsKey(id) || !pressed.Add(id))
+			return false;
+		Said(new PanelAct(id, PanelActKind.Down));
+		return true;
+	}
+
+	public void Released(string id)
+	{
+		if (!pressed.Remove(id))
+			return;
+		if (drawing > 0)
+			lifted.Add(id);
+		else
+			Lifted(id);
+	}
+
+	private void Lifted(string id) => Act?.Invoke(new PanelAct(id, PanelActKind.Up) { At = PluginHost2.ProofPlant == "panel-act-untimed" ? 0 : Stamp });
+
 	public void Said(PanelAct act)
 	{
 		if (Setting && PluginHost2.ProofPlant != "panel-self-firing")
@@ -770,6 +793,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	public void Draw(IReadOnlyList<PanelNode> tree)
 	{
 		setting++;
+		drawing++;
 		try
 		{
 			if (PluginHost2.ProofPlant == "panel-rebuild-all")
@@ -780,6 +804,14 @@ public abstract class PanelDrawer<TView> where TView : class
 		finally
 		{
 			setting--;
+			drawing--;
+		}
+		if (drawing == 0 && lifted.Count > 0)
+		{
+			var gone = lifted.ToList();
+			lifted.Clear();
+			foreach (var id in gone)
+				Lifted(id);
 		}
 		if (Setting)
 			return;
@@ -858,6 +890,7 @@ public abstract class PanelDrawer<TView> where TView : class
 			picking.Remove(held.Node.Id);
 			pictured.Remove(held.Node.Id);
 			secret.Remove(held.Node.Id);
+			Released(held.Node.Id);
 		}
 		foreach (var child in held.Children)
 			Forget(child);

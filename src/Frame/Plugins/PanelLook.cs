@@ -44,7 +44,7 @@ public static class PanelLook
 		_ => null,
 	};
 
-	public static string? Under(PanelNode node) => node is { Kind: PanelNodeKind.Button, Subtitle.Length: > 0 } ? node.Subtitle : null;
+	public static string? Under(PanelNode node) => node is { Kind: PanelNodeKind.Button or PanelNodeKind.Hold, Subtitle.Length: > 0 } ? node.Subtitle : null;
 
 	public static bool Sharp(double shown, double natural) => natural > 0 && shown >= natural * 2;
 
