@@ -335,6 +335,29 @@ filter made the list shorter. If it is not in the list any more, nothing is give
 `parts.ScrollTo("id")` scrolls to a node after the next draw; if a closed fold hides the node, it scrolls to the fold.
 The `Text` of a `List`, `Table` or `Panes` is only for a host that does not know the kind: it is printed in its place.
 
+#### What `panel/1.2` adds
+
+A host that offers `panel/1.2` answers the questions below. Ask for it the same way as for `panel/1.1`: list it in
+`requires` when the panel cannot do without it, or check `context.Has("panel/1.2")` (in a screen,
+`parts.Has("panel/1.2")`) and keep the code that uses the new members in methods and classes of its own.
+
+`parts.Ask` has more answers:
+
+| Member | What it does |
+|---|---|
+| `Choose(title, text, options)` | a question with one button for each option. The answer is the place of the chosen option, or `HostPanels.Closed` (-1) when the question was closed without choosing. Closing is an answer of its own: it is never taken for the last option |
+| `Tell(title, text)` | a message that waits until it is closed |
+| `Copy(text)` | puts the text on the clipboard; true when it did |
+| `SaveFile(title, name, write)` | asks where to save and calls `write` with the stream to fill. The answer is where the file went, or null when nothing was saved. The desktop shows its save dialog; the phone keeps the file in the app's exports folder and offers to share it |
+| `OpenLink(address)` | opens a web address in the system's browser. Only `http` and `https` addresses are opened; false for anything else, and when no browser took it |
+| `OpenFolder(path)` | shows a folder in the system's file manager when the folder is there; false on the phone |
+
+`PickFiles` on the phone holds to `patterns` and to `many`: a picked file whose name fits none of the patterns is left
+out and named in the status line, and one file is given when one was asked for.
+
+An app whose ask was written before `panel/1.2` still answers: `Choose` is closed, `Tell` goes to the status line, and
+the others say that nothing was done. So read the answer instead of taking it for granted.
+
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
 times a second. An app built on the kit draws the same nodes in its own
 rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.

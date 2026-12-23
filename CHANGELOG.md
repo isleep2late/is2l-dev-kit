@@ -6,6 +6,11 @@ do not change with the kit's version.
 
 ## Unreleased
 
+- Described panels, `panel/1.2`, offered next to `panel/1` and `panel/1.1`. `docs/WRITING-A-PLUGIN.md` lists what it
+  adds. A panel can ask a question with several answers, where closing the question is an answer of its own, show a
+  message, copy text, save a file, open a web address and show a folder. On Android, picking files for a panel holds to
+  the patterns asked for and gives one file when one was asked for; before, the patterns were ignored. On the desktop,
+  Escape closes a panel's question like its close button does.
 - Described panels, `panel/1.1`, offered next to `panel/1`: entries for numbers, hex and addresses, several lines and
   changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
   and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels

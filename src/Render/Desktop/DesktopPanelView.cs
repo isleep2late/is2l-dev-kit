@@ -960,26 +960,74 @@ public sealed class DesktopPanelAsk(Func<TopLevel?> top, Action<string> status) 
 			Dispatcher.UIThread.Post(() => status(line));
 	}
 
-	public async Task<bool> Confirm(string title, string text, string yes, string no) => await Show(title, text, yes, no, null) is not null;
+	private sealed record Answer(int Choice, string Text);
 
-	public Task<string?> Prompt(string title, string text, string initial) => Show(title, text, "OK", "Cancel", initial);
+	public async Task<bool> Confirm(string title, string text, string yes, string no) => (await Show(title, text, [yes, no], null)).Choice == 0;
 
-	private async Task<string?> Show(string title, string text, string yes, string no, string? initial)
+	public async Task<string?> Prompt(string title, string text, string initial) => await Show(title, text, ["OK", "Cancel"], initial) is { Choice: 0 } answer ? answer.Text : null;
+
+	public async Task<int> Choose(string title, string text, IReadOnlyList<string> options) => (await Show(title, text, options, null)).Choice;
+
+	public Task Tell(string title, string text) => Show(title, text, ["OK"], null);
+
+	public async Task<bool> Copy(string text)
+	{
+		if (top()?.Clipboard is not { } clipboard)
+			return false;
+		await clipboard.SetTextAsync(text);
+		return true;
+	}
+
+	public async Task<string?> SaveFile(string title, string name, Func<Stream, CancellationToken, Task> write)
+	{
+		if (top() is not { } window)
+			return null;
+		var suggested = PanelAsks.FileName(name);
+		var ending = Path.GetExtension(suggested);
+		var options = new FilePickerSaveOptions { Title = title, SuggestedFileName = suggested, ShowOverwritePrompt = true };
+		if (ending.Length > 1)
+		{
+			options.DefaultExtension = ending[1..];
+			options.FileTypeChoices = [new FilePickerFileType("*" + ending) { Patterns = ["*" + ending] }, new FilePickerFileType("All files") { Patterns = ["*"] }];
+		}
+		if (await window.StorageProvider.SaveFilePickerAsync(options) is not { } file)
+			return null;
+		await using (var stream = await file.OpenWriteAsync())
+			await write(stream, CancellationToken.None);
+		return file.TryGetLocalPath() ?? file.Name;
+	}
+
+	public async Task<bool> OpenLink(string address) => PanelAsks.Link(address) is { } link && top() is { } window && await window.Launcher.LaunchUriAsync(link);
+
+	public async Task<bool> OpenFolder(string path) => PanelAsks.Folder(path) is { } folder && top() is { } window && await window.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
+
+	private async Task<Answer> Show(string title, string text, IReadOnlyList<string> options, string? initial)
 	{
 		if (top() is not Window owner)
-			return null;
+			return new Answer(HostPanels.Closed, "");
 		var window = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(Color.Parse("#0B1220")) };
 		var body = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
-		body.Children.Add(new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#EAF0FA")) });
+		body.Children.Add(new ScrollViewer { MaxHeight = 420, Content = new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#EAF0FA")) } });
 		var box = initial is null ? null : new TextBox { Text = initial, FontSize = 13 };
 		if (box is not null)
 			body.Children.Add(box);
-		var ok = new Button { Content = yes };
-		ok.Click += (_, _) => window.Close(box?.Text ?? "");
-		var cancel = new Button { Content = no };
-		cancel.Click += (_, _) => window.Close(null);
-		body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { ok, cancel } });
+		var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
+		for (var i = 0; i < options.Count; i++)
+		{
+			var choice = i;
+			var button = new Button { Content = options[i], Margin = new Thickness(0, 0, 8, 6) };
+			button.Click += (_, _) => window.Close(new Answer(choice, box?.Text ?? ""));
+			buttons.Children.Add(button);
+		}
+		body.Children.Add(buttons);
 		window.Content = body;
-		return await window.ShowDialog<string?>(owner);
+		window.KeyDown += (_, e) =>
+		{
+			if (e.Key != Key.Escape)
+				return;
+			e.Handled = true;
+			window.Close(null);
+		};
+		return await window.ShowDialog<Answer?>(owner) ?? new Answer(HostPanels.Closed, "");
 	}
 }

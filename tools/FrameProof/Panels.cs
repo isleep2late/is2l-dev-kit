@@ -5,7 +5,7 @@ using Isleep2late.Plugins;
 
 namespace Isleep2late.Files.FrameProof;
 
-internal static class PanelProof
+internal static partial class PanelProof
 {
 	private sealed class FakeView(string id, PanelNodeKind kind)
 	{
@@ -445,6 +445,8 @@ internal static class PanelProof
 		var (asks, said) = PluginManifest.Parse("{\"schema\":\"is2l-plugin/2\",\"id\":\"proof.product\",\"name\":\"Product add-on\",\"version\":\"1.0.0\",\"kind\":\"panel\",\"api\":2,\"frame\":\"1.0.6\",\"heads\":[\"desktop\"],\"requires\":{\"capabilities\":[\"host/1\",\"panel/1\",\"files.ports/1\"]},\"assembly\":\"P.dll\",\"files\":[{\"path\":\"P.dll\",\"sha256\":\"" + new string('0', 64) + "\"}]}");
 		var refused = asks is null ? said : PluginHost2.Admit(asks, SignatureCheck.None, PluginApi.HeadDesktop, true);
 		check(caps.Offered.Contains(HostPanels.Capability) && HostInfo.ProductCapabilities.Length == 0 && refused is not null && refused.EndsWith("does not offer files.ports/1", StringComparison.Ordinal), $"PN15 the frame offers {HostPanels.Capability}, and an add-on that needs a product's own ports is refused in the bare kit with the reason ({refused})");
+
+		Wider(check);
 	}
 	private sealed class Desk
 	{

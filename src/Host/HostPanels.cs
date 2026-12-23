@@ -14,6 +14,10 @@ public static class HostPanels
 
 	public const string Later = "panel/1.1";
 
+	public const string Wider = "panel/1.2";
+
+	public const int Closed = -1;
+
 	public const string OwnSurface = "panel";
 
 	public static string SlotOf(string row) => "host.panel." + row;
@@ -234,4 +238,20 @@ public interface IPanelAsk
 	Task<string?> PickFolder(string title);
 
 	void Status(string line);
+
+	Task<int> Choose(string title, string text, IReadOnlyList<string> options) => Task.FromResult(HostPanels.Closed);
+
+	Task Tell(string title, string text)
+	{
+		Status(text);
+		return Task.CompletedTask;
+	}
+
+	Task<bool> Copy(string text) => Task.FromResult(false);
+
+	Task<string?> SaveFile(string title, string name, Func<Stream, CancellationToken, Task> write) => Task.FromResult<string?>(null);
+
+	Task<bool> OpenLink(string address) => Task.FromResult(false);
+
+	Task<bool> OpenFolder(string path) => Task.FromResult(false);
 }

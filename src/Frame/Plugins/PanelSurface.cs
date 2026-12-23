@@ -497,7 +497,7 @@ public sealed class PanelSurface : IDisposable
 
 		public T? Port<T>() where T : class => owner.head.Port(typeof(T)) as T;
 
-		public bool Has(string feature) => feature is HostPanels.Capability or HostPanels.Later || owner.head.Has(feature);
+		public bool Has(string feature) => feature is HostPanels.Capability or HostPanels.Later or HostPanels.Wider || owner.head.Has(feature);
 
 		public void Changed() => owner.Redraw();
 
