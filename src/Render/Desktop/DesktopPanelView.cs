@@ -467,6 +467,7 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		public PictureBox()
 		{
 			HorizontalAlignment = HorizontalAlignment.Left;
+			VerticalAlignment = VerticalAlignment.Center;
 			Children.Add(shown);
 			Children.Add(alt);
 		}
@@ -1066,16 +1067,25 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	private static void Paint(Button button, PanelNode node, string text)
 	{
 		var points = Points(node.Size);
-		button.Content = PanelLook.Under(node) is { } under
-			? new StackPanel
+		if (PanelLook.Under(node) is { } under)
+		{
+			if (button.Content is not StackPanel { Children: [TextBlock title, TextBlock second] })
 			{
-				Children =
-				{
-					new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
-					new TextBlock { Text = under, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = Math.Max(8, points - 2), FontWeight = FontWeight.Normal, Opacity = 0.72 },
-				},
+				title = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+				second = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontWeight = FontWeight.Normal, Opacity = 0.72 };
+				button.ContentTemplate = null;
+				button.Content = new StackPanel { Children = { title, second } };
 			}
-			: text;
+			title.Text = text;
+			second.Text = under;
+			second.FontSize = Math.Max(8, points - 2);
+		}
+		else
+		{
+			if (button.Content is StackPanel)
+				button.ContentTemplate = CentredWords;
+			button.Content = text;
+		}
 		Face(button, node.Mono);
 		button.FontSize = points;
 		button.Background = Fills.GetValueOrDefault(node.Role, Fills[PanelRole.Plain]);
