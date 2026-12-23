@@ -321,6 +321,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	private long leftAt = long.MinValue / 2;
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, (string Key, byte[]? Pixels)> pictured = new(StringComparer.Ordinal);
+	private readonly HashSet<string> sought = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, (string Name, bool Held)> secret = new(StringComparer.Ordinal);
 	private readonly HashSet<string> pressed = new(StringComparer.Ordinal);
 	private readonly List<string> lifted = [];
@@ -382,7 +383,7 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	public IPanelPictures? Pictures { get; set; }
 
-	private byte[]? Pixels(string key)
+	private byte[]? Pixels(string key, bool again = false)
 	{
 		if (key.Length == 0 || Pictures is not { } from)
 			return null;
@@ -392,7 +393,8 @@ public abstract class PanelDrawer<TView> where TView : class
 		}
 		catch (Exception ex)
 		{
-			Log?.Invoke($"the picture {key} could not be found ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+			if (!again)
+				Log?.Invoke($"the picture {key} could not be found ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
 			return null;
 		}
 	}
@@ -403,6 +405,7 @@ public abstract class PanelDrawer<TView> where TView : class
 		var pixels = Pixels(key);
 		var fresh = was is null || !pictured.TryGetValue(node.Id, out var had) || had.Key != key || !ReferenceEquals(had.Pixels, pixels);
 		pictured[node.Id] = (key, pixels);
+		sought.Add(node.Id);
 		Pictured(view, node, pixels, fresh);
 	}
 
@@ -495,6 +498,16 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	private void Seen()
 	{
+		if (PluginHost2.ProofPlant != "panel-picture-once")
+			foreach (var (id, had) in pictured.Where(p => p.Value.Pixels is null && p.Value.Key.Length > 0 && !sought.Contains(p.Key)).ToList())
+			{
+				if (!byId.TryGetValue(id, out var now) || Pixels(had.Key, true) is not { } pixels)
+					continue;
+				pictured[id] = (had.Key, pixels);
+				Changes++;
+				Pictured(now.View, now.Node, pixels, true);
+			}
+		sought.Clear();
 		foreach (var (id, was) in secret.ToList())
 		{
 			if (!byId.TryGetValue(id, out var now) || PanelSecrets.Has(Secrets, was.Name, Log) is var held && held == was.Held)

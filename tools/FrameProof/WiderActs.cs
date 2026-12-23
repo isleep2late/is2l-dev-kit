@@ -115,6 +115,42 @@ internal static partial class PanelProof
 		check(placed && !Planted("panel-native-kept", Placed), $"PN85 a place for the app's own control holds the control the app makes for that name, one for each place, kept while the node stays and given back when it goes; another name is another control, and where the app has none the words of the node are shown ({real}) (plant: the control of the earlier name is kept, and the check fails)");
 	}
 
+	private static void Later(Action<bool, string> check)
+	{
+		var line = "";
+		bool Again()
+		{
+			var gallery = new Gallery();
+			var log = new List<string>();
+			var drawer = new FakeDrawer { Pictures = gallery, Log = log.Add };
+			PanelNode[] tree = [Pic("a", "late", 40, 30), Pic("b", "")];
+			var asked = new List<int>();
+			drawer.Draw(tree);
+			asked.Add(gallery.Asked.Count);
+			drawer.Draw(tree);
+			asked.Add(gallery.Asked.Count);
+			var png = PanelPictures.Png(4, 3, new byte[48]);
+			gallery.Held["late"] = png;
+			drawer.Draw(tree);
+			asked.Add(gallery.Asked.Count);
+			var shown = $"{drawer.ViewOf("a")!.Picture} {drawer.ViewOf("a")!.Painted}";
+			drawer.Draw(tree);
+			drawer.Draw(tree);
+			asked.Add(gallery.Asked.Count);
+			var settled = $"{drawer.ViewOf("a")!.Picture} {drawer.ViewOf("a")!.Painted}";
+			gallery.Broken = true;
+			drawer.Draw([Pic("a", "bad", 40, 30)]);
+			drawer.Draw([Pic("a", "bad", 40, 30)]);
+			drawer.Draw([Pic("a", "bad", 40, 30)]);
+			asked.Add(gallery.Asked.Count);
+			line = $"asked {string.Join(" ", asked)}; {shown}; {settled}; a source that fails says so {log.Count} time";
+			return string.Join(" ", asked) == "1 2 3 3 6" && shown == $"{png.Length} 40x30 2" && settled == shown && log.Count == 1;
+		}
+		var again = Again();
+		var real = line;
+		check(again && !Planted("panel-picture-once", Again), $"PN86 a picture that was not there when the page was drawn is asked for again at each redraw and painted when it is there, a picture that is there is not asked for again, and a source that fails is named once ({real}) (plant: a picture is asked for once, and the check fails)");
+	}
+
 	private static void Files(Action<bool, string> check)
 	{
 		var line = "";

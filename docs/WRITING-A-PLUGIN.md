@@ -407,8 +407,9 @@ A picture is named and not sent: the tree carries a key, and the app supplies th
 place is painted when the picture arrives, so give it a size and the page does not jump. In this app, and in an app
 that does nothing else about it, the key is the path of a picture file in your package, with `/` between folders, such
 as `pictures/mark.png`; a file under that path in the add-on's `DataFolder` is found too. A key outside those two
-folders is refused, and so is a file of more than 8 MB. PNG and JPEG files are shown on every head. One key is one
-picture: when the picture changes, give it another key. An app built on the kit gives its own answer to a key through
+folders is refused, and so is a file of more than 8 MB. PNG and JPEG files are shown on every head. A picture that is
+not there yet is looked for again each time the page is redrawn, so write the file and call `parts.Changed()`. One key
+is one picture: when the picture changes, give it another key. An app built on the kit gives its own answer to a key through
 `PanelHead.Pictures`.
 
 A secret never reaches the add-on. When it is kept or cleared, the screen gets a `Commit` act with the node's id,
