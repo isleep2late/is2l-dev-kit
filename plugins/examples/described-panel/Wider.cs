@@ -18,9 +18,11 @@ public sealed class WiderProvider(string dataFolder) : IPanelProvider
 
 	public int Contract => HostPanels.Contract;
 
+	internal string? Left { get; set; }
+
 	public IPanelScreen? Open(string surface, IPanelParts parts) => surface switch
 	{
-		HostPanels.OwnSurface => new WiderScreen(parts, dataFolder),
+		HostPanels.OwnSurface => new WiderScreen(parts, dataFolder, this),
 		NoteSurface => new NoteScreen(parts),
 		_ => null,
 	};
@@ -37,6 +39,7 @@ public sealed class WiderScreen : IPanelScreen
 
 	private readonly IPanelParts parts;
 	private readonly string dataFolder;
+	private readonly WiderProvider? from;
 	private readonly Timer clock;
 	private int ticks;
 	private int shown;
@@ -61,10 +64,11 @@ public sealed class WiderScreen : IPanelScreen
 	private IPanelFile? file;
 	private string fileSaid = "No file was picked yet.";
 
-	public WiderScreen(IPanelParts parts, string dataFolder)
+	public WiderScreen(IPanelParts parts, string dataFolder, WiderProvider? from = null)
 	{
 		this.parts = parts;
 		this.dataFolder = dataFolder;
+		this.from = from;
 		clock = new Timer(_ =>
 		{
 			if (!refresh || !onScreen)
@@ -151,6 +155,7 @@ public sealed class WiderScreen : IPanelScreen
 		Mark("holds", "A hold button"),
 		new("hold", PanelNodeKind.Hold) { Text = "Hold", Subtitle = heldAt == 0 ? "to count the time" : "held", Role = PanelRole.Positive, Size = PanelTextSize.Body },
 		Say("hold.said", $"Pressed {downs} times, let go {ups} times, held for {Held()} seconds."),
+		Say("hold.left", from?.Left ?? "A page that is closed while the button is held is told the let-go first. Open this page again to read how the last one ended."),
 		Mark("files", "A file"),
 		new("file", PanelNodeKind.Wrap)
 		{
@@ -324,7 +329,12 @@ public sealed class WiderScreen : IPanelScreen
 		fileSaid = written ? "Written back. " + await Facts(target, token) : "The file was not written.";
 	}
 
-	public void Dispose() => clock.Dispose();
+	public void Dispose()
+	{
+		clock.Dispose();
+		if (from is not null && downs > 0)
+			from.Left = $"The page before this one ended with {downs} presses and {ups} let-gos, and its last hold took {heldFor.ToString("0.0", CultureInfo.InvariantCulture)} seconds.";
+	}
 }
 
 public sealed class NoteScreen(IPanelParts parts) : IPanelScreen
