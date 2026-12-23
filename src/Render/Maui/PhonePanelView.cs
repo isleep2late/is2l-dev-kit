@@ -1294,7 +1294,11 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		secret.Box.Placeholder = !KeepsSecrets ? "This app cannot keep it." : held ? "Set. Type here to replace it." : node.Hint ?? "Not set";
 		secret.Forget.IsVisible = held;
 		Ui.Enable(secret.Forget, node.Enabled, null);
+#if ANDROID
+		SemanticProperties.SetDescription(secret, node.Text.Length > 0 ? node.Text : null);
+#else
 		SemanticProperties.SetDescription(secret.Box, node.Text.Length > 0 ? node.Text : null);
+#endif
 	}
 
 	protected override string? Take(View view)

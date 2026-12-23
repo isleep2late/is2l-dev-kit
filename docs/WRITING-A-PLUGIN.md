@@ -417,7 +417,8 @@ is one picture: when the picture changes, give it another key. An app built on t
 
 A secret never reaches the add-on. When it is kept or cleared, the screen gets a `Commit` act with the node's id,
 `On` saying whether it is set now, and no `Text`; `parts.HasSecret("name")` says the same at any time. The text is in
-no tree, no act and no log line. The app decides what a name stands for, where the text is kept and what may use it,
+no tree, no act and no log line, and a screen reader is given the name of the box and not what is typed in it. The
+app decides what a name stands for, where the text is kept and what may use it,
 through `PanelHead.Secrets`. This app keeps no text at all: it remembers until it closes that the name was set, so a
 panel can be tried out here. An app without a place for secrets shows the box disabled and says so.
 
