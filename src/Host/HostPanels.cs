@@ -53,6 +53,8 @@ public interface IPanelParts
 	void Close(string? result = null)
 	{
 	}
+
+	bool HasSecret(string name) => false;
 }
 
 public interface IPanelScreen : IDisposable
@@ -114,6 +116,7 @@ public enum PanelNodeKind
 	Table,
 	Panes,
 	Picture,
+	Secret,
 }
 
 public enum PanelInk

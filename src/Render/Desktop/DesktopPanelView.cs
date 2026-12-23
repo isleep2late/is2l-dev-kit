@@ -70,6 +70,7 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
 		drawer.Pictures = pictures = head.Pictures;
+		drawer.Secrets = head.Secrets;
 		if (pictures is not null)
 			pictures.Arrived += OnArrived;
 		AddHandler(PointerPressedEvent, (_, _) =>
@@ -114,14 +115,15 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Surface.Dispose();
 	}
 
-	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null, IPanelPictures? pictures = null) =>
+	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null, IPanelPictures? pictures = null, IPanelSecrets? secrets = null) =>
 		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work))
 		{
 			Port = port ?? (_ => null),
 			Has = has ?? (_ => false),
 			Log = log,
 			Pictures = pictures,
-			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log, pictures)),
+			Secrets = secrets,
+			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log, pictures, secrets)),
 		};
 
 	public static Task<string?> OpenWindow(Func<TopLevel?> top, PanelOpening opening, Func<Func<TopLevel?>, PanelHead> head)
@@ -348,6 +350,21 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		{
 			if (PanelTree.WheelTurnsPicker(IsDropDownOpen))
 				base.OnPointerWheelChanged(e);
+		}
+	}
+
+	private sealed class SecretBox : Grid
+	{
+		public readonly TextBox Box = new() { PasswordChar = '\u2022', IsUndoEnabled = false };
+		public readonly Button Forget = new() { Content = "Clear", Padding = new Thickness(8, 5), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center, Background = Fills[PanelRole.Plain] };
+
+		public SecretBox()
+		{
+			ColumnDefinitions = new ColumnDefinitions("*,Auto");
+			ColumnSpacing = 6;
+			SetColumn(Forget, 1);
+			Children.Add(Box);
+			Children.Add(Forget);
 		}
 	}
 
@@ -903,6 +920,26 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				return new ProgressBar { Minimum = 0, Maximum = 1, Height = 6 };
 			case PanelNodeKind.Picture:
 				return new PictureBox();
+			case PanelNodeKind.Secret:
+			{
+				var secret = new SecretBox();
+				secret.Box.LostFocus += (_, _) => Keep(id);
+				secret.Box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+				{
+					if (e.Key == Key.Enter)
+					{
+						Keep(id);
+						e.Handled = true;
+					}
+					else if (e.Key == Key.Escape && !string.IsNullOrEmpty(secret.Box.Text))
+					{
+						secret.Box.Text = "";
+						e.Handled = true;
+					}
+				}, RoutingStrategies.Tunnel);
+				secret.Forget.Click += (_, _) => Clear(id);
+				return secret;
+			}
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
@@ -990,6 +1027,9 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case PictureBox:
 				SetPicture(view, node, was);
 				break;
+			case SecretBox:
+				SetSecret(view, node, was);
+				break;
 			case ProgressBar bar:
 				bar.IsIndeterminate = node.Part is null;
 				bar.Value = Math.Clamp(node.Part ?? 0, 0, 1);
@@ -999,6 +1039,26 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				text.VerticalAlignment = VerticalAlignment.Center;
 				break;
 		}
+	}
+
+	protected override void Secret(Control view, PanelNode node, bool held)
+	{
+		if (view is not SecretBox secret)
+			return;
+		secret.Box.FontSize = secret.Forget.FontSize = Points(node.Size);
+		secret.Box.IsEnabled = KeepsSecrets;
+		secret.Box.PlaceholderText = !KeepsSecrets ? "This app cannot keep it." : held ? "Set. Type here to replace it." : node.Hint ?? "Not set";
+		secret.Forget.IsVisible = held;
+		Avalonia.Automation.AutomationProperties.SetName(secret.Box, node.Text);
+	}
+
+	protected override string? Take(Control view)
+	{
+		if (view is not SecretBox secret)
+			return null;
+		var text = secret.Box.Text;
+		secret.Box.Text = "";
+		return text;
 	}
 
 	protected override void Pictured(Control view, PanelNode node, byte[]? pixels, bool fresh)

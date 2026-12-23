@@ -56,6 +56,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
 		drawer.Pictures = pictures = head.Pictures;
+		drawer.Secrets = head.Secrets;
 		if (pictures is not null)
 			pictures.Arrived += OnArrived;
 		drawer.Down = () =>
@@ -368,6 +369,20 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			Said(act());
 			NextAction();
 		};
+	}
+
+	private sealed class SecretLine : Grid
+	{
+		public readonly Entry Box = new() { IsPassword = true, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false, TextColor = Ui.Text, BackgroundColor = Ui.Surface, PlaceholderColor = Ui.Muted };
+		public readonly Button Forget = Ui.Action("Clear");
+
+		public SecretLine()
+		{
+			ColumnSpacing = 6;
+			ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)];
+			this.Add(Box, 0);
+			this.Add(Forget, 1);
+		}
 	}
 
 	private sealed class PictureBox : Grid
@@ -853,6 +868,32 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				return new ProgressBar { ProgressColor = Ui.Accent };
 			case PanelNodeKind.Picture:
 				return new PictureBox();
+			case PanelNodeKind.Secret:
+			{
+				var secret = new SecretLine();
+				secret.Box.Completed += (_, _) =>
+				{
+					NextAction();
+					Keep(id);
+					NextAction();
+				};
+				secret.Box.Focused += (_, _) => writing = secret.Box;
+				secret.Box.Unfocused += (_, _) =>
+				{
+					if (writing == secret.Box)
+						writing = null;
+					Keep(id);
+				};
+				secret.Forget.Clicked += (_, _) =>
+				{
+					if (Setting)
+						return;
+					Begin(WholeTap);
+					Clear(id);
+					NextAction();
+				};
+				return secret;
+			}
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
@@ -957,6 +998,9 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case PictureBox:
 				SetPicture(view, node, was);
 				break;
+			case SecretLine:
+				SetSecret(view, node, was);
+				break;
 			case ProgressBar bar:
 				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);
 				break;
@@ -964,6 +1008,27 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				Write(label, node);
 				break;
 		}
+	}
+
+	protected override void Secret(View view, PanelNode node, bool held)
+	{
+		if (view is not SecretLine secret)
+			return;
+		secret.Box.FontSize = Points(node.Size);
+		secret.Box.IsEnabled = node.Enabled && KeepsSecrets;
+		secret.Box.Placeholder = !KeepsSecrets ? "This app cannot keep it." : held ? "Set. Type here to replace it." : node.Hint ?? "Not set";
+		secret.Forget.IsVisible = held;
+		Ui.Enable(secret.Forget, node.Enabled, null);
+		SemanticProperties.SetDescription(secret.Box, node.Text.Length > 0 ? node.Text : null);
+	}
+
+	protected override string? Take(View view)
+	{
+		if (view is not SecretLine secret)
+			return null;
+		var text = secret.Box.Text;
+		secret.Box.Text = "";
+		return text;
 	}
 
 	protected override void Pictured(View view, PanelNode node, byte[]? pixels, bool fresh)

@@ -13,7 +13,9 @@ do not change with the kit's version.
   Escape closes a panel's question like its close button does. A panel can show another of its surfaces in a window of
   its own, or a page on the phone, give it an argument and get a result back; the opened screen is asked before the user
   closes it. A screen is told when it comes on screen and when it leaves. A new kind, `Picture`, shows a picture that
-  the app supplies for a key, at once or later; here the key is a picture file of the add-on's own package.
+  the app supplies for a key, at once or later; here the key is a picture file of the add-on's own package. A new
+  kind, `Secret`, is a box for a password or a key: the app keeps what is typed, and the add-on learns only whether it
+  is set.
 - Described panels, `panel/1.1`, offered next to `panel/1`: entries for numbers, hex and addresses, several lines and
   changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
   and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels

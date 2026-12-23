@@ -21,6 +21,7 @@ internal static partial class PanelProof
 		public bool On;
 		public string Picture = "";
 		public int Painted;
+		public string Secret = "";
 	}
 
 	private sealed class FakeDrawer : PanelDrawer<FakeView>
@@ -42,11 +43,22 @@ internal static partial class PanelProof
 				SetPicker(view, node, was);
 			if (node.Kind == PanelNodeKind.Picture)
 				SetPicture(view, node, was);
+			if (node.Kind == PanelNodeKind.Secret)
+				SetSecret(view, node, was);
 			if (node.Kind == PanelNodeKind.Switch && Fires)
 				Said(new PanelAct(node.Id, PanelActKind.Toggle) { On = node.On });
 		}
 
 		protected override void Fill(FakeView view, PanelNode node) => (view.Items, view.Index, view.Filled) = (node.Choices, PanelTree.Chosen(node), view.Filled + 1);
+
+		protected override void Secret(FakeView view, PanelNode node, bool held) => view.Secret = !KeepsSecrets ? "no store" : held ? "set" : "not set";
+
+		protected override string? Take(FakeView view)
+		{
+			var text = view.Typed;
+			view.Typed = "";
+			return text;
+		}
 
 		protected override void Pictured(FakeView view, PanelNode node, byte[]? pixels, bool fresh)
 		{

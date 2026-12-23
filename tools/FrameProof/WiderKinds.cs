@@ -35,6 +35,119 @@ internal static partial class PanelProof
 		}
 	}
 
+	private sealed class Vault : IPanelSecrets
+	{
+		public readonly Dictionary<string, string> Held = new(StringComparer.Ordinal);
+		public bool Broken;
+
+		public bool Has(string name) => Held.ContainsKey(name);
+
+		public void Set(string name, string? text)
+		{
+			if (Broken)
+				throw new InvalidOperationException("the text was " + text);
+			if (string.IsNullOrEmpty(text))
+				Held.Remove(name);
+			else
+				Held[name] = text;
+		}
+	}
+
+	private static void Secrets(Action<bool, string> check)
+	{
+		const string word = "a-made-up-word-0451";
+		var line = "";
+		bool Hidden()
+		{
+			var vault = new Vault();
+			var log = new List<string>();
+			var acts = new List<string>();
+			IPanelParts? parts = null;
+			IReadOnlyList<PanelNode> View() =>
+			[
+				new PanelNode("key", PanelNodeKind.Secret) { Text = "Service key", Value = "service.key", Hint = "Paste the key" },
+				new PanelNode("bare", PanelNodeKind.Secret) { Text = "Other" },
+				new PanelNode("go", PanelNodeKind.Button) { Text = "Go" },
+				Text("state", parts?.HasSecret("service.key") == true ? "set" : "not set"),
+			];
+			var drawer = new FakeDrawer { Secrets = vault, Log = log.Add };
+			using var surface = PanelSurface.Of(new Provider((_, p) =>
+			{
+				parts = p;
+				return new Screen(View, a =>
+				{
+					acts.Add($"{a.Kind} {a.Id} {a.On} [{a.Text ?? "none"}]");
+					return Task.CompletedTask;
+				});
+			}), new PanelHead("desktop", new NoAsk(), work => work()) { Log = log.Add, Secrets = vault }, drawer.Draw);
+			drawer.Act = act => _ = surface.ActAsync(act, drawer.Action);
+			surface.DrawNow();
+			string State(string id) => drawer.ViewOf(id)!.Secret;
+			string Told() => PanelTree.Find(surface.Last, "state")!.Text;
+			var before = $"{State("key")}/{State("bare")}/{Told()}";
+			drawer.ViewOf("key")!.Typed = word;
+			drawer.NextAction();
+			drawer.Press("go");
+			var kept = $"{State("key")}/{Told()}/{vault.Held.GetValueOrDefault("service.key") == word}/{drawer.ViewOf("key")!.Typed.Length}";
+			drawer.ViewOf("bare")!.Typed = word;
+			drawer.Keep("bare");
+			var named = vault.Held.ContainsKey("bare") && !parts!.HasSecret("") && !parts.HasSecret("nothing");
+			drawer.Keep("key");
+			drawer.Clear("key");
+			var cleared = $"{State("key")}/{Told()}/{vault.Held.ContainsKey("service.key")}";
+			vault.Broken = true;
+			drawer.ViewOf("key")!.Typed = word;
+			drawer.Keep("key");
+			vault.Broken = false;
+			var broken = $"{State("key")}/{drawer.ViewOf("key")!.Typed.Length}";
+			vault.Held["service.key"] = word;
+			parts.Changed();
+			var outside = $"{State("key")}/{Told()}";
+			var bare = new FakeDrawer();
+			bare.Draw(View());
+			bare.ViewOf("key")!.Typed = word;
+			bare.Keep("key");
+			var without = $"{bare.ViewOf("key")!.Secret}/{bare.ViewOf("key")!.Typed.Length}";
+			var seen = acts.Concat(log).Append(PanelTree.Print(surface.Last)).Append(drawer.TypedIn("key") ?? "").Concat(PanelTree.Marks(surface.Last).Select(n => n.Text)).Concat(PanelTree.All(surface.Last).Select(n => n.Text + n.Value + n.Hint + n.Tip));
+			var leaks = seen.Count(s => s.Contains(word, StringComparison.Ordinal));
+			line = $"{before}; {kept}; {named}; {cleared}; {broken}; {outside}; {without}; {string.Join(", ", acts)}; {string.Join(" | ", log)}; the text is in {leaks} of what the add-on, the print and the log saw";
+			return before == "not set/not set/not set" && kept == "set/set/True/0" && named && cleared == "not set/not set/False" && broken == "not set/0" && outside == "set/set" && without == "no store/0"
+				&& string.Join(", ", acts) == "Commit key True [none], Press go False [none], Commit bare True [none], Commit key False [none]"
+				&& log.Count == 1 && log[0] == "the secret service.key could not be kept (InvalidOperationException)" && leaks == 0;
+		}
+		var hidden = Hidden();
+		var real = line;
+		check(hidden && !real.Contains(word, StringComparison.Ordinal) && !Planted("panel-secret-told", Hidden) && !Planted("panel-secret-logged", Hidden),
+			$"PN78 a secret is typed into a control of the app and kept by the app under a name: the add-on is told only that it is set or cleared and can ask whether it is set; the text is in no act, no tree, no print, no landmark and no log line, also when keeping it fails, and an app that keeps no secrets says so ({real}) (plants: the act carries the text; the text is logged; the check fails each time)");
+
+		bool Ordered()
+		{
+			var vault = new Vault();
+			var desk = new Desk(() => [new PanelNode("key", PanelNodeKind.Secret) { Text = "Key" }, new PanelNode("go", PanelNodeKind.Button) { Text = "Go" }, new PanelNode("slow", PanelNodeKind.Button) { Text = "Slow" }]);
+			desk.Drawer.Secrets = vault;
+			var gate = desk.Slow("slow");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("slow");
+			desk.Drawer.NextAction();
+			desk.Drawer.ViewOf("key")!.Typed = word;
+			desk.Drawer.Keep("key");
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("go");
+			var during = $"{desk.Said}/{vault.Held.ContainsKey("key")}";
+			gate.SetResult();
+			var after = desk.Said;
+			desk.Drawer.NextAction();
+			desk.Drawer.ViewOf("key")!.Typed = word + "2";
+			desk.Drawer.Press("go");
+			var both = desk.Said;
+			line = $"{during}; {after}; {both}";
+			return during == "slow/True" && after == "slow, key" && both == "slow, key, key, go";
+		}
+		var ordered = Ordered();
+		real = line;
+		check(ordered && !Planted("panel-secret-told", Ordered), $"PN79 that a secret was set is told like committed text: while another act runs it waits and is told afterwards, a press made meanwhile is dropped as before, and a press that follows the typing in the same action comes after it ({real}) (plant: the act carries the text, and the check fails)");
+	}
+
 	private static PanelNode Pic(string id, string key, double width = 0, double height = 0) => new(id, PanelNodeKind.Picture) { Text = "alt " + id, Value = key, Width = width, Height = height };
 
 	private static void Pictures(Action<bool, string> check)

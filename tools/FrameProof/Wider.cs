@@ -96,6 +96,7 @@ internal static partial class PanelProof
 
 		Opening(check);
 		Pictures(check);
+		Secrets(check);
 	}
 
 	private static void Opening(Action<bool, string> check)

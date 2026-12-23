@@ -314,6 +314,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	private long leftAt = long.MinValue / 2;
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, (string Key, byte[]? Pixels)> pictured = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, (string Name, bool Held)> secret = new(StringComparer.Ordinal);
 	private int setting;
 
 	public Action<PanelAct>? Act { get; set; }
@@ -405,6 +406,91 @@ public abstract class PanelDrawer<TView> where TView : class
 			pictured[id] = (key, pixels);
 			Changes++;
 			Pictured(held.View, held.Node, pixels, true);
+		}
+	}
+
+	protected virtual void Secret(TView view, PanelNode node, bool held)
+	{
+	}
+
+	protected virtual string? Take(TView view) => null;
+
+	public IPanelSecrets? Secrets { get; set; }
+
+	public bool KeepsSecrets => Secrets is not null;
+
+	protected void SetSecret(TView view, PanelNode node, PanelNode? was)
+	{
+		var name = PanelSecrets.NameOf(node);
+		var held = PanelSecrets.Has(Secrets, name, Log);
+		secret[node.Id] = (name, held);
+		Secret(view, node, held);
+	}
+
+	public void Keep(string id)
+	{
+		if (Setting || !secret.ContainsKey(id) || ViewOf(id) is not { } view || Take(view) is not { Length: > 0 } text)
+			return;
+		Kept(id, text);
+	}
+
+	public void Clear(string id)
+	{
+		if (Setting || !secret.ContainsKey(id))
+			return;
+		if (ViewOf(id) is { } view)
+			Take(view);
+		Kept(id, null);
+	}
+
+	private void Kept(string id, string? text)
+	{
+		var name = secret[id].Name;
+		if (Secrets is not { } store)
+			return;
+		try
+		{
+			store.Set(name, text);
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"the secret {name} could not be {(text is null ? "cleared" : "kept")} ({ex.GetType().Name})");
+			return;
+		}
+		if (PluginHost2.ProofPlant == "panel-secret-logged")
+			Log?.Invoke($"the secret {name} is {text}");
+		var held = PanelSecrets.Has(store, name, Log);
+		secret[id] = (name, held);
+		if (byId.TryGetValue(id, out var now))
+		{
+			setting++;
+			try
+			{
+				Secret(now.View, now.Node, held);
+			}
+			finally
+			{
+				setting--;
+			}
+		}
+		Said(new PanelAct(id, PanelActKind.Commit) { On = held, Text = PluginHost2.ProofPlant == "panel-secret-told" ? text : null });
+	}
+
+	private void KeepAll()
+	{
+		foreach (var id in secret.Keys.ToList())
+			Keep(id);
+	}
+
+	private void Seen()
+	{
+		foreach (var (id, was) in secret.ToList())
+		{
+			if (!byId.TryGetValue(id, out var now) || PanelSecrets.Has(Secrets, was.Name, Log) is var held && held == was.Held)
+				continue;
+			secret[id] = (was.Name, held);
+			Changes++;
+			Secret(now.View, now.Node, held);
 		}
 	}
 
@@ -663,7 +749,10 @@ public abstract class PanelDrawer<TView> where TView : class
 		if (Setting && PluginHost2.ProofPlant != "panel-self-firing")
 			return;
 		if (!PanelTree.Typed(act.Kind) && PluginHost2.ProofPlant != "panel-entry-late")
+		{
 			CommitAll();
+			KeepAll();
+		}
 		Touch(act.Id);
 		Act?.Invoke(act);
 	}
@@ -676,6 +765,7 @@ public abstract class PanelDrawer<TView> where TView : class
 			if (PluginHost2.ProofPlant == "panel-rebuild-all")
 				Update(null, null, roots, [], 1);
 			Update(null, null, roots, tree, 1);
+			Seen();
 		}
 		finally
 		{
@@ -757,6 +847,7 @@ public abstract class PanelDrawer<TView> where TView : class
 			typing.Remove(held.Node.Id);
 			picking.Remove(held.Node.Id);
 			pictured.Remove(held.Node.Id);
+			secret.Remove(held.Node.Id);
 		}
 		foreach (var child in held.Children)
 			Forget(child);
