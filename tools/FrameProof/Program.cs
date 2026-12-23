@@ -55,6 +55,7 @@ public static class Program
 			Favourites(Path.Combine(root, "favourites"));
 			Order(Path.Combine(root, "order"));
 			Replacements(Path.Combine(root, "replacements"));
+			Placement(Path.Combine(root, "placement"));
 			Loader(Path.Combine(root, "loader"), example);
 			Hex(Path.Combine(root, "hex"));
 			Documents(Path.Combine(root, "documents"));
@@ -68,6 +69,7 @@ public static class Program
 			Seeds(Path.Combine(root, "seeds"));
 			HostContractSection(Path.Combine(root, "hostcontract"), probe);
 			HostLimits(Path.Combine(root, "limits"), probe);
+			PanelProof.Run(Check);
 		}
 		catch (Exception ex)
 		{
@@ -538,6 +540,189 @@ public static class Program
 			BuiltinPlugins.UseForTests(null);
 		}
 		Check(PluginParts.PartAssemblies.Count == 0 && BuiltinPlugins.All.Count == FrameBuiltins.Rows.Count && BuiltinPlugins.All.All(p => p.Core || p.Kind == PluginKind.Panel), "R7 the Dev Kit itself ships no replaceable part and no content row");
+	}
+
+	private static void Placement(string root)
+	{
+		using var release = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+		PluginSeeds.ProofReleaseKey = PluginSignature.KeyId(release.ExportSubjectPublicKeyInfo());
+		var fake = new[] { ("Fake.dll", Encoding.UTF8.GetBytes("not an assembly")) };
+		byte[] PanelPkg(string id, string version, ECDsa? key, string extra)
+		{
+			var text = Manifest(id, version, "panel", fake, ",\"assembly\":\"Fake.dll\"" + extra);
+			return Package(text, SignedFiles(text, fake, key));
+		}
+		const string H = FrameBuiltins.HexPanel, Fi = FrameBuiltins.FilesPanel, Re = FrameBuiltins.RePanel, Me = FrameBuiltins.MemoryPanel, Sc = FrameBuiltins.ScriptsPanel;
+		const string Mine = "my.memory-next", Near = "my.near", Plain = "my.plain", Seed = "example.memory-seed";
+		var n = 0;
+		(PluginStore Store, PluginRegistry Reg) Fresh()
+		{
+			PluginSeeds.UseForTests(null);
+			var store = new PluginStore(Path.Combine(root, "p" + ++n));
+			File.WriteAllText(Path.Combine(store.Root, PluginSignature.TrustFile), "Release " + Convert.ToBase64String(release.ExportSubjectPublicKeyInfo()) + "\n");
+			return (store, new PluginRegistry(store, Desktop));
+		}
+		LoadedPanel mem = Panel(Mine, "main", "Memory next"), near = Panel(Near, "main", "Near"), plain = Panel(Plain, "main", "Plain");
+		LoadedPanel[] panels = [mem, near, plain];
+		List<string> Keys(PluginRegistry reg, IReadOnlyList<LoadedPanel> list) => reg.ArrangedRows(FramePanelRows.Rows(reg, list)).Select(r => r.Key).ToList();
+		List<string> ShownKeys(PluginRegistry reg, IReadOnlyList<LoadedPanel> list) => FramePanelRows.Arranged(reg, list).Where(p => FramePanelRows.Shown(reg, p)).Select(p => p.Key).ToList();
+		try
+		{
+			var naturalLine = "";
+			bool TakesPlace()
+			{
+				var (store, reg) = Fresh();
+				var put = Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				Add(store, Data(Plain, "1.0.0"));
+				reg.Reload();
+				var list = new[] { mem, plain };
+				var natural = FramePanelRows.Natural(reg, list);
+				var taken = natural.FirstOrDefault(p => p.Key == Me);
+				var keys = ShownKeys(reg, list);
+				naturalLine = string.Join(",", keys);
+				return put.Ok && keys.SequenceEqual([H, Fi, Re, Me, Sc, Plain + ":main"]) && taken is { Added.PluginId: Mine, PluginId: FrameBuiltins.MemoryId, Seat.Takes.Id: FrameBuiltins.MemoryId }
+					&& natural.Count(p => p.Key == Me) == 1 && !natural.Any(p => p.Key == Mine + ":main");
+			}
+			var takesOk = TakesPlace();
+			var takesLine = naturalLine;
+			Check(takesOk && !Planted("place-no-take", TakesPlace),
+				$"PL1 a panel plug-in that replaces a built-in row takes that row's place under the row's own key, with nothing left behind at the end ({takesLine}) (plant: the replacement is put at the end as before, and the check fails)");
+
+			var orderLine = "";
+			bool KeepsOrder()
+			{
+				var (store, reg) = Fresh();
+				reg.MoveRow(FramePanelRows.Rows(reg, []), Me, OrderStep.Top);
+				var saved = reg.Order.ToList();
+				Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				reg.Reload();
+				var keys = ShownKeys(reg, [mem]);
+				var moved = reg.MoveRow(FramePanelRows.Rows(reg, [mem]), Me, OrderStep.Down);
+				var after = ShownKeys(reg, [mem]);
+				orderLine = $"saved {string.Join(",", saved)}; with the replacement {string.Join(",", keys)}; {moved} {string.Join(",", after)}";
+				return saved.Count > 0 && keys.SequenceEqual([Me, H, Fi, Re, Sc]) && after.SequenceEqual([H, Me, Fi, Re, Sc]) && reg.Order.All(k => !k.Contains(':'));
+			}
+			var orderOk = KeepsOrder();
+			var orderLineReal = orderLine;
+			Check(orderOk && !Planted("place-no-take", KeepsOrder),
+				$"PL2 the order the user saved for the built-in row carries over to its replacement, and moving the replacement keeps saving the row's key ({orderLineReal}) (plant: the replacement is put at the end, and the check fails)");
+
+			var starLine = "";
+			bool KeepsStar()
+			{
+				var (store, reg) = Fresh();
+				var starred = reg.SetFavourite(FrameBuiltins.MemoryId, true);
+				Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				reg.Reload();
+				var keys = ShownKeys(reg, [mem]);
+				starLine = $"{starred} {string.Join(",", keys)}";
+				return reg.IsFavourite(FrameBuiltins.MemoryId) && keys.SequenceEqual([Me, H, Fi, Re, Sc]);
+			}
+			var starOk = KeepsStar();
+			var starLineReal = starLine;
+			Check(starOk && !Planted("place-no-star", KeepsStar),
+				$"PL3 a star on the built-in row stays on its replacement, which leads with the favourites ({starLineReal}) (plant: the star is looked up under the replacement's own id, and the check fails)");
+
+			var hideLine = "";
+			bool KeepsHidden()
+			{
+				var (store, reg) = Fresh();
+				Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				reg.Reload();
+				var hid = reg.SetShown(FrameBuiltins.MemoryId, false);
+				var keys = ShownKeys(reg, [mem]);
+				var active = reg.Active(PluginKind.Panel).Select(p => p.Manifest.Id).ToList();
+				hideLine = $"{hid} {string.Join(",", keys)}";
+				return !keys.Contains(Me) && keys.SequenceEqual([H, Fi, Re, Sc]) && !active.Contains(Mine);
+			}
+			var hideOk = KeepsHidden();
+			var hideLineReal = hideLine;
+			Check(hideOk && !Planted("place-hidden-shows", KeepsHidden),
+				$"PL4 hiding the built-in row hides its replacement too, and the replacement is not loaded while the row is hidden ({hideLineReal}) (plant: the hidden row's replacement is still shown, and the check fails)");
+
+			var wantLine = "";
+			bool StatesPlace()
+			{
+				var (store, reg) = Fresh();
+				reg.MoveRow(FramePanelRows.Rows(reg, []), Sc, OrderStep.Top);
+				var saved = reg.Order.ToList();
+				var put = Add(store, Data(Near, "1.0.0", ",\"extensions\":{\"" + PanelPlacement.ExtensionKey + "\":{\"after\":\"" + FrameBuiltins.FilesId + "\"}}"));
+				Add(store, Data(Plain, "1.0.0"));
+				Add(store, Data("my.nowhere", "1.0.0", ",\"extensions\":{\"" + PanelPlacement.ExtensionKey + "\":{\"after\":\"no.such-row\"}}"));
+				reg.Reload();
+				LoadedPanel[] list = [near, plain, Panel("my.nowhere", "main", "Nowhere")];
+				var natural = FramePanelRows.Natural(reg, list).Select(p => p.Key).ToList();
+				var shown = ShownKeys(reg, list);
+				wantLine = $"natural {string.Join(",", natural)}; under the saved order {string.Join(",", saved)}: {string.Join(",", shown)}";
+				return put.Ok && natural.SequenceEqual([H, Fi, Near + ":main", Re, Me, Sc, Plain + ":main", "my.nowhere:main"])
+					&& shown.SequenceEqual([Sc, H, Fi, Near + ":main", Re, Me, Plain + ":main", "my.nowhere:main"]);
+			}
+			var wantOk = StatesPlace();
+			var wantLineReal = wantLine;
+			Check(wantOk && !Planted("place-ignore-wanted", StatesPlace),
+				$"PL5 a new panel can say where it wants to sit with extensions.{PanelPlacement.ExtensionKey} (after a row id); it sits there under an order the user saved before it came, and an unknown row puts it at the end ({wantLineReal}) (plant: the place is ignored, and the check fails)");
+
+			var caps = PluginHost2.Capabilities(Desktop, true);
+			var phone = PluginHost2.Capabilities(PluginApi.HeadAndroid, true);
+			var (asks, _) = PluginManifest.Parse(Manifest("my.place-only", "1.0.0", "data", NoteFiles, ",\"extensions\":{\"" + PanelPlacement.ExtensionKey + "\":{\"after\":\"files\"}}"));
+			var (bare, _) = PluginManifest.Parse(Manifest("my.place-only", "1.0.0", "data", NoteFiles));
+			var oldHost = Planted("place-ignore-wanted", () =>
+			{
+				var (store, reg) = Fresh();
+				var put = Add(store, Data(Near, "1.0.0", ",\"extensions\":{\"" + PanelPlacement.ExtensionKey + "\":{\"after\":\"" + FrameBuiltins.FilesId + "\"}}"));
+				reg.Reload();
+				return put.Ok && ShownKeys(reg, [near]).SequenceEqual([H, Fi, Re, Me, Sc, Near + ":main"]);
+			});
+			Check(caps.Has(PanelPlacement.Capability) && caps.Has(Caps.View) && caps.VersionOf("view") == Caps.View && phone.Has(PanelPlacement.Capability)
+				&& asks is { Requires.Count: 0, Kind: PluginKind.Data } && bare is not null && asks.Id == bare.Id && asks.Permissions.Count == bare.Permissions.Count && oldHost
+				&& PanelPlacement.Wanted(asks) is { After: "files" } && PanelPlacement.Wanted(bare) is null,
+				$"PL6 view/1.1 is offered on desktop and phone beside view/1 (which stays the version reported for view); the place is an extensions key, so a package that states one needs no new capability, and a host that ignores the key installs it and puts the panel at the end ({string.Join(",", caps.Offered.Where(c => c.StartsWith("view", StringComparison.Ordinal)))})");
+
+			var userLine = "";
+			bool UserKeeps()
+			{
+				var (store, reg) = Fresh();
+				var user = Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				var seeded = PluginSeeds.Seed(store, [new BundledAddon(Seed + "-2.0.0" + PluginStore.Extension, PanelPkg(Seed, "2.0.0", release, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""))]);
+				reg.Reload();
+				var natural = FramePanelRows.Natural(reg, [mem, Panel(Seed, "main", "Seeded memory")]);
+				var taken = natural.Where(p => p.Key == Me).ToList();
+				var active = reg.Active(PluginKind.Panel).Select(p => p.Manifest.Id).ToList();
+				userLine = $"{string.Join(" | ", seeded)}; {Me} is taken by {string.Join(",", taken.Select(t => t.Added?.PluginId))}; active {string.Join(",", active)}";
+				return user.Ok && store.Newest().Any(p => p.Manifest.Id == Seed && p.Seeded) && taken.Count == 1 && taken[0].Added?.PluginId == Mine && active.Contains(Mine) && !active.Contains(Seed);
+			}
+			var userOk = UserKeeps();
+			var userLineReal = userLine;
+			Check(userOk && !Planted("seed-outranks-user", UserKeeps),
+				$"PL7 D13: when the user installed their own replacement of a row and a signed bundled add-on replaces the same row, the user's replacement keeps running and takes the row's place ({userLineReal}) (plant: the seed outranks the user's, and the check fails)");
+
+			var drawnLine = "";
+			bool HostDrawn()
+			{
+				var (store, reg) = Fresh();
+				var put = Add(store, PanelPkg(Mine, "1.0.0", null, ",\"replaces\":\"" + FrameBuiltins.MemoryId + "\""));
+				reg.Reload();
+				string Summary() => reg.Rows().First(r => r.Id == FrameBuiltins.MemoryId).Summary;
+				var before = Summary();
+				var slot = PluginSlots.Define<object>("proof.host-drawn", SlotTrust.Trusted);
+				using (PluginSlots.Fill(new SlotOwner(Mine, "Memory next", "1.0.0", true, false, false, []), slot.Name, new object()))
+				{
+					var after = Summary();
+					var offered = reg.IsBuiltinOffered(FrameBuiltins.MemoryId) && !reg.ReplacedOut(BuiltinPlugins.Find(FrameBuiltins.MemoryId)!);
+					drawnLine = $"before the fill: {(before.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) ? "restart note" : "no note")}; filling {slot.Name}: {(after.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) ? "restart note" : "no note")}; the built-in row is {(offered ? "still drawn" : "replaced out")}";
+					return put.Ok && before.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) && !after.Contains(PluginRegistry.PanelNotYetLive, StringComparison.Ordinal) && offered;
+				}
+			}
+			var drawnOk = HostDrawn();
+			var drawnLineReal = drawnLine;
+			Check(drawnOk && !Planted("host-drawn-not-live", HostDrawn),
+				$"PL8 a replacement of a panel row that registers no panel of its own but fills a host slot is drawn by the host in the row's own panel: the row stays offered and is not told to wait for a restart ({drawnLineReal}) (plant: the fill is not seen, the row says the built-in panel stays until a restart, and the check fails)");
+		}
+		finally
+		{
+			PluginSeeds.UseForTests(null);
+			PluginSeeds.ProofReleaseKey = null;
+		}
 	}
 
 	private static void Loader(string root, string? example)

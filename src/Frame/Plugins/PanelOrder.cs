@@ -13,7 +13,10 @@ public enum OrderStep
 	Bottom,
 }
 
-public sealed record OrderRow(string Key, string? PluginId, bool Shown, string Title);
+public sealed record OrderRow(string Key, string? PluginId, bool Shown, string Title)
+{
+	public bool Placed { get; init; }
+}
 
 public sealed record OrderResult(bool Ok, IReadOnlyList<string> Order, IReadOnlyList<string> Favourites, string Message);
 
@@ -100,7 +103,7 @@ public static class PanelOrder
 		}
 	}
 
-	public static IReadOnlyList<T> Arrange<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, IReadOnlyList<string> saved)
+	public static IReadOnlyList<T> Arrange<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, IReadOnlyList<string> saved, Func<T, bool>? placed = null)
 	{
 		if (saved.Count == 0)
 			return natural;
@@ -111,6 +114,7 @@ public static class PanelOrder
 				rank[k] = rank.Count;
 		}
 		var keys = natural.Select(keyOf).ToList();
+		bool Later(int i) => AddedLater(keys[i]!) && !(placed?.Invoke(natural[i]) ?? false);
 		if (!keys.Any(k => k is not null && rank.ContainsKey(k)))
 			return natural;
 		var slots = Enumerable.Range(0, natural.Count).Where(i => keys[i] is not null).ToList();
@@ -120,13 +124,13 @@ public static class PanelOrder
 		{
 			if (rank.ContainsKey(keys[i]!))
 				before = i;
-			else if (!AddedLater(keys[i]!))
+			else if (!Later(i))
 			{
 				filled.Insert(before < 0 ? 0 : filled.IndexOf(before) + 1, i);
 				before = i;
 			}
 		}
-		filled.AddRange(slots.Where(i => !rank.ContainsKey(keys[i]!) && AddedLater(keys[i]!)));
+		filled.AddRange(slots.Where(i => !rank.ContainsKey(keys[i]!) && Later(i)));
 		var result = natural.ToList();
 		var same = true;
 		for (var n = 0; n < slots.Count; n++)
@@ -137,9 +141,9 @@ public static class PanelOrder
 		return same ? natural : result;
 	}
 
-	public static IReadOnlyList<T> Apply<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, Func<T, string?> pluginOf, IReadOnlyList<string> saved, IReadOnlyList<string> favourites)
+	public static IReadOnlyList<T> Apply<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, Func<T, string?> pluginOf, IReadOnlyList<string> saved, IReadOnlyList<string> favourites, Func<T, bool>? placed = null)
 	{
-		var arranged = Arrange(natural, keyOf, saved);
+		var arranged = Arrange(natural, keyOf, saved, placed);
 		return favourites.Count == 0 ? arranged : PluginFavourites.Order(arranged, pluginOf, favourites);
 	}
 
@@ -153,7 +157,7 @@ public static class PanelOrder
 		saved.Any(gone) ? saved.Where(k => !gone(k)).ToList() : saved;
 
 	public static IReadOnlyList<OrderRow> Shown(IReadOnlyList<OrderRow> natural, IReadOnlyList<string> saved, IReadOnlyList<string> favourites) =>
-		Apply(Distinct(natural), r => r.Key, r => r.PluginId, saved, favourites);
+		Apply(Distinct(natural), r => r.Key, r => r.PluginId, saved, favourites, r => r.Placed);
 
 	public static string NotFavourite(string title) => $"{title} is not a favourite, so it stays below the favourites. Star it to move it up there.";
 
@@ -176,7 +180,7 @@ public static class PanelOrder
 	public static OrderResult Move(IReadOnlyList<OrderRow> natural, IReadOnlyList<string> saved, IReadOnlyList<string> favourites, string key, OrderStep step)
 	{
 		var rows = Distinct(natural);
-		var arranged = Arrange(rows, r => r.Key, saved).ToList();
+		var arranged = Arrange(rows, r => r.Key, saved, r => r.Placed).ToList();
 		var shownOrder = favourites.Count == 0 ? arranged : PluginFavourites.Order(arranged, r => r.PluginId, favourites);
 		var row = rows.FirstOrDefault(r => Same(r.Key, key));
 		if (row is null)
@@ -227,7 +231,7 @@ public static class PanelOrder
 	public static OrderResult MoveBefore(IReadOnlyList<OrderRow> natural, IReadOnlyList<string> saved, IReadOnlyList<string> favourites, string key, string? beforeKey)
 	{
 		var rows = Distinct(natural);
-		var arranged = Arrange(rows, r => r.Key, saved).ToList();
+		var arranged = Arrange(rows, r => r.Key, saved, r => r.Placed).ToList();
 		var shownOrder = (favourites.Count == 0 ? arranged : PluginFavourites.Order(arranged, r => r.PluginId, favourites)).ToList();
 		var row = rows.FirstOrDefault(r => Same(r.Key, key));
 		if (row is null)
@@ -425,8 +429,8 @@ public sealed partial class PluginRegistry
 {
 	public IReadOnlyList<string> Order => state.Order;
 
-	public IReadOnlyList<T> Arranged<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, Func<T, string?> pluginOf) =>
-		PanelOrder.Apply(natural, keyOf, pluginOf, state.Order, state.Favourites);
+	public IReadOnlyList<T> Arranged<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, Func<T, string?> pluginOf, Func<T, bool>? placed = null) =>
+		PanelOrder.Apply(natural, keyOf, pluginOf, state.Order, state.Favourites, placed);
 
 	public IReadOnlyList<T> ArrangedPlaced<T>(IReadOnlyList<T> natural, Func<T, string?> keyOf, Func<T, string?> pluginOf, int at) where T : class =>
 		PanelOrder.ApplyPlaced(natural, keyOf, pluginOf, state.Order, state.Favourites, at);

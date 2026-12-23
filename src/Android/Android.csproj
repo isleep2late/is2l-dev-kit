@@ -60,6 +60,7 @@
 	<ItemGroup>
 		<Compile Include="..\Frame\**\*.cs" LinkBase="Frame" />
 		<Compile Include="..\Views\**\*.cs" LinkBase="Views" />
+		<Compile Include="..\Render\Maui\**\*.cs" LinkBase="Render" />
 		<MauiIcon Include="..\Desktop\Assets\icon.png" Link="icon.png" ForegroundScale="0.6" Color="#111A2C" />
 		<MauiSplashScreen Include="..\Desktop\Assets\icon.png" Link="splash.png" Color="#111A2C" BaseSize="128,128" />
 	</ItemGroup>

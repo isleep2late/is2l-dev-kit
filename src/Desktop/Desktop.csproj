@@ -31,6 +31,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Frame\**\*.cs" LinkBase="Frame" />
+		<Compile Include="..\Render\Desktop\**\*.cs" LinkBase="Render" />
 		<AvaloniaResource Include="Assets\**" Exclude="Assets\icon.icns" />
 	</ItemGroup>
 

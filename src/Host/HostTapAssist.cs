@@ -30,7 +30,7 @@ public sealed record HostTapDialog(int X0, int Y0, int X1, int Y1, int Paper, IR
 
 public sealed record HostTap(double X, double Y, int Width, int Height)
 {
-	public bool ThreeDs { get; init; }
+	public bool WidePicture { get; init; }
 
 	public bool Single { get; init; }
 

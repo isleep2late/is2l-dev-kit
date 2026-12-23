@@ -4,6 +4,20 @@ The IS2L Dev Kit's own version is the one in the README title. The frame version
 `Directory.Build.props`, 1.0.6) and the plug-in API version (`PluginApi.Version`, 2) are the shared format's numbers and
 do not change with the kit's version.
 
+## Unreleased
+
+- Described panels, `panel/1.1`, offered next to `panel/1`: entries for numbers, hex and addresses, several lines and
+  changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
+  and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels
+  written for `panel/1` are drawn as before, except for the changes below.
+- Described panels: a button pressed straight after typing is no longer lost while the typed text is being committed,
+  or while the add-on is still being told a live change; the guide says which presses arrive and which are dropped;
+  the mouse wheel over a closed picker scrolls the panel instead of changing the choice; an open picker is not filled
+  again; long button texts wrap; a disabled group disables what is inside it on Android too, and there selectable text
+  can be selected.
+- Described panels: a tree that holds itself or is more than 32 levels deep is refused with one line, as one that uses
+  an id twice is.
+
 ## 0.0.5-beta (2026-12-17)
 
 0.0.5-beta is a pre-release. Version 1.0.0 is reserved for the finished kit, which will also carry the newer

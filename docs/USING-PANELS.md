@@ -99,7 +99,13 @@ the rows it shows what could not be loaded and the loader's lines (what each plu
   them; the window says so. Among the favourites, moving a panel past a panel of another starred plug-in moves the
   whole plug-in (the star order changes); moving it past a panel of its own plug-in moves only that panel.
 - A hidden panel keeps its place: steps jump over it, and it is where it was when it is shown again.
-- A panel of a plug-in added later goes to the end.
+- A panel of a plug-in added later goes to the end, unless its plug-in says where it wants to sit (see below).
+- A plug-in that replaces a built-in tool takes that tool's place: its panel stands where the tool stood, under the
+  tool's own key, so the order you saved, the tool's star and the tool's hidden state carry over to it. Hiding the
+  tool's row hides the replacement. If you installed your own replacement of a tool and the app also brings one, yours
+  keeps running.
+- A new panel whose plug-in names a row in `extensions."view.place".after` sits right after that row, also under an
+  order you saved before it came. A row that does not exist puts it at the end.
 - Removing a plug-in forgets its panels' places; updating it keeps them.
 
 ## Reset the order

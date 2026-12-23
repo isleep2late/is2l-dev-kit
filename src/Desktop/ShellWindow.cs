@@ -259,7 +259,8 @@ public sealed class ShellWindow : Window, IFrameShell
 
 	private TabItem TabFor(FramePanel panel)
 	{
-		if (tabOf.TryGetValue(panel.Key, out var have))
+		var cacheKey = (panel.Added is null ? "" : "+") + panel.Key;
+		if (tabOf.TryGetValue(cacheKey, out var have))
 			return have;
 		var tab = new TabItem { Tag = panel.Key };
 		if (panel.Added is { } added)
@@ -272,15 +273,18 @@ public sealed class ShellWindow : Window, IFrameShell
 			tab.Header = panel.Title;
 			tab.Content = BuiltinContent(panel);
 		}
-		tabOf[panel.Key] = tab;
+		tabOf[cacheKey] = tab;
 		return tab;
 	}
 
-	private static Control Build(LoadedPanel panel)
+	private Control Build(LoadedPanel panel)
 	{
 		try
 		{
-			return panel.Spec.Create() as Control ?? Problem($"{panel.PluginName}: the panel is not a desktop control.");
+			var made = panel.Spec.Create();
+			if (made is Is2l.Host.IPanelProvider described)
+				return new Isleep2late.Render.DesktopPanelView(described, Isleep2late.Render.DesktopPanelView.HeadFor(() => this, Say, log: line => Say($"{panel.PluginName}: {line}"))) { Margin = new Thickness(16) };
+			return made as Control ?? Problem($"{panel.PluginName}: the panel is not a desktop control.");
 		}
 		catch (Exception ex)
 		{

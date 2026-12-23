@@ -47,7 +47,8 @@ What is in the box:
 - a document layer: byte sources, a piece-table buffer with undo, annotations, a file-type registry, containers;
 - the plug-in SDK (`build/Isleep2late.Plugins.Sdk`), the native headers (`native/include`), the frozen specs
   (`docs/plugin-api`), the package and signing tool (`tools/plugins/pack.py`);
-- three example plug-ins: C# (`plugins/examples/hello-panel`), Visual Basic (`docs/examples/hello-vb`) and a
+- four example plug-ins: C# (`plugins/examples/hello-panel`), a panel the app draws itself
+  (`plugins/examples/described-panel`), Visual Basic (`docs/examples/hello-vb`) and a
   code-free script package (`plugins/examples/hello-scripts`).
 
 What it is not: it is not a sandbox (a plug-in runs with the app's own rights, read

@@ -15,7 +15,7 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
                                                    needs the .NET maui workload and the Xcode version the .NET iOS pack names: set DEVELOPER_DIR)
        ./build.sh ios                              on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
                                                    installed until it is signed; same needs as ios-sim)
-       ./build.sh example                          build the hello-panel and host-probe examples, pack them and the hello-scripts example to artifacts/plugins
+       ./build.sh example                          build the hello-panel, host-probe and described-panel examples, pack them and the hello-scripts example to artifacts/plugins
        ./build.sh sleigh [<target>]                build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
                                                    default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
@@ -61,6 +61,12 @@ pack_example() {
 	mkdir -p "$probe"
 	cp "$ROOT/plugins/examples/host-probe/bin/Release/net10.0/HostProbe.dll" "$ROOT/plugins/examples/host-probe/plugin.json" "$probe/"
 	python3 "$ROOT/tools/plugins/pack.py" "$probe" "$ROOT/artifacts/plugins/"
+	local described="$ROOT/artifacts/plugins/described-panel"
+	dotnet build "$ROOT/plugins/examples/described-panel/DescribedPanel.csproj" -c Release
+	rm -rf "$described"
+	mkdir -p "$described"
+	cp "$ROOT/plugins/examples/described-panel/bin/Release/net10.0/DescribedPanel.dll" "$ROOT/plugins/examples/described-panel/plugin.json" "$described/"
+	python3 "$ROOT/tools/plugins/pack.py" "$described" "$ROOT/artifacts/plugins/"
 }
 
 sleigh_target() {

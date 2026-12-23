@@ -188,6 +188,157 @@ caught and can end the process.
 You do not write the `files` list; the pack tool does. Every field is described in
 [PACKAGE-FORMAT.md](PACKAGE-FORMAT.md).
 
+### Where the panel sits
+
+A panel that `replaces` a built-in tool takes that tool's place (its tab, its place in the order, its star and its
+hidden state). A new panel can say where it wants to sit, after a row given by its id:
+
+```json
+"extensions": { "view.place": { "after": "files" } }
+```
+
+Hosts that offer `view/1.1` read this key; older hosts ignore it and put the panel at the end, so do not list
+`view/1.1` in `requires` only for this. A plug-in can check `context.Has("view/1.1")` to know whether its place was
+honoured.
+
+### A panel the app draws for you
+
+`PanelSpec.Create` may return an `Is2l.Host.IPanelProvider` instead of a toolkit view. The panel then describes
+itself as a list of `PanelNode` records and each head draws them with its own controls, so one assembly serves the
+desktop and the phone. The manifest asks for the `panel/1` capability next to `host/1`.
+
+- `Open("panel", parts)` returns an `IPanelScreen`; return null for a surface name you do not draw.
+- `View()` returns the whole tree. Every node has an id that is unique in the tree and stays the same between calls;
+  the host changes only what differs, so focus and half-typed text survive a redraw.
+- The host copies every list of the tree (`Children`, `Choices`, `Rows`, `Cells`, `Columns`) when `View()` returns. You may
+  keep one list and change it in place between two calls: the change is seen at the next `View()`, so call
+  `parts.Changed()` after it. Do not change a list on another thread while `View()` may run; give a new list instead.
+- A tree may be 32 levels deep. One that is deeper, uses an id twice or holds itself (a list that is among its own
+  `Children`) is refused like an exception from `View()`: one line with the reason, and the app keeps running.
+  So is one with the id `surface.fault` in its first level, which is the id of that line.
+- `ActAsync` receives each press, toggle, choice and committed text. While one runs, further acts are dropped unless
+  their node sets `Overlaps`. Call `parts.Changed()` when something changes outside an act.
+- `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.
+- An `Entry` keeps what the user types; raise its `Revision` to put a new `Value` into it.
+- An exception from `Open` or `View` puts one reason line in the panel's place; the app keeps running.
+- What is typed into an entry is committed when Enter is pressed, when the focus leaves and before any other act. See
+  "Typing and pressing" below for what arrives while an act runs.
+- `Enabled = false` on a group, card, row, wrap, fold or panes disables everything inside it.
+
+#### Typing and pressing
+
+One click, one tap and one key are each one action of the user. An action that commits text and presses a control, such
+as a click on a button straight after typing, gives the `Commit` first and the press after it.
+
+What arrives while an act of yours is still running:
+
+- The `Commit` waits until the act ends and is then given, unless the entry got another `Value` or `Revision` or went
+  away meanwhile. While the act is an `Edit` or a `Commit` of the same entry, another `Value` is taken as your answer to
+  that text (a search that keeps what it is told, trimmed or in lower case) and what was typed after it is still given;
+  only a raised `Revision` replaces it. Text committed again before it was given replaces the text that waits, unless a
+  press waits for that text.
+- The press (or toggle or choice) that belongs to the same action as the `Commit` waits for it, however long the commit
+  takes. If an `Edit` from `LiveAfter` is still running, the order is `Edit`, `Commit`, press. The press waits for that
+  `Edit` also when the `Commit` did not have to, because the entry has `Overlaps`. The press is not made when the commit
+  fails or is not given, or when its control is gone or disabled by then.
+- Text that was typed back to the committed one after an `Edit` told you something else, such as a word that is deleted
+  again, is told with one more `Edit` when the entry is left or a control is pressed. There is no `Commit` then. The
+  press of the same action waits for that `Edit`.
+- Everything else is dropped and never made later: a second press, a press of a later action, and any press while an act
+  of the user runs (a press, a toggle, a choice, the commit of an earlier action, the `Open` of a picker), also when it
+  follows typing. The typed text is not lost in these cases, only the press is.
+- A control with `Overlaps` is not dropped. It waits for a commit of its own action that is already running, and for
+  nothing else.
+
+A press without `Overlaps` is made in its turn or not at all. So one that waits is dropped as soon as another act of
+the user is given to you, which only a control with `Overlaps` can do: type, Start, then Stop gives the text and Stop,
+and never Start after Stop. A further press that is itself dropped does not take the waiting one away.
+
+A waiting press with `Overlaps` stays, because a lost Stop is worse than a late one: type, Stop, then Mute (both with
+`Overlaps`) gives the text, Mute and Stop. It is dropped only when its commit fails, when its control goes or is
+disabled, or when the same control is used again; then the last use counts. So a Stop can reach you after a later press
+of another control with `Overlaps`. Give `Overlaps` only to controls that may be told in another order.
+
+A control with `Overlaps` is given at once, so Stop can also reach you before the text that still waits. Text typed
+after a waiting press, and a picker opened after it, come after it, also when their node has `Overlaps`.
+
+All cases, for one press (a press, a toggle or a choice). "Its commit" is a commit given by the same action. "Other act"
+is every running act that is neither an `Edit` nor its commit.
+
+| Its commit | Running | The press | With `Overlaps` |
+|---|---|---|---|
+| none | nothing | is made | is made |
+| none | an `Edit` or another act | is dropped | is made |
+| none, but an `Edit` given by the same action | an `Edit` | waits for the `Edit` | is made |
+| has ended | nothing | is made | is made |
+| has ended | an `Edit` | waits for the `Edit` | is made |
+| has ended | another act | is dropped | is made |
+| runs | nothing else, or an `Edit` | waits for both | waits for its commit |
+| runs | another act | is dropped | waits for its commit |
+| waits | an `Edit` | waits: `Edit`, `Commit`, press | is made |
+| waits | another act | is dropped | is made |
+| failed | anything | is dropped | is dropped |
+| any | any, and an earlier press waits | is dropped | is made; the waiting press is dropped unless it is of another control with `Overlaps` |
+
+| While a press waits | The press |
+|---|---|
+| what it waits for has ended | is made, once |
+| its commit fails, is replaced or cannot be given | is dropped |
+| its control is gone or disabled, or the row or choice it names is gone | is dropped |
+| another act of the user is given | is dropped; with `Overlaps` only when that act is of the same control |
+| another press is dropped, or an `Edit` fails | keeps waiting |
+| text committed earlier still waits | keeps waiting, the text comes first |
+| more text is typed, or a picker is opened | keeps waiting and comes first |
+
+The panel is not drawn anew while a mouse button is down on it, or while a finger is down on one of its buttons, for two
+seconds at most. So a line that comes or goes when the text is committed does not move the button away from under the
+pointer. The press is still judged by the tree you describe at that moment: it is not made when its control is gone or
+disabled there. A pointer held for more than two seconds can lose its press when the button moves.
+
+With the keyboard, Tab to a button and Space on it are two actions, and so are Enter in an entry and a click on a
+button. The first one commits. If that commit is still running at the second one, the press is dropped; if the commit
+has ended, the press arrives. The same holds for a press made while an `Edit` runs when no text is left to commit, for
+example after Escape. So keep a `Commit` short: store the text, do the slow work outside the act and call
+`parts.Changed()` when it is done.
+
+#### What `panel/1.1` adds
+
+A host that offers `panel/1.1` draws the kinds and properties below. A panel that cannot do without them lists
+`panel/1.1` in the manifest's `requires`. A plug-in that has something to show either way asks for `panel/1` and adds
+the newer panel only when `context.Has("panel/1.1")` is true; keep the code that uses the new members in methods and
+classes of its own, as the example does, because an older host does not have those members.
+
+| Node | Properties | What it does |
+|---|---|---|
+| `Entry` | `Input` (`Text`, `Number`, `Hex`, `Url`), `Min`, `Max`, `Step` | letters that cannot belong to the input are not accepted; a number is brought into its limits when it is committed; `Step` adds up and down buttons |
+| `Entry` | `Input = Number` | takes fractions when `Min`, `Max` and `Step` are all unset or when one of them has a fraction; a comma counts as the point and the add-on is given a point. When those that are set are whole, only whole numbers are taken: a number typed or pasted with a point or a comma (`2.75`, also `2.0`) is not committed and the last committed text comes back. For fractions between whole limits set a `Step` such as 0.01. A minus sign can always be typed, so a number means the same typed and pasted: below `Min` it becomes `Min`, and the entry shows it |
+| `Entry` | `MaxLength` | the longest text. In a `Number`, `Hex` or `Url` entry, blanks and a leading `0x` are taken off before the length counts, so a pasted `0x02024284` fits in 8 digits; the add-on gets the digits without `0x`. In a `Hex` entry that holds for a paste behind, before or into other digits too, with or without `MaxLength`. A paste that is still too long loses the end of what was pasted; the text behind it stays. On Android only the text before and after a paste is known: when something was taken away and nothing stands in front of the change, the whole text counts as replaced and the caret goes to its end, otherwise it goes to the end of the part that changed. Where a paste over old digits looks the same as one beside digits that stayed, the caret and what is cut off can therefore differ from the desktop. A longer value from the add-on is cut at its end when it is committed |
+| `Entry` | | blanks and line ends in a pasted number, and in an entry of one line those in pasted hex digits and around a pasted address, are gone at once, as a pasted `0x` is |
+| `Entry` | `Lines` | more than 1 gives an entry of that many lines: Enter starts a new line, Ctrl+Enter or leaving the entry commits |
+| `Entry` | `LiveAfter` | an `Edit` act that many milliseconds after the last letter (50 at least), besides the `Commit` |
+| `Entry` | | Escape puts the last committed text back. On the desktop, Ctrl+Z after a paste brings back the text from before the paste, also when blanks, `0x` or a too long end were taken off |
+| `Picker` | `Value` | names the choice by its text. It wins over `Index`, survives a change of `Choices` and is shown even when `Choices` does not hold it |
+| `Picker` | `Search` | a search line over the choices |
+| `Picker` | `FillOnOpen` | an `Open` act when the picker opens; put the choices into the next `View()`. `Hint` is shown until they come |
+| `List` | `Rows`, `Lines`, `Follow`, `Hint` | rows by id (`new PanelLine("id", "text")`), at most `Lines` high, staying at the end when `Follow` is set and the user has not scrolled back; `Hint` when it is empty |
+| `Table` | `Columns`, `Rows` | a `PanelColumn` has a header, a `Weight` and `AtEnd` for numbers; a `PanelCell` has a text, an `Ink` and `Bold` |
+| `List`, `Table` | `Selectable`, `Value` | rows can be chosen: a `Choose` act with the row's id in `Text`; `Value` is the id of the chosen row |
+| `Panes` | children with `Weight` and `MinWidth` | the children stand side by side and scroll on their own; on a narrow screen they stand one above the other |
+| `Heading` | `Landmark` | marks a heading that an app may list in its jump list and find in its search. It is never drawn like the app's own section headers |
+| any | `Mono`, `MinWidth`, `Size = PanelTextSize.Large` | monospaced text, a least width (inside a `Wrap` too), one size above `Title` |
+| `Text` | `Selectable` | the text can be selected on Android too |
+
+An open picker is not touched while the user chooses: changed choices are shown when it closes, and the row that was
+chosen is given with its place in the new list. The mouse wheel over a closed picker scrolls the panel.
+A row or a choice is always given with its place in the tree you described last, also when the press waited while a
+filter made the list shorter. If it is not in the list any more, nothing is given.
+`parts.ScrollTo("id")` scrolls to a node after the next draw; if a closed fold hides the node, it scrolls to the fold.
+The `Text` of a `List`, `Table` or `Panes` is only for a host that does not know the kind: it is printed in its place.
+
+`plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
+times a second. An app built on the kit draws the same nodes in its own
+rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.
+
 ## 7. Build and pack
 
 For the example, from the repository root:
