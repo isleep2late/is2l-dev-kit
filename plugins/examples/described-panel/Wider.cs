@@ -173,6 +173,8 @@ public sealed class WiderScreen : IPanelScreen
 			shown++;
 		else
 			hidden++;
+		if (now)
+			parts.Changed();
 	}
 
 	public async Task ActAsync(PanelAct act, CancellationToken token)
@@ -204,7 +206,7 @@ public sealed class WiderScreen : IPanelScreen
 				answer = await parts.Ask.OpenLink("https://example.org/") ? "The link was opened." : "The link was not opened.";
 				break;
 			case "nolink":
-				answer = await parts.Ask.OpenLink("file:///example") ? "It was opened." : "What is no web address was not opened.";
+				answer = await parts.Ask.OpenLink("mailto:someone@example.org") ? "It was opened." : "What is no web address was not opened.";
 				break;
 			case "folder":
 				Directory.CreateDirectory(dataFolder);
@@ -228,7 +230,7 @@ public sealed class WiderScreen : IPanelScreen
 				known = act.On;
 				break;
 			case "stamp":
-				pressed = $"The press was {Stopwatch.GetElapsedTime(act.At).TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture)} ms old when the add-on was told.";
+				pressed = $"The press was {Stopwatch.GetElapsedTime(act.At).TotalMilliseconds.ToString("0.000", CultureInfo.InvariantCulture)} ms old when the add-on was told.";
 				break;
 			case "hold" when act.Kind == PanelActKind.Down:
 				downs++;
@@ -363,8 +365,10 @@ public sealed class NoteScreen(IPanelParts parts) : IPanelScreen
 
 	public void Shown(bool now)
 	{
-		if (now)
-			shown++;
+		if (!now)
+			return;
+		shown++;
+		parts.Changed();
 	}
 
 	public void Dispose()

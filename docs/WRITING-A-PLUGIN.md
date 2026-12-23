@@ -385,7 +385,8 @@ A panel can show another of its surfaces in a window of its own; on the phone th
 - What a screen opened is closed when that screen closes.
 - `Shown(true)` is called when a screen comes on screen, and `Shown(false)` when it leaves: when its tab or page is
   no longer in front, and before it is closed. Each is told once, and `Shown(false)` always comes before `Dispose`.
-  Stop a timer there and start it again in `Shown(true)`.
+  Stop a timer there and start it again in `Shown(true)`. The first `Shown(true)` comes after the screen was first
+  drawn, so call `parts.Changed()` when it changes what the screen shows.
 
 `MayClose` and `Shown` are members of `IPanelScreen` that have a body of their own, so a screen that does not need
 them leaves them out.
