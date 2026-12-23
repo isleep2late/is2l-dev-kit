@@ -116,7 +116,7 @@ public sealed class HomePage : ContentPage
 	private Task OpenAsync(FramePanel panel)
 	{
 		if (panel.Added is { } added)
-			return Navigation.PushAsync(PanelPage(added));
+			return Navigation.PushAsync(PanelPage(added, Navigation));
 		if (string.Equals(panel.Key, FrameBuiltins.HexPanel, StringComparison.OrdinalIgnoreCase))
 			return Navigation.PushAsync(new HexEditorPage());
 		if (string.Equals(panel.Key, FrameBuiltins.FilesPanel, StringComparison.OrdinalIgnoreCase))
@@ -131,7 +131,7 @@ public sealed class HomePage : ContentPage
 		return Task.CompletedTask;
 	}
 
-	private static ContentPage PanelPage(LoadedPanel panel)
+	private static ContentPage PanelPage(LoadedPanel panel, INavigation navigation)
 	{
 		View content;
 		try
@@ -143,7 +143,19 @@ public sealed class HomePage : ContentPage
 		{
 			content = Problem($"{panel.PluginName}: the panel failed to open ({ex.GetType().Name}: {ex.Message}).");
 		}
-		return new ContentPage { Title = panel.Spec.Title, BackgroundColor = Ui.Bg, Content = new ScrollView { Content = content } };
+		var page = new ContentPage { Title = panel.Spec.Title, BackgroundColor = Ui.Bg, Content = new ScrollView { Content = content } };
+		if (content is Isleep2late.Render.PhonePanelView drawn)
+		{
+			void Left() => page.Dispatcher.Dispatch(() =>
+			{
+				if (!navigation.NavigationStack.Contains(page))
+					drawn.Dispose();
+			});
+			page.Disappearing += (_, _) => Left();
+			page.NavigatedFrom += (_, _) => Left();
+			page.Unloaded += (_, _) => Left();
+		}
+		return page;
 	}
 
 	private static Label Problem(string text) =>

@@ -36,6 +36,8 @@ do not change with the kit's version.
   can be selected.
 - Described panels: a tree that holds itself or is more than 32 levels deep is refused with one line, as one that uses
   an id twice is.
+- Described panels on Android: when the page of a panel is closed, the panel's screen is disposed; before, it lived on
+  until the app ended.
 
 ## 0.0.5-beta (2026-12-17)
 
