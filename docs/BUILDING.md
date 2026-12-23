@@ -92,6 +92,9 @@ Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Ma
 - `./build.sh mac-dmg` makes `artifacts/platforms/is2l-dev-kit-<version>-osx-arm64.dmg`. Ship the disk image and not
   a plain zip: the files in `Contents/MacOS` that are not programs carry their signature as an extended attribute,
   which a plain zip drops.
+- The disk image is an HFS+ image made with `hdiutil create`, which macOS 27 calls deprecated. When `hdiutil` is
+  missing or cannot create the image, the script makes an APFS image with `diskutil image create from` instead;
+  `IS2L_MAC_DMG_TOOL=hdiutil` or `IS2L_MAC_DMG_TOOL=diskutil` picks one. Both kinds were made and opened on macOS 27.2.
 - The data folder is `.is2l-dev-kit` in your home folder.
 
 Opening a `.is2lplug` file from Finder is not wired up; add plug-ins from the Plug-ins page or with `--add-plugin`.
