@@ -43,6 +43,13 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Start();
 	}
 
+	public DesktopPanelView(PanelOpening opening, PanelHead head)
+	{
+		drawer = new DesktopPanelDrawer(this);
+		Surface = PanelSurface.Of(opening, head, drawer.Draw);
+		Start();
+	}
+
 	public PanelSurface Surface { get; }
 
 	public const string MarkClass = "panel-landmark";
@@ -70,6 +77,7 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		}, RoutingStrategies.Tunnel, true);
 		AddHandler(KeyDownEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
 		Surface.Reveal = Reveal;
+		Surface.OnScreen = false;
 		Surface.DrawNow();
 	}
 
@@ -94,7 +102,81 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 	public void Dispose() => Surface.Dispose();
 
 	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null) =>
-		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work)) { Port = port ?? (_ => null), Has = has ?? (_ => false), Log = log };
+		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work))
+		{
+			Port = port ?? (_ => null),
+			Has = has ?? (_ => false),
+			Log = log,
+			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log)),
+		};
+
+	public static Task<string?> OpenWindow(Func<TopLevel?> top, PanelOpening opening, Func<Func<TopLevel?>, PanelHead> head)
+	{
+		if (!Dispatcher.UIThread.CheckAccess())
+			return Dispatcher.UIThread.InvokeAsync(() => OpenWindow(top, opening, head));
+		Window? window = null;
+		var view = new DesktopPanelView(opening, head(() => window)) { Margin = new Thickness(16) };
+		if (view.Surface.Provider is null && view.Surface.Last.Count == 0)
+		{
+			view.Surface.Log("the add-on has nothing to show there, so no window was opened");
+			view.Dispose();
+			return view.Surface.Result;
+		}
+		window = new Window
+		{
+			Title = opening.Title,
+			Width = 640,
+			Height = 520,
+			MinWidth = 320,
+			MinHeight = 200,
+			WindowStartupLocation = WindowStartupLocation.CenterOwner,
+			Background = new SolidColorBrush(Color.Parse("#0B1220")),
+			Content = new ScrollViewer { Content = view },
+		};
+		var sure = false;
+		var asking = false;
+		void Shut()
+		{
+			sure = true;
+			window.Close();
+		}
+		view.Surface.Shut = Shut;
+		var ended = opening.Ending.Register(() => Dispatcher.UIThread.Post(Shut));
+		window.Closing += async (_, e) =>
+		{
+			if (sure || e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown)
+				return;
+			if (asking)
+			{
+				e.Cancel = true;
+				return;
+			}
+			var may = view.Surface.MayCloseAsync();
+			if (may.IsCompletedSuccessfully && may.Result)
+				return;
+			e.Cancel = true;
+			asking = true;
+			try
+			{
+				if (await may)
+					Shut();
+			}
+			finally
+			{
+				asking = false;
+			}
+		};
+		window.Closed += (_, _) =>
+		{
+			ended.Dispose();
+			view.Dispose();
+		};
+		if (top() is Window owner)
+			window.Show(owner);
+		else
+			window.Show();
+		return view.Surface.Result;
+	}
 }
 
 public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>

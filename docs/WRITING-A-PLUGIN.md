@@ -358,6 +358,24 @@ out and named in the status line, and one file is given when one was asked for.
 An app whose ask was written before `panel/1.2` still answers: `Choose` is closed, `Tell` goes to the status line, and
 the others say that nothing was done. So read the answer instead of taking it for granted.
 
+A panel can show another of its surfaces in a window of its own; on the phone that is a page of its own:
+
+- `parts.Open("name", "Title", argument)` asks your provider for the surface `name` and shows that screen in its own
+  window or page. The task ends when it is closed: with the text the opened screen gave to `parts.Close(result)`, or
+  with null when the user closed it, when your provider has no such surface or when the app cannot open one.
+- In the opened screen `parts.Argument` is the text given to `Open`, and `parts.Close(result)` closes it. In a screen
+  that was not opened this way `Argument` is null and `Close` does nothing.
+- Before the user closes an opened window or leaves an opened page, the host asks the screen's `MayClose`. Answer false
+  to stay open, for example after asking with `parts.Ask.Choose` whether unsaved text may go. A screen that throws
+  there is closed. `parts.Close` is not asked, and neither is the end of the app; on iOS the back swipe is not asked.
+- What a screen opened is closed when that screen closes.
+- `Shown(true)` is called when a screen comes on screen, and `Shown(false)` when it leaves: when its tab or page is
+  no longer in front, and before it is closed. Each is told once, and `Shown(false)` always comes before `Dispose`.
+  Stop a timer there and start it again in `Shown(true)`.
+
+`MayClose` and `Shown` are members of `IPanelScreen` that have a body of their own, so a screen that does not need
+them leaves them out.
+
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
 times a second. An app built on the kit draws the same nodes in its own
 rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.

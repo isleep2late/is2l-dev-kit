@@ -22,7 +22,11 @@ public sealed class PanelHead(string head, IPanelAsk ask, Action<Action> post)
 	public Func<string, bool> Has { get; init; } = _ => false;
 
 	public Action<string>? Log { get; init; }
+
+	public Func<PanelOpening, Task<string?>>? Open { get; init; }
 }
+
+public sealed record PanelOpening(IPanelProvider Provider, string Surface, string Title, string? Argument, CancellationToken Ending);
 
 public sealed class PanelSurface : IDisposable
 {
@@ -62,6 +66,11 @@ public sealed class PanelSurface : IDisposable
 	private string? sought;
 	private IReadOnlyList<PanelNode> last = [];
 	private IReadOnlyList<PanelNode> shown = [];
+	private readonly TaskCompletionSource<string?> result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private string? given;
+	private Parts? seated;
+	private bool onScreen = true;
+	private bool toldShown;
 
 	private sealed record Late(PanelAct Act, int Action, int Revision, string? Value, bool Told);
 
@@ -76,7 +85,97 @@ public sealed class PanelSurface : IDisposable
 	public static PanelSurface Of(IPanelProvider only, PanelHead head, Action<IReadOnlyList<PanelNode>> draw) =>
 		new(new HostSlot<IPanelProvider>(HostPanels.OwnSurface, SlotTrust.Trusted, null, only), HostPanels.OwnSurface, head, draw);
 
+	public static PanelSurface Of(PanelOpening opening, PanelHead head, Action<IReadOnlyList<PanelNode>> draw) =>
+		new(new HostSlot<IPanelProvider>(HostPanels.OwnSurface, SlotTrust.Trusted, null, opening.Provider), opening.Surface, head, draw) { Argument = opening.Argument, Opened = true };
+
 	public string Name { get; }
+
+	public string? Argument { get; private init; }
+
+	public bool Opened { get; private init; }
+
+	public Task<string?> Result => result.Task;
+
+	public Action? Shut { get; set; }
+
+	public bool OnScreen
+	{
+		get => onScreen;
+		set
+		{
+			onScreen = value;
+			Tell();
+		}
+	}
+
+	private void Tell()
+	{
+		if (disposed || screen is not { } now || toldShown == onScreen)
+			return;
+		toldShown = onScreen;
+		Told(now, onScreen);
+	}
+
+	private void Told(IPanelScreen now, bool shown)
+	{
+		if (!shown && PluginHost2.ProofPlant == "panel-hidden-untold")
+			return;
+		try
+		{
+			now.Shown(shown);
+		}
+		catch (Exception ex)
+		{
+			head.Log?.Invoke($"{slot.Name} {Name}: the panel failed when it was told that it is {(shown ? "shown" : "hidden")} ({Why(ex)})");
+		}
+	}
+
+	public async Task<bool> MayCloseAsync()
+	{
+		if (disposed || screen is not { } now || PluginHost2.ProofPlant == "panel-close-unguarded")
+			return true;
+		try
+		{
+			return await now.MayClose(ending.Token);
+		}
+		catch (OperationCanceledException)
+		{
+			return true;
+		}
+		catch (Exception ex)
+		{
+			head.Log?.Invoke($"{slot.Name} {Name}: the panel failed when it was asked whether it may close ({Why(ex)}), so it closes");
+			return true;
+		}
+	}
+
+	private Task<string?> OpenFrom(Parts parts, IPanelProvider from, string surface, string title, string? argument)
+	{
+		if (disposed || parts.Ended)
+			return Task.FromResult<string?>(null);
+		if (head.Open is not { } open)
+		{
+			head.Log?.Invoke($"{slot.Name} {Name}: {surface} was not opened, because this app has no window or page of its own for a panel");
+			return Task.FromResult<string?>(null);
+		}
+		try
+		{
+			return open(new PanelOpening(from, surface, title, argument, parts.Ending));
+		}
+		catch (Exception ex)
+		{
+			head.Log?.Invoke($"{slot.Name} {Name}: {surface} could not be opened ({Why(ex)})");
+			return Task.FromResult<string?>(null);
+		}
+	}
+
+	private void CloseFrom(Parts parts, string? with)
+	{
+		if (disposed || parts.Ended || Shut is not { } shut)
+			return;
+		given = with;
+		head.Post(shut);
+	}
 
 	public Action<string>? Reveal { get; set; }
 
@@ -104,6 +203,7 @@ public sealed class PanelSurface : IDisposable
 			visible = value;
 			if (value && waiting)
 				Redraw();
+			OnScreen = value;
 		}
 	}
 
@@ -224,12 +324,14 @@ public sealed class PanelSurface : IDisposable
 			if (screen is not null && ReferenceEquals(next, provider))
 				return null;
 			IPanelScreen? opened;
+			var parts = new Parts(this, next);
 			try
 			{
-				opened = next.Open(Name, new Parts(this));
+				opened = next.Open(Name, parts);
 			}
 			catch (Exception ex) when (PluginHost2.ProofPlant != "slot-no-fallback")
 			{
+				parts.End();
 				head.Log?.Invoke($"{slot.Name} {Name}: {slot.Fault(next, ex)}");
 				seenRevision = slot.Revision;
 				if (ReferenceEquals(next, slot.BuiltIn))
@@ -239,14 +341,18 @@ public sealed class PanelSurface : IDisposable
 				}
 				continue;
 			}
+			if (opened is null)
+				parts.End();
 			if (opened is null && PluginHost2.ProofPlant != "panel-null-blank")
 				continue;
 			Close();
 			provider = next;
 			screen = opened;
+			seated = opened is null ? null : parts;
 			trouble = null;
-			if (screen is not null && Name != HostPanels.OwnSurface)
+			if (screen is not null && Name != HostPanels.OwnSurface && !Opened)
 				head.Log?.Invoke($"{slot.Name} {Name}: drawn by {slot.By(next)}");
+			Tell();
 			return null;
 		}
 		Close();
@@ -256,11 +362,17 @@ public sealed class PanelSurface : IDisposable
 	private void Close()
 	{
 		var old = screen;
+		var parts = seated;
 		screen = null;
 		provider = null;
+		seated = null;
 		late.Clear();
 		press = null;
 		sought = null;
+		parts?.End();
+		if (toldShown && old is not null)
+			Told(old, false);
+		toldShown = false;
 		try
 		{
 			old?.Dispose();
@@ -487,10 +599,29 @@ public sealed class PanelSurface : IDisposable
 		disposed = true;
 		ending.Cancel();
 		Close();
+		result.TrySetResult(given);
 	}
 
-	private sealed class Parts(PanelSurface owner) : IPanelParts
+	private sealed class Parts(PanelSurface owner, IPanelProvider from) : IPanelParts
 	{
+		private readonly CancellationTokenSource ending = new();
+
+		public CancellationToken Ending => ending.Token;
+
+		public bool Ended => ending.IsCancellationRequested;
+
+		public void End()
+		{
+			try
+			{
+				ending.Cancel();
+			}
+			catch (AggregateException ex)
+			{
+				owner.head.Log?.Invoke($"{owner.slot.Name} {owner.Name}: a window or page of the panel failed while closing ({Why(ex.InnerException ?? ex)})");
+			}
+		}
+
 		public string Head => owner.head.Head;
 
 		public IPanelAsk Ask => owner.head.Ask;
@@ -502,5 +633,11 @@ public sealed class PanelSurface : IDisposable
 		public void Changed() => owner.Redraw();
 
 		public void ScrollTo(string id) => owner.ScrollTo(id);
+
+		public string? Argument => owner.Argument;
+
+		public Task<string?> Open(string surface, string title, string? argument) => owner.OpenFrom(this, from, surface, title, argument);
+
+		public void Close(string? result) => owner.CloseFrom(this, result);
 	}
 }

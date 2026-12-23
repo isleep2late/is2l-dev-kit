@@ -27,6 +27,13 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		Start();
 	}
 
+	public PhonePanelView(PanelOpening opening, PanelHead head)
+	{
+		drawer = new PhonePanelDrawer(this);
+		Surface = PanelSurface.Of(opening, head, drawer.Draw);
+		Start();
+	}
+
 	public PanelSurface Surface { get; }
 
 	public static readonly BindableProperty MarkProperty = BindableProperty.CreateAttached("Mark", typeof(bool), typeof(PhonePanelView), false);
@@ -56,6 +63,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		Loaded += (_, _) => Surface.Visible = true;
 		Unloaded += (_, _) => Surface.Visible = false;
 		Surface.Reveal = Reveal;
+		Surface.OnScreen = false;
 		Surface.DrawNow();
 	}
 
@@ -75,6 +83,81 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 	public void Dispose() => Surface.Dispose();
 
 	public static void Post(Action work) => MainThread.BeginInvokeOnMainThread(work);
+
+	private sealed class OpenedPage : ContentPage
+	{
+		public Action? Back;
+
+		protected override bool OnBackButtonPressed()
+		{
+			if (Back is null)
+				return base.OnBackButtonPressed();
+			Back();
+			return true;
+		}
+	}
+
+	public static Task<string?> OpenPage(PanelOpening opening, PanelHead head) => MainThread.InvokeOnMainThreadAsync(async () =>
+	{
+		if (Application.Current?.Windows.FirstOrDefault()?.Page is not { } root)
+			return null;
+		var navigation = root.Navigation;
+		var view = new PhonePanelView(opening, head) { Padding = 16 };
+		if (view.Surface.Provider is null && view.Surface.Last.Count == 0)
+		{
+			view.Surface.Log("the add-on has nothing to show there, so no page was opened");
+			view.Dispose();
+			return null;
+		}
+		var page = new OpenedPage { Title = opening.Title, BackgroundColor = Ui.Bg, Content = new ScrollView { Content = view } };
+		var gone = false;
+		var asking = false;
+		async Task Leave()
+		{
+			if (gone)
+				return;
+			gone = true;
+			try
+			{
+				if (navigation.NavigationStack.Count > 0 && ReferenceEquals(navigation.NavigationStack[^1], page))
+					await navigation.PopAsync();
+				else if (navigation.NavigationStack.Contains(page))
+					navigation.RemovePage(page);
+			}
+			catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+			{
+			}
+			view.Dispose();
+		}
+		async void Asked()
+		{
+			if (asking || gone)
+				return;
+			asking = true;
+			try
+			{
+				if (await view.Surface.MayCloseAsync())
+					await Leave();
+			}
+			finally
+			{
+				asking = false;
+			}
+		}
+		page.Back = Asked;
+		Shell.SetBackButtonBehavior(page, new BackButtonBehavior { Command = new Command(Asked) });
+		view.Surface.Shut = () => _ = Leave();
+		using var ended = opening.Ending.Register(() => MainThread.BeginInvokeOnMainThread(() => _ = Leave()));
+		page.Disappearing += (_, _) => page.Dispatcher.Dispatch(() =>
+		{
+			if (gone || navigation.NavigationStack.Contains(page))
+				return;
+			gone = true;
+			view.Dispose();
+		});
+		await navigation.PushAsync(page);
+		return await view.Surface.Result;
+	});
 }
 
 public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>

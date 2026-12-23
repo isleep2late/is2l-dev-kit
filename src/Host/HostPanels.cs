@@ -45,6 +45,14 @@ public interface IPanelParts
 	void ScrollTo(string id)
 	{
 	}
+
+	string? Argument => null;
+
+	Task<string?> Open(string surface, string title, string? argument = null) => Task.FromResult<string?>(null);
+
+	void Close(string? result = null)
+	{
+	}
 }
 
 public interface IPanelScreen : IDisposable
@@ -52,6 +60,12 @@ public interface IPanelScreen : IDisposable
 	IReadOnlyList<PanelNode> View();
 
 	Task ActAsync(PanelAct act, CancellationToken token);
+
+	Task<bool> MayClose(CancellationToken token) => Task.FromResult(true);
+
+	void Shown(bool shown)
+	{
+	}
 }
 
 public enum PanelActKind

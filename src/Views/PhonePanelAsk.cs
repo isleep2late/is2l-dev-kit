@@ -16,8 +16,17 @@ public sealed class PhonePanelAsk(Action<string> status) : IPanelAsk
 		public Task<Stream> OpenAsync(CancellationToken token) => file.OpenReadAsync();
 	}
 
-	public static View ViewOf(LoadedPanel panel, IPanelProvider provider) =>
-		new PhonePanelView(provider, new PanelHead(PluginRegistry.CurrentHead, new PhonePanelAsk(FramePhone.Say), PhonePanelView.Post) { Log = line => FramePhone.Say($"{panel.PluginName}: {line}") }) { Padding = 16 };
+	public static View ViewOf(LoadedPanel panel, IPanelProvider provider) => new PhonePanelView(provider, HeadOf(panel)) { Padding = 16 };
+
+	private static PanelHead HeadOf(LoadedPanel panel)
+	{
+		PanelHead? head = null;
+		return head = new PanelHead(PluginRegistry.CurrentHead, new PhonePanelAsk(FramePhone.Say), PhonePanelView.Post)
+		{
+			Log = line => FramePhone.Say($"{panel.PluginName}: {line}"),
+			Open = opening => PhonePanelView.OpenPage(opening, head!),
+		};
+	}
 
 	public async Task<bool> Confirm(string title, string text, string yes, string no) => await Ui.ModalChooseAsync(title, text, null, yes, no) == yes;
 
