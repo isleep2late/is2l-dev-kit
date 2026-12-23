@@ -24,6 +24,7 @@ public sealed class PhonePanelAsk(Action<string> status) : IPanelAsk
 		return head = new PanelHead(PluginRegistry.CurrentHead, new PhonePanelAsk(FramePhone.Say), PhonePanelView.Post)
 		{
 			Log = line => FramePhone.Say($"{panel.PluginName}: {line}"),
+			Pictures = PanelPictureFiles.Of(panel),
 			Open = opening => PhonePanelView.OpenPage(opening, head!),
 		};
 	}

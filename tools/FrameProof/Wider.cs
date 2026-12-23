@@ -95,6 +95,7 @@ internal static partial class PanelProof
 			$"PN71 a panel can have only a web address opened, and only a folder that is there; a file is saved under a plain name without folders ({real}; {names}) (plant: every address is taken, and the check fails)");
 
 		Opening(check);
+		Pictures(check);
 	}
 
 	private static void Opening(Action<bool, string> check)

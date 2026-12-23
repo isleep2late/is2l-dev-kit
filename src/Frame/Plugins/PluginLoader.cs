@@ -15,6 +15,8 @@ namespace Isleep2late.Files.Services.Plugins;
 public sealed record LoadedPanel(string PluginId, string PluginName, PanelSpec Spec)
 {
 	public string? WrongHead { get; init; }
+
+	public IReadOnlyList<string> Folders { get; init; } = [];
 }
 
 public sealed record LoadedAutoMode(string PluginId, AutoModeSpec Spec);
@@ -392,7 +394,7 @@ public sealed class PluginLoader
 			ArgumentNullException.ThrowIfNull(panel);
 			if (closed)
 				throw new InvalidOperationException("panels can only be added while the plug-in registers");
-			Panels.Add(new LoadedPanel(PluginId, plugin.Manifest.Name, panel));
+			Panels.Add(new LoadedPanel(PluginId, plugin.Manifest.Name, panel) { Folders = [plugin.Folder, DataFolder] });
 		}
 
 		public void AddAutoMode(AutoModeSpec mode)

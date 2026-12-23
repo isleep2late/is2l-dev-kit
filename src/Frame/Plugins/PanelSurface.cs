@@ -24,6 +24,8 @@ public sealed class PanelHead(string head, IPanelAsk ask, Action<Action> post)
 	public Action<string>? Log { get; init; }
 
 	public Func<PanelOpening, Task<string?>>? Open { get; init; }
+
+	public IPanelPictures? Pictures { get; init; }
 }
 
 public sealed record PanelOpening(IPanelProvider Provider, string Surface, string Title, string? Argument, CancellationToken Ending);

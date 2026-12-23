@@ -376,6 +376,20 @@ A panel can show another of its surfaces in a window of its own; on the phone th
 `MayClose` and `Shown` are members of `IPanelScreen` that have a body of their own, so a screen that does not need
 them leaves them out.
 
+New kinds and properties:
+
+| Node | Properties | What it does |
+|---|---|---|
+| `Picture` | `Value`, `Width`, `Height`, `Text` | shows the picture the app has for the key in `Value`. With `Width` and `Height` it has that size; with one of them the other follows the shape of the picture; with none it has the picture's own size, one unit for each dot. It is never wider than its room. `Text` says what the picture shows: it stands in the place until the picture is there, and it is what an older host prints |
+
+A picture is named and not sent: the tree carries a key, and the app supplies the picture for it, at once or later. The
+place is painted when the picture arrives, so give it a size and the page does not jump. In this app, and in an app
+that does nothing else about it, the key is the path of a picture file in your package, with `/` between folders, such
+as `pictures/mark.png`; a file under that path in the add-on's `DataFolder` is found too. A key outside those two
+folders is refused, and so is a file of more than 8 MB. PNG and JPEG files are shown on every head. One key is one
+picture: when the picture changes, give it another key. An app built on the kit gives its own answer to a key through
+`PanelHead.Pictures`.
+
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
 times a second. An app built on the kit draws the same nodes in its own
 rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.

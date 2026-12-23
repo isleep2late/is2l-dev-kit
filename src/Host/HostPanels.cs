@@ -113,6 +113,7 @@ public enum PanelNodeKind
 	List,
 	Table,
 	Panes,
+	Picture,
 }
 
 public enum PanelInk
@@ -222,6 +223,10 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 	public bool FillOnOpen { get; init; }
 
 	public bool Follow { get; init; }
+
+	public double Width { get; init; }
+
+	public double Height { get; init; }
 
 	public IReadOnlyList<PanelLine> Rows { get; init; } = [];
 

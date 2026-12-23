@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.IO;
 using System.Linq;
 using Is2l.Host;
 using Isleep2late.Files.Services.Plugins;
@@ -17,21 +18,21 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 	{
 		drawer = new PhonePanelDrawer(this);
 		Surface = new PanelSurface(slot, surface, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public PhonePanelView(IPanelProvider only, PanelHead head)
 	{
 		drawer = new PhonePanelDrawer(this);
 		Surface = PanelSurface.Of(only, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public PhonePanelView(PanelOpening opening, PanelHead head)
 	{
 		drawer = new PhonePanelDrawer(this);
 		Surface = PanelSurface.Of(opening, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public PanelSurface Surface { get; }
@@ -44,12 +45,19 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 
 	private const int AfterUp = 60;
 
-	private void Start()
+	private IPanelPictures? pictures;
+
+	private void OnArrived(string key) => Dispatcher.Dispatch(() => drawer.Arrived(key));
+
+	private void Start(PanelHead head)
 	{
 		Spacing = 6;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
+		drawer.Pictures = pictures = head.Pictures;
+		if (pictures is not null)
+			pictures.Arrived += OnArrived;
 		drawer.Down = () =>
 		{
 			var hold = Surface.Hold();
@@ -80,7 +88,12 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 			}
 	});
 
-	public void Dispose() => Surface.Dispose();
+	public void Dispose()
+	{
+		if (pictures is not null)
+			pictures.Arrived -= OnArrived;
+		Surface.Dispose();
+	}
 
 	public static void Post(Action work) => MainThread.BeginInvokeOnMainThread(work);
 
@@ -355,6 +368,65 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			Said(act());
 			NextAction();
 		};
+	}
+
+	private sealed class PictureBox : Grid
+	{
+		private readonly Image shown = new() { Aspect = Aspect.AspectFit };
+		private readonly Label alt = new() { TextColor = Ui.Muted, FontSize = 12, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap, Margin = new Thickness(4) };
+		private (int Width, int Height)? natural;
+		private (double Width, double Height) wanted;
+		private bool sharp;
+
+		public PictureBox()
+		{
+			HorizontalOptions = LayoutOptions.Start;
+			Add(shown);
+			Add(alt);
+			shown.PropertyChanged += (_, e) =>
+			{
+				if (e.PropertyName == Image.IsLoadingProperty.PropertyName && !shown.IsLoading)
+					Sharpen();
+			};
+		}
+
+		private void Sharpen()
+		{
+#if ANDROID
+			if (shown.Handler?.PlatformView is Android.Widget.ImageView { Drawable: { } drawn })
+				drawn.SetFilterBitmap(!sharp);
+#endif
+		}
+
+		public bool Take(byte[]? pixels)
+		{
+			natural = pixels is null ? null : PanelPictures.Size(pixels);
+			shown.Source = natural is null ? null : ImageSource.FromStream(() => new MemoryStream(pixels!));
+			return pixels is null || natural is not null;
+		}
+
+		public void Lay(PanelNode node)
+		{
+			wanted = PanelLook.Picture(node, natural?.Width ?? 0, natural?.Height ?? 0);
+			sharp = natural is { } size && PanelLook.Sharp(wanted.Width, size.Width);
+			Sharpen();
+			alt.Text = node.Text;
+			alt.IsVisible = natural is null && node.Text.Length > 0;
+			shown.IsVisible = natural is not null;
+			BackgroundColor = natural is null && wanted is { Width: > 0, Height: > 0 } ? Ui.Surface : null;
+			SemanticProperties.SetDescription(this, node.Text.Length > 0 ? node.Text : null);
+			InvalidateMeasure();
+		}
+
+		protected override Size MeasureOverride(double widthConstraint, double heightConstraint)
+		{
+			if (wanted.Width <= 0 || wanted.Height <= 0)
+				return base.MeasureOverride(widthConstraint, heightConstraint);
+			var scale = widthConstraint > 0 && widthConstraint < wanted.Width ? widthConstraint / wanted.Width : 1;
+			var size = new Size(wanted.Width * scale, wanted.Height * scale);
+			base.MeasureOverride(size.Width, size.Height);
+			return size;
+		}
 	}
 
 	private sealed class PanesBox : Grid
@@ -779,6 +851,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				return new RowsBox((index, row) => Tapped(new PanelAct(id, PanelActKind.Choose) { Index = index, Text = row.Id }, WholeTap));
 			case PanelNodeKind.Progress:
 				return new ProgressBar { ProgressColor = Ui.Accent };
+			case PanelNodeKind.Picture:
+				return new PictureBox();
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
@@ -880,6 +954,9 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case RowsBox rows:
 				rows.Show(node, was);
 				break;
+			case PictureBox:
+				SetPicture(view, node, was);
+				break;
 			case ProgressBar bar:
 				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);
 				break;
@@ -887,6 +964,15 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				Write(label, node);
 				break;
 		}
+	}
+
+	protected override void Pictured(View view, PanelNode node, byte[]? pixels, bool fresh)
+	{
+		if (view is not PictureBox box)
+			return;
+		if (fresh && !box.Take(pixels))
+			Log?.Invoke($"the picture {node.Value} cannot be shown (the size cannot be read)");
+		box.Lay(node);
 	}
 
 	protected override void Fill(View view, PanelNode node)

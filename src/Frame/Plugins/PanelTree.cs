@@ -261,6 +261,10 @@ public static class PanelTree
 			text.Append(" follow");
 		if (PanelRows.Has(n.Kind) && n.Selectable)
 			text.Append(" choosable");
+		if (n.Width > 0 || PluginHost2.ProofPlant == "panel-print-wider")
+			text.Append(" wide ").Append(Number(n.Width));
+		if (n.Height > 0)
+			text.Append(" high ").Append(Number(n.Height));
 	}
 
 	private static void Rows(StringBuilder text, PanelNode n, int depth)
@@ -309,6 +313,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	private readonly Dictionary<string, Typing> typing = new(StringComparer.Ordinal);
 	private long leftAt = long.MinValue / 2;
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, (string Key, byte[]? Pixels)> pictured = new(StringComparer.Ordinal);
 	private int setting;
 
 	public Action<PanelAct>? Act { get; set; }
@@ -357,6 +362,50 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	protected virtual void Fill(TView view, PanelNode node)
 	{
+	}
+
+	protected virtual void Pictured(TView view, PanelNode node, byte[]? pixels, bool fresh)
+	{
+	}
+
+	public IPanelPictures? Pictures { get; set; }
+
+	private byte[]? Pixels(string key)
+	{
+		if (key.Length == 0 || Pictures is not { } from)
+			return null;
+		try
+		{
+			return from.Find(key);
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"the picture {key} could not be found ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+			return null;
+		}
+	}
+
+	protected void SetPicture(TView view, PanelNode node, PanelNode? was)
+	{
+		var key = node.Value ?? "";
+		var pixels = Pixels(key);
+		var fresh = was is null || !pictured.TryGetValue(node.Id, out var had) || had.Key != key || !ReferenceEquals(had.Pixels, pixels);
+		pictured[node.Id] = (key, pixels);
+		Pictured(view, node, pixels, fresh);
+	}
+
+	public void Arrived(string key)
+	{
+		if (PluginHost2.ProofPlant == "panel-picture-stale")
+			return;
+		foreach (var (id, had) in pictured.Where(p => p.Value.Key == key).ToList())
+		{
+			if (!byId.TryGetValue(id, out var held) || Pixels(key) is var pixels && ReferenceEquals(pixels, had.Pixels))
+				continue;
+			pictured[id] = (key, pixels);
+			Changes++;
+			Pictured(held.View, held.Node, pixels, true);
+		}
 	}
 
 	protected void SetPicker(TView view, PanelNode node, PanelNode? was)
@@ -707,6 +756,7 @@ public abstract class PanelDrawer<TView> where TView : class
 			byId.Remove(held.Node.Id);
 			typing.Remove(held.Node.Id);
 			picking.Remove(held.Node.Id);
+			pictured.Remove(held.Node.Id);
 		}
 		foreach (var child in held.Children)
 			Forget(child);

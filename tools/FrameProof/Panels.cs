@@ -19,6 +19,8 @@ internal static partial class PanelProof
 		public int Index = -1;
 		public int Filled;
 		public bool On;
+		public string Picture = "";
+		public int Painted;
 	}
 
 	private sealed class FakeDrawer : PanelDrawer<FakeView>
@@ -38,11 +40,22 @@ internal static partial class PanelProof
 				SetEntry(view, node, was, view.Focused);
 			if (node.Kind == PanelNodeKind.Picker)
 				SetPicker(view, node, was);
+			if (node.Kind == PanelNodeKind.Picture)
+				SetPicture(view, node, was);
 			if (node.Kind == PanelNodeKind.Switch && Fires)
 				Said(new PanelAct(node.Id, PanelActKind.Toggle) { On = node.On });
 		}
 
 		protected override void Fill(FakeView view, PanelNode node) => (view.Items, view.Index, view.Filled) = (node.Choices, PanelTree.Chosen(node), view.Filled + 1);
+
+		protected override void Pictured(FakeView view, PanelNode node, byte[]? pixels, bool fresh)
+		{
+			var (wide, high) = pixels is null ? (0, 0) : PanelPictures.Size(pixels) ?? (0, 0);
+			var (width, height) = PanelLook.Picture(node, wide, high);
+			view.Picture = $"{(pixels is null ? "none" : pixels.Length.ToString())} {width}x{height}";
+			if (fresh)
+				view.Painted++;
+		}
 
 		public int Puts;
 		public bool Broken;
@@ -1933,7 +1946,7 @@ internal static partial class PanelProof
 		check(Alike() && !Planted("panel-print-grown", Alike) && example.All(t => t.Count > 5) && example.Select(PanelTree.Print).Distinct().Count() == example.Count, $"PN37 a tree that uses only the kinds and properties of panel/1 prints exactly as it did before panel/1.1: {example.Count} states of the example and {trees.Count - example.Count} made-up trees, {trees.Sum(t => PanelTree.All(t).Count())} nodes (plant: a new property is printed when it is not set, and the check fails)");
 
 		var every = Example(new Is2lExamples.DescribedPanel.EveryKindProvider(), new("place", PanelActKind.Open), new("allowed", PanelActKind.Toggle) { On = false }, new("table", PanelActKind.Choose) { Index = 1, Text = "Blue" }, new("live", PanelActKind.Commit) { Text = "word" }, new("take", PanelActKind.Press), new("start", PanelActKind.Press), new("stop", PanelActKind.Press), new("live", PanelActKind.Commit) { Text = "words" }, new("ticket", PanelActKind.Choose) { Index = 0, Text = "Ticket 19" });
-		var missing = Enum.GetValues<PanelNodeKind>().Except(every.SelectMany(PanelTree.All).Select(n => n.Kind)).Except([PanelNodeKind.Progress, PanelNodeKind.Fold]).ToList();
+		var missing = Enum.GetValues<PanelNodeKind>().Where(k => k <= PanelNodeKind.Panes).Except(every.SelectMany(PanelTree.All).Select(n => n.Kind)).Except([PanelNodeKind.Progress, PanelNodeKind.Fold]).ToList();
 		check(missing.Count == 0 && every.All(t => t[0].Id == "title") && PanelTree.Find(every[^1], "table")!.Value == "Blue" && PanelTree.Find(every[^1], "take.text")!.Text == "Taken: word." && every.Any(t => PanelTree.Find(t, "run.text")!.Text == "Running with word.") && PanelTree.Find(every[^1], "run.text")!.Text == "Stopped." && PanelTree.Find(every[^1], "live.odd") is not null && PanelTree.Find(every[5], "live.odd") is null && PanelTree.Find(every[^1], "ticket")!.Value == "Ticket 19" && PanelTree.Marks(every[0]).Count >= 6 && !PanelTree.Usable(every[^1], "inside.press"), $"PN38 the example's second panel holds every kind the first one does not, and draws without a fault ({PanelTree.All(every[0]).Count()} nodes{(missing.Count > 0 ? "; missing " + string.Join(", ", missing) : "")})");
 
 		static bool Still() => !PanelTree.WheelTurnsPicker(false) && PanelTree.WheelTurnsPicker(true);

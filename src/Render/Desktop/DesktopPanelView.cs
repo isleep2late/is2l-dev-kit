@@ -16,6 +16,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -33,21 +34,21 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 	{
 		drawer = new DesktopPanelDrawer(this);
 		Surface = new PanelSurface(slot, surface, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public DesktopPanelView(IPanelProvider only, PanelHead head)
 	{
 		drawer = new DesktopPanelDrawer(this);
 		Surface = PanelSurface.Of(only, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public DesktopPanelView(PanelOpening opening, PanelHead head)
 	{
 		drawer = new DesktopPanelDrawer(this);
 		Surface = PanelSurface.Of(opening, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public PanelSurface Surface { get; }
@@ -58,12 +59,19 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 
 	public Control? ViewOf(string id) => drawer.ViewOf(id);
 
-	private void Start()
+	private IPanelPictures? pictures;
+
+	private void OnArrived(string key) => Dispatcher.UIThread.Post(() => drawer.Arrived(key));
+
+	private void Start(PanelHead head)
 	{
 		Spacing = 4;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
+		drawer.Pictures = pictures = head.Pictures;
+		if (pictures is not null)
+			pictures.Arrived += OnArrived;
 		AddHandler(PointerPressedEvent, (_, _) =>
 		{
 			drawer.NextAction();
@@ -99,15 +107,21 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Surface.Visible = false;
 	}
 
-	public void Dispose() => Surface.Dispose();
+	public void Dispose()
+	{
+		if (pictures is not null)
+			pictures.Arrived -= OnArrived;
+		Surface.Dispose();
+	}
 
-	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null) =>
+	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null, IPanelPictures? pictures = null) =>
 		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work))
 		{
 			Port = port ?? (_ => null),
 			Has = has ?? (_ => false),
 			Log = log,
-			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log)),
+			Pictures = pictures,
+			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log, pictures)),
 		};
 
 	public static Task<string?> OpenWindow(Func<TopLevel?> top, PanelOpening opening, Func<Func<TopLevel?>, PanelHead> head)
@@ -334,6 +348,70 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		{
 			if (PanelTree.WheelTurnsPicker(IsDropDownOpen))
 				base.OnPointerWheelChanged(e);
+		}
+	}
+
+	private sealed class PictureBox : Panel
+	{
+		private readonly Image shown = new() { Stretch = Stretch.Uniform };
+		private readonly TextBlock alt = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 10, Foreground = Inks[PanelInk.Dim], Margin = new Thickness(4) };
+		private Bitmap? bitmap;
+		private Size wanted;
+
+		public PictureBox()
+		{
+			HorizontalAlignment = HorizontalAlignment.Left;
+			Children.Add(shown);
+			Children.Add(alt);
+		}
+
+		public string? Take(byte[]? pixels)
+		{
+			var old = bitmap;
+			bitmap = null;
+			string? fault = null;
+			if (pixels is not null)
+			{
+				try
+				{
+					using var file = new MemoryStream(pixels);
+					bitmap = new Bitmap(file);
+				}
+				catch (Exception ex)
+				{
+					fault = ex.GetType().Name;
+				}
+			}
+			shown.Source = bitmap;
+			old?.Dispose();
+			return fault;
+		}
+
+		public void Lay(PanelNode node)
+		{
+			var (wide, high) = bitmap is null ? (0, 0) : (bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+			var (width, height) = PanelLook.Picture(node, wide, high);
+			wanted = new Size(width, height);
+			alt.Text = node.Text;
+			alt.IsVisible = bitmap is null && node.Text.Length > 0;
+			shown.IsVisible = bitmap is not null;
+			Background = bitmap is null && width > 0 && height > 0 ? Brush("#111A2C") : null;
+			RenderOptions.SetBitmapInterpolationMode(shown, PanelLook.Sharp(width, wide) ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality);
+			Avalonia.Automation.AutomationProperties.SetName(this, node.Text);
+			InvalidateMeasure();
+		}
+
+		protected override Size MeasureOverride(Size available)
+		{
+			if (wanted.Width <= 0 || wanted.Height <= 0)
+			{
+				alt.Measure(available);
+				return alt.IsVisible ? alt.DesiredSize : default;
+			}
+			var size = available.Width < wanted.Width ? new Size(available.Width, wanted.Height * available.Width / wanted.Width) : wanted;
+			shown.Measure(size);
+			alt.Measure(size);
+			return size;
 		}
 	}
 
@@ -823,6 +901,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Progress:
 				return new ProgressBar { Minimum = 0, Maximum = 1, Height = 6 };
+			case PanelNodeKind.Picture:
+				return new PictureBox();
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
@@ -907,6 +987,9 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case RowsBox rows:
 				rows.Show(node, was);
 				break;
+			case PictureBox:
+				SetPicture(view, node, was);
+				break;
 			case ProgressBar bar:
 				bar.IsIndeterminate = node.Part is null;
 				bar.Value = Math.Clamp(node.Part ?? 0, 0, 1);
@@ -916,6 +999,15 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				text.VerticalAlignment = VerticalAlignment.Center;
 				break;
 		}
+	}
+
+	protected override void Pictured(Control view, PanelNode node, byte[]? pixels, bool fresh)
+	{
+		if (view is not PictureBox box)
+			return;
+		if (fresh && (box.Take(pixels) ?? (pixels is null || PanelPictures.Size(pixels) is not null ? null : "the size cannot be read")) is { } fault)
+			Log?.Invoke($"the picture {node.Value} cannot be shown ({fault})");
+		box.Lay(node);
 	}
 
 	protected override void Fill(Control view, PanelNode node)
