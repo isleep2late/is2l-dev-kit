@@ -9,7 +9,11 @@ public sealed class PluginsPage : ContentPage
 
 	public const string PanelTitle = "Plug-ins";
 
+#if IOS
+	public const string PhonePanelNote = "On iPhone and iPad, a panel or another plug-in that carries program code is stored and listed here, but it is not loaded: this app does not run code from a plug-in file. Only plug-ins that carry data are meant to be added here.";
+#else
 	public const string PhonePanelNote = "On a phone, a panel plug-in is a .NET MAUI view. It runs inside this app with this app's rights and can use only the system features the app itself uses. A panel that stops the app while it loads is turned off at the next start.";
+#endif
 
 	private readonly PluginRegistry registry = PluginRegistry.Shared;
 	private readonly VerticalStackLayout rows = new() { Spacing = 6 };

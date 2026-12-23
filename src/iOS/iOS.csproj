@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0-ios</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<UseMaui>true</UseMaui>
+		<SingleProject>true</SingleProject>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<LangVersion>14</LangVersion>
+		<RootNamespace>Isleep2late.Files</RootNamespace>
+		<AssemblyName>Is2l.DevKit</AssemblyName>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+		<ApplicationTitle>IS2L Dev Kit</ApplicationTitle>
+		<ApplicationId>com.isleep2late.devkit</ApplicationId>
+		<ApplicationDisplayVersion>$([System.Text.RegularExpressions.Regex]::Match('$(KitVersion)', '^[0-9]+(\.[0-9]+){0,2}').Value)</ApplicationDisplayVersion>
+		<Version>$(FrameVersion)</Version>
+		<ApplicationVersion>1</ApplicationVersion>
+		<SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+		<UseInterpreter>true</UseInterpreter>
+		<MtouchLink>None</MtouchLink>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<UseInterpreter>false</UseInterpreter>
+		<MtouchLink>SdkOnly</MtouchLink>
+	</PropertyGroup>
+
+	<Target Name="FrameVersionGuard" BeforeTargets="CoreCompile">
+		<PropertyGroup>
+			<_FrameVersionFile>$(MSBuildThisFileDirectory)../Frame/FrameVersion.cs</_FrameVersionFile>
+			<_FrameVersionText Condition="Exists('$(_FrameVersionFile)')">$([System.IO.File]::ReadAllText('$(_FrameVersionFile)'))</_FrameVersionText>
+			<_FrameVersionHeld>$(_FrameVersionText.Contains('Value = &quot;$(FrameVersion)&quot;'))</_FrameVersionHeld>
+			<_ProductVersionFile>$(MSBuildThisFileDirectory)../Frame/HostInfo.cs</_ProductVersionFile>
+			<_ProductVersionText Condition="Exists('$(_ProductVersionFile)')">$([System.IO.File]::ReadAllText('$(_ProductVersionFile)'))</_ProductVersionText>
+			<_ProductVersionHeld>$(_ProductVersionText.Contains('ProductVersion = &quot;$(KitVersion)&quot;'))</_ProductVersionHeld>
+			<_PackageIdFile>$(MSBuildThisFileDirectory)../Frame/HostInfo.cs</_PackageIdFile>
+			<_PackageIdText Condition="Exists('$(_PackageIdFile)')">$([System.IO.File]::ReadAllText('$(_PackageIdFile)'))</_PackageIdText>
+			<_PackageIdHeld>$(_PackageIdText.Contains('PackageId = &quot;$(ApplicationId)&quot;'))</_PackageIdHeld>
+		</PropertyGroup>
+		<Error Condition="'$(FrameVersion)' == ''" Text="FrameVersion is empty: the root Directory.Build.props sets it and this project did not import it" />
+		<Error Condition="'$(_FrameVersionHeld)' != 'True'" Text="$(_FrameVersionFile) does not say Value = &quot;$(FrameVersion)&quot;, the frame version the root Directory.Build.props sets; change both together" />
+		<Error Condition="'$(KitVersion)' == ''" Text="KitVersion is empty: the root Directory.Build.props sets the product version and this project did not import it" />
+		<Error Condition="'$(_ProductVersionHeld)' != 'True'" Text="$(_ProductVersionFile) does not say ProductVersion = &quot;$(KitVersion)&quot;, the product version the root Directory.Build.props sets; change both together" />
+		<Error Condition="'$(_PackageIdHeld)' != 'True'" Text="$(_PackageIdFile) does not say PackageId = &quot;$(ApplicationId)&quot;, the application id of this project; change both together" />
+	</Target>
+
+	<ItemGroup>
+		<Compile Include="..\Android\App.cs" Link="App.cs" />
+		<Compile Include="..\Android\AppShell.cs" Link="AppShell.cs" />
+		<Compile Include="..\Android\MauiProgram.cs" Link="MauiProgram.cs" />
+		<Compile Include="..\Frame\**\*.cs" LinkBase="Frame" />
+		<Compile Include="..\Views\**\*.cs" LinkBase="Views" />
+		<Compile Include="..\Render\Maui\**\*.cs" LinkBase="Render" />
+		<MauiIcon Include="..\Desktop\Assets\icon.png" Link="icon.png" ForegroundScale="0.6" Color="#111A2C" />
+		<MauiSplashScreen Include="..\Desktop\Assets\icon.png" Link="splash.png" Color="#111A2C" BaseSize="128,128" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<TrimmerRootAssembly Include="Is2l.DevKit" />
+		<TrimmerRootAssembly Include="Is2l.Host" />
+		<TrimmerRootAssembly Include="Isleep2late.Plugins.Sdk" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Maui.Controls" Version="10.0.100" />
+		<PackageReference Include="SharpCompress" Version="[0.50.8]" />
+		<PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+	</ItemGroup>
+
+	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Isleep2late.Plugins.Sdk.props" />
+	<Import Project="$(MSBuildThisFileDirectory)..\..\build\Is2l.Host.props" />
+
+</Project>

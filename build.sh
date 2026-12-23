@@ -11,12 +11,21 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh proof [-- <FrameProof options>]  build and run tools/FrameProof with the packed example (exit 0 only when every check holds)
        ./build.sh android                          build the Android frame to artifacts/android (debug-signed APK; needs the .NET maui-android
                                                    workload, a JDK and the Android SDK: set ANDROID_HOME, or have it at ~/Android/Sdk)
+       ./build.sh ios-sim                          on a Mac: build the iOS frame for the simulator to artifacts/ios-sim (Debug, arm64, ad-hoc signature only;
+                                                   needs the .NET maui workload and the Xcode version the .NET iOS pack names: set DEVELOPER_DIR)
+       ./build.sh ios                              on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
+                                                   installed until it is signed; same needs as ios-sim)
        ./build.sh example                          build the hello-panel, host-probe and described-panel examples, pack them and the hello-scripts example to artifacts/plugins
        ./build.sh sleigh [<target>]                build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
                                                    default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
        ./build.sh plugin-pack --trust-line <p256 key.pem> <name>
-       ./build.sh icon                             regenerate src/Desktop/Assets/icon.png and icon.ico
+       ./build.sh icon                             regenerate src/Desktop/Assets/icon.png, icon.ico and icon.icns
+       ./build.sh win-zip [<rid>]                  after desktop <rid>: zip artifacts/desktop/<rid> (default win-x64) to
+                                                   artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip (unsigned; works on any system with python3)
+       ./build.sh mac-app [<rid>]                  on a Mac, after desktop: make and sign artifacts/platforms/<rid>/IS2L Dev Kit.app (ad-hoc
+                                                   signature unless IS2L_MAC_SIGN_ID names a Developer ID Application identity)
+       ./build.sh mac-dmg [<rid>]                  on a Mac, after mac-app: make artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg
        ./build.sh clean
 TEXT
 }
@@ -69,6 +78,23 @@ sleigh_target() {
 	esac
 }
 
+ios_build() {
+	local name="$1" config="$2" rid="$3"
+	shift 3
+	[ "$(uname -s)" = Darwin ] || { echo "build.sh $name: the iOS frame is built on a Mac with Xcode; this is $(uname -s)" >&2; exit 2; }
+	local dev version app out="$ROOT/artifacts/$name"
+	dev="${DEVELOPER_DIR:-$(xcode-select -p 2>/dev/null || true)}"
+	version="$(DEVELOPER_DIR="$dev" xcodebuild -version 2>/dev/null | head -1 || true)"
+	[ -n "$version" ] || { echo "build.sh $name: no Xcode at ${dev:-?}; install Xcode, or set DEVELOPER_DIR to <Xcode app>/Contents/Developer" >&2; exit 2; }
+	echo "$name: using $version at $dev; the .NET iOS pack names the Xcode version it needs, set DEVELOPER_DIR to use another one"
+	rm -rf "$out" "$ROOT/src/iOS/bin/$config/net10.0-ios/$rid"
+	mkdir -p "$out"
+	DEVELOPER_DIR="$dev" dotnet build "$ROOT/src/iOS/iOS.csproj" -f net10.0-ios -c "$config" -p:RuntimeIdentifier="$rid" "$@"
+	app="$ROOT/src/iOS/bin/$config/net10.0-ios/$rid/Is2l.DevKit.app"
+	[ -d "$app" ] || { echo "build.sh $name: the build made no $app" >&2; exit 1; }
+	ditto "$app" "$out/Is2l.DevKit.app"
+}
+
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 
@@ -107,6 +133,7 @@ case "$cmd" in
 		pack_example
 		;;
 	sleigh)
+		if [ "${1:-linux}" = macos ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"; fi
 		IS2L_SLEIGH_TARGET="${1:-linux}" bash "$ROOT/native/sleigh/build.sh"
 		;;
 	plugin-pack)
@@ -128,8 +155,53 @@ case "$cmd" in
 		cp "$ROOT/src/Android/bin/Release/net10.0-android/com.isleep2late.devkit-Signed.apk" "$out/is2l-dev-kit.apk"
 		echo "android: $out/is2l-dev-kit.apk (signed with this machine's Android debug key, not a release key)"
 		;;
+	ios-sim)
+		ios_build ios-sim Debug iossimulator-arm64
+		sim_app="$ROOT/artifacts/ios-sim/Is2l.DevKit.app"
+		while IFS= read -r -d '' f; do
+			codesign --force --sign - --timestamp=none "$f" 2>/dev/null || { echo "ios-sim: codesign could not sign $f" >&2; exit 1; }
+		done < <(find "$sim_app" -type f \( -name '*.dylib' -o -path '*.framework/*' \) ! -name '*.plist' -print0)
+		codesign --force --sign - --timestamp=none "$sim_app" 2>/dev/null || { echo "ios-sim: codesign could not sign $sim_app" >&2; exit 1; }
+		codesign --verify --strict "$sim_app" || { echo "ios-sim: $sim_app does not verify after ad-hoc signing" >&2; exit 1; }
+		echo "ios-sim: $ROOT/artifacts/ios-sim/Is2l.DevKit.app (for the simulator only)"
+		;;
+	ios)
+		ios_build ios Release ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false
+		echo "ios: $ROOT/artifacts/ios/Is2l.DevKit.app (unsigned: it cannot be installed on a device until it is signed)"
+		;;
 	icon)
 		python3 "$ROOT/tools/icon/make_icon.py"
+		;;
+	win-zip)
+		rid="${1:-win-x64}"
+		case "$rid" in win-*) ;; *) echo "win-zip: the platform is win-x64 or win-arm64, not $rid" >&2; exit 2 ;; esac
+		src="$ROOT/artifacts/desktop/$rid"
+		[ -f "$src/is2l-dev-kit.exe" ] || { echo "win-zip: no $src/is2l-dev-kit.exe; run ./build.sh desktop $rid first" >&2; exit 2; }
+		version="$(sed -n 's:.*<KitVersion>\(.*\)</KitVersion>.*:\1:p' "$ROOT/Directory.Build.props" | head -1)"
+		[ -n "$version" ] || { echo "win-zip: no KitVersion in Directory.Build.props" >&2; exit 1; }
+		name="is2l-dev-kit-$version-$rid"
+		mkdir -p "$ROOT/artifacts/platforms"
+		rm -f "$ROOT/artifacts/platforms/$name.zip"
+		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" <<'PY'
+import os, sys, zipfile
+src, out, name = sys.argv[1:4]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for folder, dirs, files in os.walk(src):
+        dirs.sort()
+        for f in sorted(files):
+            full = os.path.join(folder, f)
+            z.write(full, name + "/" + os.path.relpath(full, src).replace(os.sep, "/"))
+PY
+		echo "win-zip: $ROOT/artifacts/platforms/$name.zip ($(wc -c < "$ROOT/artifacts/platforms/$name.zip" | tr -d ' ') bytes, unsigned, not run by this command)"
+		;;
+	mac-app)
+		rid="${1:-$(host_rid)}"
+		bash "$ROOT/packaging/macos/make-app.sh" "$rid"
+		bash "$ROOT/packaging/macos/sign.sh" "${IS2L_MAC_OUT:-$ROOT/artifacts/platforms/$rid}/IS2L Dev Kit.app"
+		;;
+	mac-dmg)
+		rid="${1:-$(host_rid)}"
+		bash "$ROOT/packaging/macos/make-dmg.sh" "$rid"
 		;;
 	clean)
 		rm -rf "$ROOT/artifacts"
