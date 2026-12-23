@@ -22,7 +22,8 @@ do not change with the kit's version.
   when it has one, a stream that can seek, and a way to write back that is all or nothing; on the desktop, saving a file
   is all or nothing too. A new kind, `Native`, is a place where the app puts a control of its own; this app has one, a
   slider, so that the kind can be tried. A picture that was not there when the page was drawn is looked for again at
-  each redraw.
+  each redraw. The example `plugins/examples/described-panel`, now 1.2.0, has a third panel that shows all of it, and
+  its package carries two pictures.
 - Described panels, `panel/1.1`, offered next to `panel/1`: entries for numbers, hex and addresses, several lines and
   changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
   and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels

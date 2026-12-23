@@ -101,7 +101,7 @@ internal static partial class PanelProof
 			vault.Broken = false;
 			var broken = $"{State("key")}/{drawer.ViewOf("key")!.Typed.Length}";
 			vault.Held["service.key"] = word;
-			parts.Changed();
+			parts!.Changed();
 			var outside = $"{State("key")}/{Told()}";
 			var bare = new FakeDrawer();
 			bare.Draw(View());

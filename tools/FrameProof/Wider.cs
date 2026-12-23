@@ -102,6 +102,7 @@ internal static partial class PanelProof
 		Files(check);
 		Natives(check);
 		Later(check);
+		Sample(check);
 	}
 
 	private static void Opening(Action<bool, string> check)

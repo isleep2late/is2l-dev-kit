@@ -15,7 +15,12 @@ public sealed class DescribedPanelPlugin : IIs2lPlugin
 		context.AddPanel(new PanelSpec("described", "Described panel", () => new DescribedProvider()));
 		if (context.Has("panel/1.1"))
 			AddEveryKind(context);
+		if (context.Has("panel/1.2"))
+			AddWider(context);
 	}
+
+	private static void AddWider(IPluginContext context) =>
+		context.AddPanel(new PanelSpec("described.wider", "What panel/1.2 adds", () => new WiderProvider(context.DataFolder)));
 
 	private static void AddEveryKind(IPluginContext context) =>
 		context.AddPanel(new PanelSpec("described.kinds", "Every kind of node", () => new EveryKindProvider()));

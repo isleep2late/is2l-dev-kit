@@ -438,8 +438,9 @@ has one, `kit.slider`, so that the kind can be tried; an app built on the kit na
 `PanelHead.Natives`.
 
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
-times a second. An app built on the kit draws the same nodes in its own
-rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.
+times a second, and its third panel shows what `panel/1.2` adds, with two pictures in the `pictures` folder of the
+package. An app built on the kit draws the same nodes in its own rows through a slot named `HostPanels.SlotOf(row)`,
+which has a built-in answer when no add-on fills it.
 
 ## 7. Build and pack
 

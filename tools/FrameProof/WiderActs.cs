@@ -115,6 +115,86 @@ internal static partial class PanelProof
 		check(placed && !Planted("panel-native-kept", Placed), $"PN85 a place for the app's own control holds the control the app makes for that name, one for each place, kept while the node stays and given back when it goes; another name is another control, and where the app has none the words of the node are shown ({real}) (plant: the control of the earlier name is kept, and the check fails)");
 	}
 
+	private static void Sample(Action<bool, string> check)
+	{
+		var folder = Path.Combine(Path.GetTempPath(), "frameproof-sample-" + Guid.NewGuid().ToString("N")[..8]);
+		try
+		{
+			var provider = new Is2lExamples.DescribedPanel.WiderProvider(folder);
+			var opened = new List<string>();
+			var vault = new Vault();
+			var head = new PanelHead("desktop", new NoAsk(), work => work())
+			{
+				Secrets = vault,
+				Natives = new Stock(),
+				Open = opening =>
+				{
+					opened.Add($"{opening.Surface}|{opening.Title}|{opening.Argument}");
+					return Task.FromResult<string?>("back");
+				},
+			};
+			var drawer = new FakeDrawer { Secrets = vault };
+			string first, print, last, note, guarded;
+			IReadOnlyList<PanelNode> start, end;
+			using (var surface = PanelSurface.Of(provider, head, drawer.Draw))
+			{
+				drawer.Act = act => _ = surface.ActAsync(act, drawer.Action);
+				surface.DrawNow();
+				surface.ActAsync(new PanelAct("refresh", PanelActKind.Toggle) { On = false }).GetAwaiter().GetResult();
+				start = surface.Last;
+				string Of(string id) => PanelTree.Find(surface.Last, id)?.Text ?? "none";
+				first = $"{Of("answer")} {Of("key.said")} {Of("native.said")}";
+				foreach (var act in new PanelAct[]
+				{
+					new("name", PanelActKind.Commit) { Text = "words" }, new("choose", PanelActKind.Press), new("tone", PanelActKind.Choose) { Index = 4, Text = "Danger" }, new("speed:2", PanelActKind.Press), new("line.pick:0", PanelActKind.Press),
+					new("known", PanelActKind.Toggle) { On = true }, new("hold", PanelActKind.Down) { At = 5 }, new("hold", PanelActKind.Up) { At = 5 }, new("open", PanelActKind.Press), new("pick", PanelActKind.Press),
+				})
+					surface.ActAsync(act).GetAwaiter().GetResult();
+				drawer.ViewOf("key")!.Typed = "a-made-up-word-0452";
+				drawer.Keep("key");
+				end = surface.Last;
+				print = PanelTree.Print(end);
+				last = string.Join(" / ", Of("name.said"), Of("answer"), Of("card.text"), Of("hold.said"), Of("note"), Of("file.said"), Of("key.said"));
+			}
+			using (var opening = PanelSurface.Of(new PanelOpening(provider, Is2lExamples.DescribedPanel.WiderProvider.NoteSurface, "A note", "words", CancellationToken.None), head, new FakeDrawer().Draw))
+			{
+				opening.DrawNow();
+				var free = opening.MayCloseAsync().GetAwaiter().GetResult();
+				opening.ActAsync(new PanelAct("asks", PanelActKind.Toggle) { On = true }).GetAwaiter().GetResult();
+				note = $"{PanelTree.Find(opening.Last, "came")?.Text}; may close {free}, then {opening.MayCloseAsync().GetAwaiter().GetResult()}";
+			}
+			using (var nothing = PanelSurface.Of(new PanelOpening(provider, "no such surface", "None", null, CancellationToken.None), head, new FakeDrawer().Draw))
+			{
+				nothing.DrawNow();
+				guarded = $"{nothing.Last.Count} nodes";
+			}
+			var all = PanelTree.All(start).ToList();
+			var after = PanelTree.All(end).ToList();
+			PanelNodeKind[] kinds = [PanelNodeKind.Picture, PanelNodeKind.Secret, PanelNodeKind.Hold, PanelNodeKind.Native];
+			var held = kinds.Where(k => all.Any(n => n.Kind == k)).ToList();
+			var looks = $"{all.Count(n => n.Kind == PanelNodeKind.Card && n.Tone != PanelTone.Plain)} toned, {all.Count(n => n.Kind == PanelNodeKind.Button && n.Chosen)} chosen button, {all.Count(n => n.Kind == PanelNodeKind.Row && n.Chosen)} chosen row, {all.Count(n => PanelLook.Under(n) is not null)} with a second line, {all.Count(n => n is { Kind: PanelNodeKind.Progress, Part: null })} endless";
+			var changed = $"{after.First(n => n.Id == "card").Tone} {after.First(n => n.Id == "speed:2").Chosen} {after.First(n => n.Id == "line:0").Chosen} {after.First(n => n.Id == "work").Part is not null}";
+			var secret = !print.Contains("a-made-up-word-0452", StringComparison.Ordinal) && vault.Held.ContainsKey(Is2lExamples.DescribedPanel.WiderScreen.KeyName);
+			check(held.Count == kinds.Length && PanelTree.Problem(start) is null && PanelTree.Problem(end) is null
+				&& first == "Nothing was asked yet. No key is set. The add-on was told 0 times and never saw the text. The app says that it has no control named kit.slider."
+				&& looks == "1 toned, 1 chosen button, 1 chosen row, 3 with a second line, 1 endless" && changed == "Danger True True True"
+				&& last == "The add-on has: words / The question was closed without an answer. / A card with the tone Danger. / Pressed 1 times, let go 1 times, held for 0.0 seconds. / The note was closed with: back / No file was picked. / A key is set. The add-on was told 1 times and never saw the text."
+				&& string.Join(",", opened) == "note|A note|words" && note == "It was opened with: words; may close True, then False" && guarded == "0 nodes" && secret
+				&& print.Contains(" tone Danger", StringComparison.Ordinal) && print.Contains(" chosen", StringComparison.Ordinal) && print.Contains(" under \"", StringComparison.Ordinal),
+				$"PN87 the third page of the example holds every kind and look that {HostPanels.Wider} adds ({string.Join(", ", held)}; {looks}), and its acts work through a surface: {last}; opened {string.Join(",", opened)}; the note: {note}; a surface it does not have: {guarded}; after the acts {changed}; the typed key is in no print {secret}");
+		}
+		finally
+		{
+			try
+			{
+				Directory.Delete(folder, true);
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+			}
+		}
+	}
+
 	private static void Later(Action<bool, string> check)
 	{
 		var line = "";
