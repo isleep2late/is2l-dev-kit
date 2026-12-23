@@ -35,6 +35,17 @@ public static class PanelLook
 		return (wide, high);
 	}
 
+	public static (string Fill, string Edge)? Tone(PanelTone tone) => PluginHost2.ProofPlant == "panel-tone-plain" ? null : tone switch
+	{
+		PanelTone.Accent => ("#2B1B17", "#E4572E"),
+		PanelTone.Good => ("#13251F", "#2FA36B"),
+		PanelTone.Warn => ("#2A2414", "#E4B02E"),
+		PanelTone.Danger => ("#2C1518", "#C8434B"),
+		_ => null,
+	};
+
+	public static string? Under(PanelNode node) => node is { Kind: PanelNodeKind.Button, Subtitle.Length: > 0 } ? node.Subtitle : null;
+
 	public static bool Sharp(double shown, double natural) => natural > 0 && shown >= natural * 2;
 
 	public static double Points(PanelTextSize size, bool phone) => size switch

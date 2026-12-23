@@ -148,6 +148,84 @@ internal static partial class PanelProof
 		check(ordered && !Planted("panel-secret-told", Ordered), $"PN79 that a secret was set is told like committed text: while another act runs it waits and is told afterwards, a press made meanwhile is dropped as before, and a press that follows the typing in the same action comes after it ({real}) (plant: the act carries the text, and the check fails)");
 	}
 
+	private static void Looks(Action<bool, string> check)
+	{
+		var line = "";
+		bool Drawn()
+		{
+			static PanelNode[] Tree(PanelTone tone, bool chosen, string? under) =>
+			[
+				new PanelNode("card", PanelNodeKind.Card)
+				{
+					Tone = tone,
+					Children =
+					[
+						new PanelNode("row", PanelNodeKind.Row) { Chosen = chosen, Children = [new PanelNode("b", PanelNodeKind.Button) { Text = "Title", Subtitle = under, Chosen = chosen }] },
+						new PanelNode("p", PanelNodeKind.Progress),
+					],
+				},
+			];
+			var drawer = new FakeDrawer();
+			drawer.Draw(Tree(PanelTone.Plain, false, null));
+			var views = new[] { "card", "row", "b", "p" }.Select(id => drawer.ViewOf(id)).ToList();
+			var (made, at) = (drawer.Made, drawer.Changes);
+			var steps = new List<int>();
+			foreach (var next in new[] { Tree(PanelTone.Warn, false, null), Tree(PanelTone.Warn, true, null), Tree(PanelTone.Warn, true, "Under \n it"), Tree(PanelTone.Warn, true, "Under \n it"), Tree(PanelTone.Plain, false, null) })
+			{
+				drawer.Draw(next);
+				steps.Add(drawer.Changes - at);
+				at = drawer.Changes;
+			}
+			var same = views.SequenceEqual(new[] { "card", "row", "b", "p" }.Select(id => drawer.ViewOf(id))) && drawer.Made == made;
+			var print = PanelTree.Print(Tree(PanelTone.Warn, true, "Under \n it"));
+			var plain = PanelTree.Print(Tree(PanelTone.Plain, false, null)) == Earlier(Tree(PanelTone.Plain, false, null));
+			var tones = Enum.GetValues<PanelTone>().Select(PanelLook.Tone).ToList();
+			var under = $"{PanelLook.Under(new PanelNode("b", PanelNodeKind.Button) { Subtitle = "s" })}/{PanelLook.Under(new PanelNode("b", PanelNodeKind.Button) { Subtitle = "" }) ?? "none"}/{PanelLook.Under(new PanelNode("t", PanelNodeKind.Text) { Subtitle = "s" }) ?? "none"}";
+			line = $"changes {string.Join(" ", steps)}; views kept {same}; {print.Replace("\n", " / ", StringComparison.Ordinal).Replace("\t", "", StringComparison.Ordinal)}; plain as before {plain}; {tones.Count(t => t is not null)} tones of {tones.Count} drawn, {tones.Distinct().Count()} looks; {under}";
+			return string.Join(" ", steps) == "1 2 1 0 3" && same && plain && tones[0] is null && tones.Skip(1).All(t => t is not null) && tones.Distinct().Count() == tones.Count && under == "s/none/none"
+				&& print == "Card card tone Warn\n\tRow row chosen\n\t\tButton b \"Title\" chosen under \"Under \\n it\"\n\tProgress p\n";
+		}
+		var drawn = Drawn();
+		var real = line;
+		check(drawn && !Planted("panel-tone-plain", Drawn), $"PN80 a card has a tone, a button and a row can be drawn as chosen, and a button can carry a second line: each is a change of the view that is there, none makes a new view, and each is printed only when it is set ({real}) (plant: every tone is drawn plain, and the check fails)");
+
+		bool Timed()
+		{
+			var times = new List<string>();
+			var desk = new Desk(() => [new PanelNode("name", PanelNodeKind.Entry) { Value = "" }, new PanelNode("go", PanelNodeKind.Button) { Text = "Go" }, new PanelNode("slow", PanelNodeKind.Button) { Text = "Slow" }]) { Does = a => times.Add($"{a.Id}@{a.At}") };
+			var gate = desk.Slow("slow");
+			desk.Drawer.Clock = 1000;
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("slow");
+			desk.Drawer.Clock = 2000;
+			desk.Drawer.NextAction();
+			desk.Drawer.Type("name", "ab");
+			desk.Drawer.Commit("name");
+			desk.Drawer.Clock = 9000;
+			gate.SetResult();
+			desk.Drawer.Clock = 9500;
+			desk.Drawer.NextAction();
+			desk.Drawer.Press("go");
+			var real = new FakeDrawer { RealTime = true };
+			PanelAct? got = null;
+			real.Act = act => got = act;
+			real.Draw([new PanelNode("go", PanelNodeKind.Button) { Text = "Go" }]);
+			var before = System.Diagnostics.Stopwatch.GetTimestamp();
+			real.Press("go");
+			var after = System.Diagnostics.Stopwatch.GetTimestamp();
+			var own = new FakeDrawer { Clock = 5 };
+			PanelAct? kept = null;
+			own.Act = act => kept = act;
+			own.Draw([new PanelNode("go", PanelNodeKind.Button) { Text = "Go" }]);
+			own.Said(new PanelAct("go", PanelActKind.Press) { At = 77 });
+			line = $"{string.Join(", ", times)}; the clock of the app {got is { At: var at } && at >= before && at <= after}; a time given by the renderer is kept {kept?.At}";
+			return string.Join(", ", times) == "slow@1000, name@2000, go@9500" && got is { At: var stamp } && stamp >= before && stamp <= after && before > 0 && kept?.At == 77;
+		}
+		var timed = Timed();
+		real = line;
+		check(timed && !Planted("panel-act-untimed", Timed), $"PN81 every act carries the time at which the user did it, also when it is told later because another act was running ({real}) (plant: no time is given, and the check fails)");
+	}
+
 	private static PanelNode Pic(string id, string key, double width = 0, double height = 0) => new(id, PanelNodeKind.Picture) { Text = "alt " + id, Value = key, Width = width, Height = height };
 
 	private static void Pictures(Action<bool, string> check)

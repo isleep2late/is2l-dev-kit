@@ -382,6 +382,10 @@ New kinds and properties:
 |---|---|---|
 | `Picture` | `Value`, `Width`, `Height`, `Text` | shows the picture the app has for the key in `Value`. With `Width` and `Height` it has that size; with one of them the other follows the shape of the picture; with none it has the picture's own size, one unit for each dot. It is never wider than its room. `Text` says what the picture shows: it stands in the place until the picture is there, and it is what an older host prints |
 | `Secret` | `Value`, `Hint`, `Text` | a box for a password or a key that the app keeps under the name in `Value` (the node's id when `Value` is not set). What is typed is shown as dots and is kept when Enter is pressed, when the focus leaves and before any other act, like the text of an entry; the box is empty again afterwards and says that the secret is set. A Clear button takes it away. `Hint` is shown while nothing is set; `Text` names the box for a screen reader and is what an older host prints |
+| `Card` | `Tone` (`Plain`, `Accent`, `Good`, `Warn`, `Danger`) | a tinted card with an edge in that colour, for a note, a result or a warning |
+| `Button`, `Row` | `Chosen` | draws the button, or the whole row, as the one that is chosen, for example one of several buttons that work as a choice. It changes nothing but the look: set it from your own state |
+| `Button` | `Subtitle` | a second, smaller line under the text of the button |
+| `Progress` | `Part` not set | progress without a known end: a bar that keeps moving until `Part` is set |
 
 A picture is named and not sent: the tree carries a key, and the app supplies the picture for it, at once or later. The
 place is painted when the picture arrives, so give it a size and the page does not jump. In this app, and in an app
@@ -396,6 +400,10 @@ A secret never reaches the add-on. When it is kept or cleared, the screen gets a
 no tree, no act and no log line. The app decides what a name stands for, where the text is kept and what may use it,
 through `PanelHead.Secrets`. This app keeps no text at all: it remembers until it closes that the name was set, so a
 panel can be tried out here. An app without a place for secrets shows the box disabled and says so.
+
+Every act says when the user did it: `act.At` is the value of `Stopwatch.GetTimestamp()` at that moment, so
+`Stopwatch.GetElapsedTime(act.At)` is how long ago it was. An act that had to wait for another one keeps the time of
+the press, not the time at which it was given. `At` is 0 on a host that does not offer `panel/1.2`.
 
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
 times a second. An app built on the kit draws the same nodes in its own

@@ -964,14 +964,42 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			text.ClearValue(TextBlock.FontFamilyProperty);
 	}
 
+	private static readonly Dictionary<PanelTone, (IBrush Fill, IBrush Edge)> Tones = Enum.GetValues<PanelTone>().Where(t => PanelLook.Tone(t) is not null).ToDictionary(t => t, t => (Brush(PanelLook.Tone(t)!.Value.Fill), Brush(PanelLook.Tone(t)!.Value.Edge)));
+
+	private static readonly IBrush CardFill = Brush("#111A2C");
+
+	private static readonly IBrush ChosenFill = Brush("#1F2A40");
+
 	private static void Paint(Button button, PanelNode node, string text)
 	{
-		button.Content = text;
+		var points = Points(node.Size);
+		button.Content = PanelLook.Under(node) is { } under
+			? new StackPanel
+			{
+				Children =
+				{
+					new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
+					new TextBlock { Text = under, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = Math.Max(8, points - 2), FontWeight = FontWeight.Normal, Opacity = 0.72 },
+				},
+			}
+			: text;
 		Face(button, node.Mono);
-		button.FontSize = Points(node.Size);
+		button.FontSize = points;
 		button.Background = Fills.GetValueOrDefault(node.Role, Fills[PanelRole.Plain]);
 		button.Foreground = node.Role == PanelRole.Plain ? Ink(node) : Brushes.White;
-		button.Padding = node.Size == PanelTextSize.Tiny ? new Thickness(7, 3) : new Thickness(8, 5);
+		var (across, down) = node.Size == PanelTextSize.Tiny ? (7, 3) : (8, 5);
+		if (node.Chosen)
+		{
+			button.BorderBrush = Inks[PanelInk.Accent];
+			button.BorderThickness = new Thickness(2);
+			button.Padding = new Thickness(across - 1, down - 1);
+		}
+		else
+		{
+			button.ClearValue(TemplatedControl.BorderBrushProperty);
+			button.ClearValue(TemplatedControl.BorderThicknessProperty);
+			button.Padding = new Thickness(across, down);
+		}
 	}
 
 	protected override void Set(Control view, PanelNode node, PanelNode? was)
@@ -1037,6 +1065,15 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case TextBlock text:
 				Write(text, node);
 				text.VerticalAlignment = VerticalAlignment.Center;
+				break;
+			case Border card when node.Kind == PanelNodeKind.Card:
+				if (Tones.TryGetValue(node.Tone, out var tone))
+					(card.Background, card.BorderBrush, card.BorderThickness, card.Padding) = (tone.Fill, tone.Edge, new Thickness(1), new Thickness(9, 7));
+				else
+					(card.Background, card.BorderBrush, card.BorderThickness, card.Padding) = (CardFill, null, default, new Thickness(10, 8));
+				break;
+			case Grid row when node.Kind == PanelNodeKind.Row:
+				row.Background = node.Chosen ? ChosenFill : null;
 				break;
 		}
 	}

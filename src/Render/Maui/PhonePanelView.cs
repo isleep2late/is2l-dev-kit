@@ -371,6 +371,59 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		};
 	}
 
+	private sealed class ProgressLine : Grid
+	{
+		private readonly ProgressBar bar = new() { ProgressColor = Ui.Accent };
+		private readonly BoxView runner = new() { Color = Ui.Accent, HeightRequest = 4, CornerRadius = 2, HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Center, IsVisible = false };
+		private bool running;
+
+		public ProgressLine()
+		{
+			IsClippedToBounds = true;
+			Add(bar);
+			Add(runner);
+			Loaded += (_, _) => Run();
+			Unloaded += (_, _) => this.AbortAnimation("run");
+			SizeChanged += (_, _) => Run();
+		}
+
+		public void Show(double? part)
+		{
+			bar.Progress = Math.Clamp(part ?? 0, 0, 1);
+			if (running == part is null)
+				return;
+			running = part is null;
+			runner.IsVisible = running;
+			Run();
+		}
+
+		private void Run()
+		{
+			this.AbortAnimation("run");
+			if (!running || Width <= 0 || !IsLoaded)
+				return;
+			var wide = Math.Max(24, Width * 0.3);
+			runner.WidthRequest = wide;
+			new Animation(at => runner.TranslationX = at, -wide, Width).Commit(this, "run", 16, 1400, Easing.SinInOut, null, () => running && IsLoaded);
+		}
+	}
+
+	private static readonly BindableProperty UnderProperty = BindableProperty.CreateAttached("Under", typeof(string), typeof(PhonePanelDrawer), null);
+
+	private static void Titled(Button button)
+	{
+#if ANDROID
+		if (button.GetValue(UnderProperty) is not string under || button.Handler?.PlatformView is not Android.Widget.TextView words || button.Text is not { } all || all.Length <= under.Length)
+			return;
+		var both = new Android.Text.SpannableString(all);
+		var from = all.Length - under.Length;
+		both.SetSpan(new Android.Text.Style.RelativeSizeSpan(0.82f), from, all.Length, Android.Text.SpanTypes.ExclusiveExclusive);
+		var ink = new Android.Graphics.Color(words.CurrentTextColor);
+		both.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.Argb(184, ink.R, ink.G, ink.B)), from, all.Length, Android.Text.SpanTypes.ExclusiveExclusive);
+		words.SetText(both, Android.Widget.TextView.BufferType.Spannable);
+#endif
+	}
+
 	private sealed class SecretLine : Grid
 	{
 		public readonly Entry Box = new() { IsPassword = true, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false, TextColor = Ui.Text, BackgroundColor = Ui.Surface, PlaceholderColor = Ui.Muted };
@@ -802,6 +855,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			{
 				var button = Ui.Action(node.Text);
 				Pressable(button, () => new PanelAct(id, PanelActKind.Press));
+				button.HandlerChanged += (_, _) => Titled(button);
 				return button;
 			}
 			case PanelNodeKind.Picker:
@@ -865,7 +919,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case PanelNodeKind.List or PanelNodeKind.Table:
 				return new RowsBox((index, row) => Tapped(new PanelAct(id, PanelActKind.Choose) { Index = index, Text = row.Id }, WholeTap));
 			case PanelNodeKind.Progress:
-				return new ProgressBar { ProgressColor = Ui.Accent };
+				return new ProgressLine();
 			case PanelNodeKind.Picture:
 				return new PictureBox();
 			case PanelNodeKind.Secret:
@@ -934,7 +988,11 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	private static void Paint(Button button, PanelNode node, string text)
 	{
 		var small = node.Size is PanelTextSize.Tiny or PanelTextSize.Small;
-		button.Text = text;
+		var under = PanelLook.Under(node);
+		button.SetValue(UnderProperty, under);
+		button.Text = under is null ? text : text + "\n" + under;
+		button.BorderColor = node.Chosen ? Ui.Accent : Colors.Transparent;
+		button.BorderWidth = node.Chosen ? 2 : 0;
 		button.FontSize = small ? 12 : 14;
 		button.FontFamily = Face(node);
 		button.LineBreakMode = LineBreakMode.WordWrap;
@@ -942,6 +1000,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		button.MinimumHeightRequest = small ? 34 : 44;
 		button.Padding = new Thickness(small ? 10 : 14, small ? 4 : 8);
 		Ui.Enable(button, node.Enabled, Fill(node.Role));
+		Titled(button);
 	}
 
 	protected override void Set(View view, PanelNode node, PanelNode? was)
@@ -1001,11 +1060,17 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case SecretLine:
 				SetSecret(view, node, was);
 				break;
-			case ProgressBar bar:
-				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);
+			case ProgressLine line:
+				line.Show(node.Part);
 				break;
 			case Label label:
 				Write(label, node);
+				break;
+			case Border card when node.Kind == PanelNodeKind.Card:
+				(card.BackgroundColor, card.Stroke) = PanelLook.Tone(node.Tone) is var (fill, edge) ? (Color.FromArgb(fill), Color.FromArgb(edge)) : (Ui.Surface, Ui.Stroke);
+				break;
+			case Grid row when node.Kind == PanelNodeKind.Row:
+				row.BackgroundColor = node.Chosen ? Ui.SurfaceAlt : null;
 				break;
 		}
 	}

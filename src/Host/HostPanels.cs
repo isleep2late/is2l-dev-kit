@@ -95,6 +95,8 @@ public sealed record PanelAct(string Id, PanelActKind Kind)
 	public string? Text { get; init; }
 
 	public int Index { get; init; } = -1;
+
+	public long At { get; init; }
 }
 
 public enum PanelNodeKind
@@ -143,6 +145,15 @@ public enum PanelRole
 	Plain,
 	Primary,
 	Positive,
+	Danger,
+}
+
+public enum PanelTone
+{
+	Plain,
+	Accent,
+	Good,
+	Warn,
 	Danger,
 }
 
@@ -230,6 +241,12 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 	public double Width { get; init; }
 
 	public double Height { get; init; }
+
+	public PanelTone Tone { get; init; }
+
+	public bool Chosen { get; init; }
+
+	public string? Subtitle { get; init; }
 
 	public IReadOnlyList<PanelLine> Rows { get; init; } = [];
 

@@ -82,6 +82,10 @@ internal static partial class PanelProof
 
 		protected override long Now => Clock;
 
+		public bool RealTime;
+
+		protected override long Stamp => RealTime ? base.Stamp : Clock;
+
 		protected override void After(int milliseconds, Action work) => waiting.Add((Clock + milliseconds, work));
 
 		public void Wait(int milliseconds)

@@ -265,6 +265,12 @@ public static class PanelTree
 			text.Append(" wide ").Append(Number(n.Width));
 		if (n.Height > 0)
 			text.Append(" high ").Append(Number(n.Height));
+		if (n.Tone != PanelTone.Plain)
+			text.Append(" tone ").Append(n.Tone);
+		if (n.Chosen)
+			text.Append(" chosen");
+		if (n.Subtitle is { } under)
+			text.Append(" under \"").Append(Line(under)).Append('"');
 	}
 
 	private static void Rows(StringBuilder text, PanelNode n, int depth)
@@ -744,10 +750,14 @@ public abstract class PanelDrawer<TView> where TView : class
 			held.Touched = true;
 	}
 
+	protected virtual long Stamp => System.Diagnostics.Stopwatch.GetTimestamp();
+
 	public void Said(PanelAct act)
 	{
 		if (Setting && PluginHost2.ProofPlant != "panel-self-firing")
 			return;
+		if (act.At == 0 && PluginHost2.ProofPlant != "panel-act-untimed")
+			act = act with { At = Stamp };
 		if (!PanelTree.Typed(act.Kind) && PluginHost2.ProofPlant != "panel-entry-late")
 		{
 			CommitAll();
