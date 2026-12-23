@@ -28,6 +28,8 @@ public sealed class PanelHead(string head, IPanelAsk ask, Action<Action> post)
 	public IPanelPictures? Pictures { get; init; }
 
 	public IPanelSecrets? Secrets { get; init; }
+
+	public IPanelNatives? Natives { get; init; }
 }
 
 public sealed record PanelOpening(IPanelProvider Provider, string Surface, string Title, string? Argument, CancellationToken Ending);
@@ -729,5 +731,7 @@ public sealed class PanelSurface : IDisposable
 		public void Close(string? result) => owner.CloseFrom(this, result);
 
 		public bool HasSecret(string name) => PanelSecrets.Has(owner.head.Secrets, name, owner.head.Log);
+
+		public bool HasNative(string name) => PanelNatives.Has(owner.head.Natives, name, owner.head.Log);
 	}
 }

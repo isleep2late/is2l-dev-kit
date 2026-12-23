@@ -119,7 +119,8 @@ public static class PanelTree
 	public static bool Typed(PanelActKind kind) => kind is PanelActKind.Commit or PanelActKind.Edit;
 
 	public static bool SameView(PanelNode a, PanelNode b) =>
-		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Text || a.Selectable == b.Selectable) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
+		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Text || a.Selectable == b.Selectable) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null)
+		&& (a.Kind != PanelNodeKind.Native || a.Value == b.Value || PluginHost2.ProofPlant == "panel-native-kept");
 
 	public static bool Finds(PanelNode node) => node.Kind == PanelNodeKind.Picker && (node.Search || node.FillOnOpen);
 
@@ -323,6 +324,7 @@ public abstract class PanelDrawer<TView> where TView : class
 	private readonly Dictionary<string, (string Name, bool Held)> secret = new(StringComparer.Ordinal);
 	private readonly HashSet<string> pressed = new(StringComparer.Ordinal);
 	private readonly List<string> lifted = [];
+	private readonly Dictionary<TView, (string Name, object Control)> native = new(ReferenceEqualityComparer.Instance);
 	private int drawing;
 	private int setting;
 
@@ -755,6 +757,45 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	protected virtual long Stamp => System.Diagnostics.Stopwatch.GetTimestamp();
 
+	public IPanelNatives? Natives { get; set; }
+
+	protected object? Native(TView view, PanelNode node)
+	{
+		if (Natives is not { } natives || node.Value is not { Length: > 0 } name)
+			return null;
+		try
+		{
+			if (!natives.Has(name) || natives.Make(name) is not { } made)
+				return null;
+			native[view] = (name, made);
+			return made;
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"this app's own control {name} could not be made ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+			return null;
+		}
+	}
+
+	protected virtual void Unplaced(TView view)
+	{
+	}
+
+	private void Returned(TView view)
+	{
+		if (!native.Remove(view, out var gone))
+			return;
+		try
+		{
+			Unplaced(view);
+			Natives?.Release(gone.Name, gone.Control);
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"this app's own control {gone.Name} failed when it was taken out ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+		}
+	}
+
 	public bool Pressed(string id)
 	{
 		if (Setting || !byId.ContainsKey(id) || !pressed.Add(id))
@@ -892,6 +933,7 @@ public abstract class PanelDrawer<TView> where TView : class
 			secret.Remove(held.Node.Id);
 			Released(held.Node.Id);
 		}
+		Returned(held.View);
 		foreach (var child in held.Children)
 			Forget(child);
 	}

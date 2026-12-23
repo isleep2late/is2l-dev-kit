@@ -401,6 +401,7 @@ New kinds and properties:
 | `Button` | `Subtitle` | a second, smaller line under the text of the button |
 | `Progress` | `Part` not set | progress without a known end: a bar that keeps moving until `Part` is set |
 | `Hold` | `Text`, `Subtitle`, `Role`, `Overlaps` | a button that tells when it is pressed and when it is let go: a `Down` act and an `Up` act with its id, each with the time in `At` |
+| `Native` | `Value`, `Text`, `Width`, `Height` | a place where the app puts a control of its own, named in `Value`. Where the app has no control of that name, the words in `Text` are shown instead |
 
 A picture is named and not sent: the tree carries a key, and the app supplies the picture for it, at once or later. The
 place is painted when the picture arrives, so give it a size and the page does not jump. In this app, and in an app
@@ -426,6 +427,14 @@ its `Up` always follows, exactly once: when the user lets go, and also when the 
 when the button goes away, is disabled or is folded away, when the screen is hidden, and when it closes, before
 `Shown(false)` and `Dispose`. An `Up` waits for an act that is running, so end what the `Down` started in the `Up` and
 do not wait for it inside the `Down`. The page is redrawn while the button is held.
+
+A `Native` node is for what the described kinds cannot draw: the app owns the control and everything it does, and the
+panel only says where it stands. `parts.HasNative("name")` says whether the app has a control of that name, so a panel
+can leave the place out. The control is made when the node first appears, one for each place, kept while the node
+stays, and given back to the app when the node goes; another name in `Value` is another control. Nothing the user does
+in it reaches the panel as an act: a control that has something to tell does so through a port of the app. This app
+has one, `kit.slider`, so that the kind can be tried; an app built on the kit names its own through
+`PanelHead.Natives`.
 
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
 times a second. An app built on the kit draws the same nodes in its own

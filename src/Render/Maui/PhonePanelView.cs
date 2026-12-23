@@ -57,6 +57,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		drawer.Log = line => Surface.Log(line);
 		drawer.Pictures = pictures = head.Pictures;
 		drawer.Secrets = head.Secrets;
+		drawer.Natives = head.Natives;
 		if (pictures is not null)
 			pictures.Arrived += OnArrived;
 		drawer.Down = () =>
@@ -430,6 +431,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		both.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.Argb(184, ink.R, ink.G, ink.B)), from, all.Length, Android.Text.SpanTypes.ExclusiveExclusive);
 		words.SetText(both, Android.Widget.TextView.BufferType.Spannable);
 #endif
+	}
+
+	private sealed class NativeBox : ContentView
+	{
+		public readonly Label Words = new() { LineBreakMode = LineBreakMode.WordWrap };
+		public bool Own;
 	}
 
 	private sealed class SecretLine : Grid
@@ -930,6 +937,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				return new ProgressLine();
 			case PanelNodeKind.Picture:
 				return new PictureBox();
+			case PanelNodeKind.Native:
+				return new NativeBox();
 			case PanelNodeKind.Hold:
 			{
 				var button = Ui.Action(node.Text);
@@ -1087,6 +1096,20 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case PictureBox:
 				SetPicture(view, node, was);
 				break;
+			case NativeBox place:
+				if (was is null)
+				{
+					var made = Native(view, node);
+					place.Own = made is View { Parent: null };
+					place.Content = place.Own ? (View) made! : place.Words;
+					if (made is not null && !place.Own)
+						Log?.Invoke($"this app's own control {node.Value} is not a view that can be put in the panel, or it is already in use");
+				}
+				if (!place.Own)
+					Write(place.Words, node);
+				place.WidthRequest = node.Width > 0 ? node.Width : -1;
+				place.HeightRequest = node.Height > 0 ? node.Height : -1;
+				break;
 			case SecretLine:
 				SetSecret(view, node, was);
 				break;
@@ -1103,6 +1126,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				row.BackgroundColor = node.Chosen ? Ui.SurfaceAlt : null;
 				break;
 		}
+	}
+
+	protected override void Unplaced(View view)
+	{
+		if (view is NativeBox { Own: true } place)
+			place.Content = null;
 	}
 
 	protected override void Secret(View view, PanelNode node, bool held)

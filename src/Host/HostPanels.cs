@@ -55,6 +55,8 @@ public interface IPanelParts
 	}
 
 	bool HasSecret(string name) => false;
+
+	bool HasNative(string name) => false;
 }
 
 public interface IPanelScreen : IDisposable
@@ -122,6 +124,7 @@ public enum PanelNodeKind
 	Picture,
 	Secret,
 	Hold,
+	Native,
 }
 
 public enum PanelInk

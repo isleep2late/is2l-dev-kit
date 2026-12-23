@@ -76,6 +76,7 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		drawer.Log = line => Surface.Log(line);
 		drawer.Pictures = pictures = head.Pictures;
 		drawer.Secrets = head.Secrets;
+		drawer.Natives = head.Natives;
 		if (pictures is not null)
 			pictures.Arrived += OnArrived;
 		AddHandler(PointerPressedEvent, (_, _) =>
@@ -120,7 +121,7 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Surface.Dispose();
 	}
 
-	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null, IPanelPictures? pictures = null, IPanelSecrets? secrets = null) =>
+	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null, IPanelPictures? pictures = null, IPanelSecrets? secrets = null, IPanelNatives? natives = null) =>
 		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work))
 		{
 			Port = port ?? (_ => null),
@@ -128,7 +129,8 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 			Log = log,
 			Pictures = pictures,
 			Secrets = secrets,
-			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log, pictures, secrets)),
+			Natives = natives,
+			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log, pictures, secrets, natives)),
 		};
 
 	public static Task<string?> OpenWindow(Func<TopLevel?> top, PanelOpening opening, Func<Func<TopLevel?>, PanelHead> head)
@@ -432,6 +434,12 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			if (change.Property == IsEffectivelyEnabledProperty && !IsEffectivelyEnabled)
 				Up();
 		}
+	}
+
+	private sealed class NativeBox : Decorator
+	{
+		public readonly TextBlock Words = new() { TextWrapping = TextWrapping.Wrap };
+		public bool Own;
 	}
 
 	private sealed class SecretBox : Grid
@@ -1001,6 +1009,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				return new ProgressBar { Minimum = 0, Maximum = 1, Height = 6 };
 			case PanelNodeKind.Picture:
 				return new PictureBox();
+			case PanelNodeKind.Native:
+				return new NativeBox();
 			case PanelNodeKind.Hold:
 				return new HoldButton(() => Pressed(id), () => Released(id)) { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ContentTemplate = CentredWords };
 			case PanelNodeKind.Secret:
@@ -1138,6 +1148,20 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case PictureBox:
 				SetPicture(view, node, was);
 				break;
+			case NativeBox place:
+				if (was is null)
+				{
+					var made = Native(view, node);
+					place.Own = made is Control { Parent: null } own && own.GetVisualParent() is null;
+					place.Child = place.Own ? (Control) made! : place.Words;
+					if (made is not null && !place.Own)
+						Log?.Invoke($"this app's own control {node.Value} is not a control that can be put in the panel, or it is already in use");
+				}
+				if (!place.Own)
+					Write(place.Words, node);
+				place.Width = node.Width > 0 ? node.Width : double.NaN;
+				place.Height = node.Height > 0 ? node.Height : double.NaN;
+				break;
 			case SecretBox:
 				SetSecret(view, node, was);
 				break;
@@ -1159,6 +1183,12 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				row.Background = node.Chosen ? ChosenFill : null;
 				break;
 		}
+	}
+
+	protected override void Unplaced(Control view)
+	{
+		if (view is NativeBox { Own: true } place)
+			place.Child = null;
 	}
 
 	protected override void Secret(Control view, PanelNode node, bool held)

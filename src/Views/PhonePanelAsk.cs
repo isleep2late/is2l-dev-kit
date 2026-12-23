@@ -26,6 +26,7 @@ public sealed class PhonePanelAsk(Action<string> status) : IPanelAsk
 			Log = line => FramePhone.Say($"{panel.PluginName}: {line}"),
 			Pictures = PanelPictureFiles.Of(panel),
 			Secrets = PanelSecretMemory.For(panel.PluginId),
+			Natives = KitNatives.Own,
 			Open = opening => PhonePanelView.OpenPage(opening, head!),
 		};
 	}

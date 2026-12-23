@@ -54,6 +54,67 @@ internal static partial class PanelProof
 		public Task<Stream> OpenAsync(CancellationToken token) => Task.FromResult<Stream>(new Forward(bytes));
 	}
 
+	private sealed class Stock : IPanelNatives
+	{
+		public readonly List<string> Notes = [];
+		public bool Fails;
+		private int made;
+
+		public bool Has(string name) => name is "pad" or "meter";
+
+		public object? Make(string name)
+		{
+			if (Fails)
+				throw new InvalidOperationException("no control today");
+			Notes.Add($"make {name}");
+			return $"{name} {++made}";
+		}
+
+		public void Release(string name, object control) => Notes.Add($"release {control}");
+	}
+
+	private static void Natives(Action<bool, string> check)
+	{
+		var line = "";
+		bool Placed()
+		{
+			static PanelNode Place(string id, string name, string text = "No control here.") => new(id, PanelNodeKind.Native) { Value = name, Text = text };
+			var stock = new Stock();
+			var log = new List<string>();
+			var drawer = new FakeDrawer { Natives = stock, Log = log.Add };
+			drawer.Draw([Place("a", "pad"), Place("b", "pad"), Place("c", "none")]);
+			var first = $"{drawer.ViewOf("a")!.Own} / {drawer.ViewOf("b")!.Own} / {drawer.ViewOf("c")!.Own ?? "words: " + drawer.ViewOf("c")!.Text}";
+			var view = drawer.ViewOf("a");
+			drawer.Draw([Place("a", "pad", "Other words."), Place("b", "pad"), Place("c", "none")]);
+			var kept = ReferenceEquals(view, drawer.ViewOf("a")) && (string?) view!.Own == "pad 1";
+			drawer.Draw([Place("a", "meter"), Place("c", "none")]);
+			var other = $"{drawer.ViewOf("a")!.Own}, the earlier view {(ReferenceEquals(view, drawer.ViewOf("a")) ? "kept" : "taken out " + view!.Unplaced)}";
+			drawer.Draw([]);
+			var notes = string.Join(", ", stock.Notes);
+			stock.Fails = true;
+			drawer.Draw([Place("a", "pad")]);
+			var failed = $"{drawer.ViewOf("a")!.Own ?? "words"}; {string.Join(" | ", log)}";
+			var none = new FakeDrawer();
+			none.Draw([Place("a", "pad")]);
+			IPanelParts? parts = null;
+			using (var surface = PanelSurface.Of(new Provider((_, p) => { parts = p; return new Screen(() => [Place("a", "pad")]); }), new PanelHead("desktop", new NoAsk(), work => work()) { Natives = new Stock() }, new FakeDrawer().Draw))
+				surface.DrawNow();
+			IPanelParts? bare = null;
+			using (var surface = PanelSurface.Of(new Provider((_, p) => { bare = p; return new Screen(() => [Place("a", "pad")]); }), new PanelHead("desktop", new NoAsk(), work => work()), new FakeDrawer().Draw))
+				surface.DrawNow();
+			var asked = $"{parts!.HasNative("pad")} {parts.HasNative("none")} {parts.HasNative("")} {bare!.HasNative("pad")}";
+			var print = PanelTree.Print([Place("a", "pad")]).TrimEnd('\n');
+			line = $"{first}; redrawn with other words: the same control {kept}; another name: {other}; {notes}; a control that cannot be made: {failed}; an app without controls of its own: {none.ViewOf("a")!.Own ?? "words"}; asked: {asked}; {print}";
+			return first == "pad 1 / pad 2 / words: No control here." && kept && other == "meter 3, the earlier view taken out 1"
+				&& notes == "make pad, make pad, release pad 2, release pad 1, make meter, release meter 3"
+				&& failed == "words; this app's own control pad could not be made (InvalidOperationException: no control today)" && none.ViewOf("a")!.Own is null
+				&& asked == "True False False False" && print == "Native a \"No control here.\" value \"pad\"";
+		}
+		var placed = Placed();
+		var real = line;
+		check(placed && !Planted("panel-native-kept", Placed), $"PN85 a place for the app's own control holds the control the app makes for that name, one for each place, kept while the node stays and given back when it goes; another name is another control, and where the app has none the words of the node are shown ({real}) (plant: the control of the earlier name is kept, and the check fails)");
+	}
+
 	private static void Files(Action<bool, string> check)
 	{
 		var line = "";
