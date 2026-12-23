@@ -70,11 +70,88 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 			var hold = Surface.Held;
 			Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(AfterUp), () => Surface.Release(hold));
 		};
-		Loaded += (_, _) => Surface.Visible = true;
-		Unloaded += (_, _) => Surface.Visible = false;
+		Loaded += (_, _) => Attached(true);
+		Unloaded += (_, _) => Attached(false);
 		Surface.Reveal = Reveal;
 		Surface.OnScreen = false;
 		Surface.DrawNow();
+	}
+
+	private Page? under;
+	private Window? within;
+	private bool attached;
+	private bool covered;
+	private bool away;
+	private bool? seen;
+
+	private void Attached(bool now)
+	{
+		if (under is not null)
+		{
+			under.Appearing -= Uncovered;
+			under.Disappearing -= Covered;
+		}
+		if (within is not null)
+		{
+			within.Stopped -= Left;
+			within.Resumed -= Back;
+			within.Activated -= Back;
+		}
+		under = null;
+		within = null;
+		attached = now;
+		covered = away = false;
+		if (now)
+		{
+			for (var at = Parent; at is not null && under is null; at = at.Parent)
+				under = at as Page;
+			within = Window;
+			if (under is not null)
+			{
+				under.Appearing += Uncovered;
+				under.Disappearing += Covered;
+			}
+			if (within is not null)
+			{
+				within.Stopped += Left;
+				within.Resumed += Back;
+				within.Activated += Back;
+			}
+		}
+		Settle();
+	}
+
+	private void Covered(object? sender, EventArgs e)
+	{
+		covered = true;
+		Settle();
+	}
+
+	private void Uncovered(object? sender, EventArgs e)
+	{
+		covered = false;
+		Settle();
+	}
+
+	private void Left(object? sender, EventArgs e)
+	{
+		away = true;
+		Settle();
+	}
+
+	private void Back(object? sender, EventArgs e)
+	{
+		away = false;
+		Settle();
+	}
+
+	private void Settle()
+	{
+		var now = attached && !covered && !away;
+		if (seen == now)
+			return;
+		seen = now;
+		Surface.Visible = now;
 	}
 
 	public void Reveal(string id) => Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(80), () =>
@@ -453,62 +530,136 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		}
 	}
 
-	private sealed class PictureBox : Grid
+	private sealed class PictureBox : Layout, Microsoft.Maui.Layouts.ILayoutManager
 	{
+		private const int Longest = 2048;
+
 		private readonly Image shown = new() { Aspect = Aspect.AspectFit };
 		private readonly Label alt = new() { TextColor = Ui.Muted, FontSize = 12, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap, Margin = new Thickness(4) };
 		private (int Width, int Height)? natural;
 		private (double Width, double Height) wanted;
 		private bool sharp;
+#if ANDROID
+		private Android.Graphics.Bitmap? dots;
+#endif
 
 		public PictureBox()
 		{
 			HorizontalOptions = LayoutOptions.Start;
+			VerticalOptions = LayoutOptions.Center;
 			Add(shown);
 			Add(alt);
-			shown.PropertyChanged += (_, e) =>
-			{
-				if (e.PropertyName == Image.IsLoadingProperty.PropertyName && !shown.IsLoading)
-					Sharpen();
-			};
+#if ANDROID
+			shown.HandlerChanged += (_, _) => Paint();
+#endif
 		}
+
+		protected override Microsoft.Maui.Layouts.ILayoutManager CreateLayoutManager() => this;
+
+		Size Microsoft.Maui.Layouts.ILayoutManager.Measure(double widthConstraint, double heightConstraint)
+		{
+			Size? place = null;
+			if (wanted is { Width: > 0, Height: > 0 })
+			{
+				var scale = widthConstraint > 0 && widthConstraint < wanted.Width ? widthConstraint / wanted.Width : 1;
+				place = new Size(wanted.Width * scale, wanted.Height * scale);
+			}
+			var (wide, high) = (0d, 0d);
+			foreach (var child in this)
+			{
+				if (child.Visibility == Visibility.Collapsed)
+					continue;
+				var asked = place is { } room ? child.Measure(room.Width, room.Height) : child.Measure(widthConstraint, heightConstraint);
+				(wide, high) = (Math.Max(wide, asked.Width), Math.Max(high, asked.Height));
+			}
+			return place ?? new Size(wide, high);
+		}
+
+		Size Microsoft.Maui.Layouts.ILayoutManager.ArrangeChildren(Rect bounds)
+		{
+			foreach (var child in this)
+				if (child.Visibility != Visibility.Collapsed)
+					child.Arrange(bounds);
+			return bounds.Size;
+		}
+
+#if ANDROID
+		private static Android.Graphics.Bitmap? Read(byte[] pixels, (int Width, int Height) size)
+		{
+			var sample = 1;
+			while (Math.Max(size.Width, size.Height) / sample > Longest)
+				sample *= 2;
+			try
+			{
+				return Android.Graphics.BitmapFactory.DecodeByteArray(pixels, 0, pixels.Length, new Android.Graphics.BitmapFactory.Options { InScaled = false, InSampleSize = sample });
+			}
+			catch (Exception ex) when (ex is Java.Lang.Throwable or ArgumentException)
+			{
+				return null;
+			}
+		}
+
+		private void Paint()
+		{
+			if (shown.Handler?.PlatformView is not Android.Widget.ImageView place)
+				return;
+			if (dots is null)
+			{
+				place.SetImageDrawable(null);
+				return;
+			}
+			var drawn = new Android.Graphics.Drawables.BitmapDrawable(place.Resources, dots);
+			drawn.SetFilterBitmap(!sharp);
+			drawn.SetAntiAlias(!sharp);
+			place.SetImageDrawable(drawn);
+		}
+#endif
 
 		private void Sharpen()
 		{
 #if ANDROID
-			if (shown.Handler?.PlatformView is Android.Widget.ImageView { Drawable: { } drawn })
+			if (shown.Handler?.PlatformView is Android.Widget.ImageView { Drawable: Android.Graphics.Drawables.BitmapDrawable drawn })
+			{
 				drawn.SetFilterBitmap(!sharp);
+				drawn.SetAntiAlias(!sharp);
+			}
 #endif
 		}
 
 		public bool Take(byte[]? pixels)
 		{
 			natural = pixels is null ? null : PanelPictures.Size(pixels);
+#if ANDROID
+			var before = dots;
+			dots = natural is { } size ? Read(pixels!, size) : null;
+			if (dots is null)
+				natural = null;
+			Paint();
+			before?.Dispose();
+#else
 			shown.Source = natural is null ? null : ImageSource.FromStream(() => new MemoryStream(pixels!));
+#endif
 			return pixels is null || natural is not null;
 		}
 
 		public void Lay(PanelNode node)
 		{
-			wanted = PanelLook.Picture(node, natural?.Width ?? 0, natural?.Height ?? 0);
-			sharp = natural is { } size && PanelLook.Sharp(wanted.Width, size.Width);
-			Sharpen();
+			var next = PanelLook.Picture(node, natural?.Width ?? 0, natural?.Height ?? 0);
+			var hard = natural is { } size && PanelLook.Sharp(next.Width, size.Width);
+			if (hard != sharp)
+			{
+				sharp = hard;
+				Sharpen();
+			}
 			alt.Text = node.Text;
 			alt.IsVisible = natural is null && node.Text.Length > 0;
 			shown.IsVisible = natural is not null;
-			BackgroundColor = natural is null && wanted is { Width: > 0, Height: > 0 } ? Ui.Surface : null;
+			BackgroundColor = natural is null && next is { Width: > 0, Height: > 0 } ? Ui.Surface : null;
 			SemanticProperties.SetDescription(this, node.Text.Length > 0 ? node.Text : null);
+			if (next == wanted)
+				return;
+			wanted = next;
 			InvalidateMeasure();
-		}
-
-		protected override Size MeasureOverride(double widthConstraint, double heightConstraint)
-		{
-			if (wanted.Width <= 0 || wanted.Height <= 0)
-				return base.MeasureOverride(widthConstraint, heightConstraint);
-			var scale = widthConstraint > 0 && widthConstraint < wanted.Width ? widthConstraint / wanted.Width : 1;
-			var size = new Size(wanted.Width * scale, wanted.Height * scale);
-			base.MeasureOverride(size.Width, size.Height);
-			return size;
 		}
 	}
 

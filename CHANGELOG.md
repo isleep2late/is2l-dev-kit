@@ -12,7 +12,8 @@ do not change with the kit's version.
   the patterns asked for and gives one file when one was asked for; before, the patterns were ignored. On the desktop,
   Escape closes a panel's question like its close button does. A panel can show another of its surfaces in a window of
   its own, or a page on the phone, give it an argument and get a result back; the opened screen is asked before the user
-  closes it. A screen is told when it comes on screen and when it leaves. A new kind, `Picture`, shows a picture that
+  closes it. A screen is told when it comes on screen and when it leaves; on a phone that is also when another page
+  covers it or the app is no longer in front. A new kind, `Picture`, shows a picture that
   the app supplies for a key, at once or later; here the key is a picture file of the add-on's own package. A new
   kind, `Secret`, is a box for a password or a key: the app keeps what is typed, and the add-on learns only whether it
   is set. A card can have a tone, a button and a row can be drawn as chosen, a button can carry a second line, and every
