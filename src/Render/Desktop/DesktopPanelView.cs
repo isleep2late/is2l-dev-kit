@@ -1294,7 +1294,7 @@ public sealed class DesktopPanelAsk(Func<TopLevel?> top, Action<string> status) 
 			options.FileTypeFilter = [new FilePickerFileType(string.Join(", ", patterns)) { Patterns = [.. patterns] }, new FilePickerFileType("All files") { Patterns = ["*"] }];
 		var list = new List<IPanelFile>();
 		foreach (var file in await window.StorageProvider.OpenFilePickerAsync(options))
-			list.Add(new Picked(file, (long?) (await file.GetBasicPropertiesAsync()).Size));
+			list.Add(file.TryGetLocalPath() is { Length: > 0 } path ? new PanelDiskFile(path, Status) : new Picked(file, (long?) (await file.GetBasicPropertiesAsync()).Size));
 		return list;
 	}
 
@@ -1346,9 +1346,11 @@ public sealed class DesktopPanelAsk(Func<TopLevel?> top, Action<string> status) 
 		}
 		if (await window.StorageProvider.SaveFilePickerAsync(options) is not { } file)
 			return null;
+		if (file.TryGetLocalPath() is { Length: > 0 } path)
+			return await PanelFiles.Replace(path, write, CancellationToken.None, Status) ? path : null;
 		await using (var stream = await file.OpenWriteAsync())
 			await write(stream, CancellationToken.None);
-		return file.TryGetLocalPath() ?? file.Name;
+		return file.Name;
 	}
 
 	public async Task<bool> OpenLink(string address) => PanelAsks.Link(address) is { } link && top() is { } window && await window.Launcher.LaunchUriAsync(link);

@@ -99,6 +99,7 @@ internal static partial class PanelProof
 		Secrets(check);
 		Looks(check);
 		Holds(check);
+		Files(check);
 	}
 
 	private static void Opening(Action<bool, string> check)

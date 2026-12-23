@@ -18,7 +18,9 @@ do not change with the kit's version.
   is set. A card can have a tone, a button and a row can be drawn as chosen, a button can carry a second line, and every
   act says when the user did it. On Android a progress bar without a known end keeps moving; before, it stood empty.
   A new kind, `Hold`, is a button that tells when it is pressed and when it is let go; the let-go is always told, also
-  when the press is taken away, the button goes away or the screen is hidden or closed.
+  when the press is taken away, the button goes away or the screen is hidden or closed. A picked file gives its path
+  when it has one, a stream that can seek, and a way to write back that is all or nothing; on the desktop, saving a file
+  is all or nothing too.
 - Described panels, `panel/1.1`, offered next to `panel/1`: entries for numbers, hex and addresses, several lines and
   changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
   and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels

@@ -267,6 +267,26 @@ public interface IPanelFile
 	long? Length { get; }
 
 	Task<Stream> OpenAsync(CancellationToken token);
+
+	string? LocalPath => null;
+
+	bool CanWrite => false;
+
+	async Task<Stream> OpenSeekableAsync(CancellationToken token)
+	{
+		var stream = await OpenAsync(token);
+		if (stream.CanSeek)
+			return stream;
+		await using (stream)
+		{
+			var held = new MemoryStream();
+			await stream.CopyToAsync(held, token);
+			held.Position = 0;
+			return held;
+		}
+	}
+
+	Task<bool> WriteAsync(Func<Stream, CancellationToken, Task> write, CancellationToken token) => Task.FromResult(false);
 }
 
 public interface IPanelAsk

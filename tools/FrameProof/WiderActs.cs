@@ -8,6 +8,181 @@ internal static partial class PanelProof
 {
 	private static string Told(PanelAct a) => a.Kind switch { PanelActKind.Down => "down ", PanelActKind.Up => "up ", _ => "" } + a.Id + (a.Text is { } text ? "=" + text : "");
 
+	private sealed class Forward(byte[] bytes) : Stream
+	{
+		private int at;
+
+		public override bool CanRead => true;
+
+		public override bool CanSeek => false;
+
+		public override bool CanWrite => false;
+
+		public override long Length => throw new NotSupportedException();
+
+		public override long Position
+		{
+			get => throw new NotSupportedException();
+			set => throw new NotSupportedException();
+		}
+
+		public override void Flush()
+		{
+		}
+
+		public override int Read(byte[] buffer, int offset, int count)
+		{
+			var taken = Math.Min(count, bytes.Length - at);
+			Array.Copy(bytes, at, buffer, offset, taken);
+			at += taken;
+			return taken;
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+	}
+
+	private sealed class OldFile(byte[] bytes) : IPanelFile
+	{
+		public string Name => "old.bin";
+
+		public long? Length => bytes.Length;
+
+		public Task<Stream> OpenAsync(CancellationToken token) => Task.FromResult<Stream>(new Forward(bytes));
+	}
+
+	private static void Files(Action<bool, string> check)
+	{
+		var line = "";
+		bool Written()
+		{
+			static bool Wrote(IPanelFile file, Func<Stream, CancellationToken, Task> write, CancellationToken token = default) => file.WriteAsync(write, token).GetAwaiter().GetResult();
+			static Func<Stream, CancellationToken, Task> Words(string text) => async (stream, token) => await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), token);
+			var folder = Path.Combine(Path.GetTempPath(), "frameproof-files-" + Guid.NewGuid().ToString("N")[..8]);
+			var held = Path.Combine(folder, "held");
+			Directory.CreateDirectory(held);
+			try
+			{
+				var said = new List<string>();
+				var path = Path.Combine(folder, "save.bin");
+				File.WriteAllBytes(path, Enumerable.Range(0, 200).Select(i => (byte) i).ToArray());
+				if (!OperatingSystem.IsWindows())
+					File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+				IPanelFile file = new PanelDiskFile(path, said.Add);
+				var facts = $"{file.Name} {file.Length} {file.LocalPath == path} {file.CanWrite}";
+				int sought;
+				using (var stream = file.OpenSeekableAsync(default).GetAwaiter().GetResult())
+				{
+					stream.Seek(-4, SeekOrigin.End);
+					sought = stream.ReadByte();
+				}
+				var wrote = Wrote(file, Words("new words"));
+				var after = $"{File.ReadAllText(path)}/{file.Length}";
+				var mode = OperatingSystem.IsWindows() ? "640" : Convert.ToString((int) File.GetUnixFileMode(path), 8);
+				var closing = Wrote(file, (stream, _) =>
+				{
+					using var writer = new StreamWriter(stream);
+					writer.Write("closed by the writer");
+					return Task.CompletedTask;
+				});
+				var closed = File.ReadAllText(path);
+				string failed;
+				try
+				{
+					Wrote(file, async (stream, token) =>
+					{
+						await stream.WriteAsync(new byte[5000], token);
+						await stream.FlushAsync(token);
+						throw new InvalidOperationException("stopped half way");
+					});
+					failed = "no failure";
+				}
+				catch (InvalidOperationException ex)
+				{
+					failed = ex.Message;
+				}
+				var kept = File.ReadAllText(path) == closed;
+				using var cancel = new CancellationTokenSource();
+				string cancelled;
+				try
+				{
+					Wrote(file, async (stream, token) =>
+					{
+						await stream.WriteAsync(new byte[10], token);
+						cancel.Cancel();
+					}, cancel.Token);
+					cancelled = "written";
+				}
+				catch (OperationCanceledException)
+				{
+					cancelled = "cancelled";
+				}
+				var still = File.ReadAllText(path) == closed;
+				var left = string.Join(" ", Directory.GetFiles(folder).Select(Path.GetFileName));
+				File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+				var locked = $"{file.CanWrite} {Wrote(file, (_, _) => throw new InvalidOperationException("never"))} {File.ReadAllText(path) == closed}";
+				File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+				var linked = "kept True, target changed";
+				var inside = "new True, kept True";
+				if (!OperatingSystem.IsWindows())
+				{
+					var link = Path.Combine(folder, "link.bin");
+					File.CreateSymbolicLink(link, path);
+					var through = Wrote(new PanelDiskFile(link), Words("through the link"));
+					linked = $"kept {through && new FileInfo(link).LinkTarget is not null}, target {(File.ReadAllText(path) == "through the link" ? "changed" : "as it was")}";
+					var deep = Path.Combine(held, "a.bin");
+					File.WriteAllText(deep, "old");
+					File.SetUnixFileMode(held, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+					try
+					{
+						var put = Wrote(new PanelDiskFile(deep), Words("new")) && File.ReadAllText(deep) == "new";
+						try
+						{
+							Wrote(new PanelDiskFile(deep), (_, _) => throw new InvalidOperationException("stopped"));
+						}
+						catch (InvalidOperationException)
+						{
+						}
+						inside = $"new {put}, kept {File.ReadAllText(deep) == "new"}";
+					}
+					finally
+					{
+						File.SetUnixFileMode(held, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+					}
+				}
+				IPanelFile fresh = new PanelDiskFile(Path.Combine(folder, "fresh.bin"));
+				var made = $"{fresh.Length?.ToString() ?? "none"} {fresh.CanWrite} {Wrote(fresh, Words("made"))} {fresh.Length}";
+				IPanelFile gone = new PanelDiskFile(Path.Combine(folder, "none", "x.bin"), said.Add);
+				var nowhere = $"{gone.CanWrite} {Wrote(gone, (_, _) => throw new InvalidOperationException("never"))}";
+				IPanelFile old = new OldFile([1, 2, 3, 4, 5]);
+				using var copy = old.OpenSeekableAsync(default).GetAwaiter().GetResult();
+				copy.Seek(3, SeekOrigin.Begin);
+				var olds = $"{old.LocalPath ?? "none"} {old.CanWrite} {Wrote(old, (_, _) => throw new InvalidOperationException("never"))} {copy.CanSeek} {copy.Length} {copy.ReadByte()}";
+				line = $"{facts}; seek {sought}; written {wrote}: {after}, mode {mode}; a writer that closes the stream {closing}: {closed}; a writer that fails: {failed}, the file as it was {kept}; cancelled: {cancelled}, as it was {still}; files left: {left}; read-only: {locked}; a link: {linked}; in a folder that takes no new file: {inside}; a new file: {made}; no folder: {nowhere}; said: {string.Join(" | ", said)}; a file written before: {olds}";
+				return facts == "save.bin 200 True True" && sought == 196 && wrote && after == "new words/9" && mode == "640" && closing && closed == "closed by the writer"
+					&& failed == "stopped half way" && kept && cancelled == "cancelled" && still && left == "save.bin" && locked == "False False True"
+					&& linked == "kept True, target changed" && inside == "new True, kept True" && made == "none True True 4" && nowhere == "False False"
+					&& string.Join(" | ", said) == "Not written: save.bin is read-only. | Not written: the folder of x.bin is not there." && olds == "none False False True 5 4";
+			}
+			finally
+			{
+				try
+				{
+					Directory.Delete(folder, true);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+				}
+			}
+		}
+		var written = Written();
+		var real = line;
+		check(written && !Planted("panel-file-torn", Written), $"PN84 a picked file with a place on disk gives its path, a stream that can seek and a way to write back that is all or nothing: a writer that fails or is cancelled leaves the file as it was, a link stays a link, the mode is kept, and nothing is left beside the file; a file written for {HostPanels.Capability} answers no path, no writing and a copy that can seek ({real}) (plant: the file is written in place, and the check fails)");
+	}
+
 	private static void Holds(Action<bool, string> check)
 	{
 		var line = "";

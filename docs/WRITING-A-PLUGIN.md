@@ -355,6 +355,20 @@ A host that offers `panel/1.2` answers the questions below. Ask for it the same 
 `PickFiles` on the phone holds to `patterns` and to `many`: a picked file whose name fits none of the patterns is left
 out and named in the status line, and one file is given when one was asked for.
 
+A picked file says more about itself:
+
+| Member | What it does |
+|---|---|
+| `LocalPath` | the path of the file itself when it has one, else null. It is never the path of a copy |
+| `OpenSeekableAsync(token)` | a stream that can seek. When the file's own stream cannot, its bytes are read into memory first |
+| `CanWrite` | whether `WriteAsync` can work for this file |
+| `WriteAsync(write, token)` | calls `write` with a stream to fill and then puts what was written in the place of the file, all or nothing: when `write` throws or is cancelled, the file is as it was. A link stays a link. False when the file cannot be written; the app says why in its status line |
+
+On the desktop a picked file has a path and can be written back, and `SaveFile` writes all or nothing in the same way. On
+the phone, in this app, a picked file can be read and sought but not written: `LocalPath` is null and `CanWrite` is
+false. An app built on the kit can give files that do more. A file from an app written before `panel/1.2` answers no
+path, no writing and a copy that can seek.
+
 An app whose ask was written before `panel/1.2` still answers: `Choose` is closed, `Tell` goes to the status line, and
 the others say that nothing was done. So read the answer instead of taking it for granted.
 
