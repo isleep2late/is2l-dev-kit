@@ -48,8 +48,10 @@ The numbers in brackets point to the notes below the table, which say what exact
    only: `--version`, `--plugins-report` and `--add-plugin` answered and the process stayed up for 20 seconds.
    Under Rosetta, 2026-12-24, window probe: in the Intel app on Apple Silicon every step passed in both panels of
    the described-panel example (236 steps with pointer, key and text events) and in the Decompiler panel (33
-   steps: the two inputs of note 11, each decompiled to C that returns 0). That says how the Intel code behaves
-   under translation, not on an Intel Mac. Nobody looked at its window.
+   steps: the two inputs of note 11, each decompiled to C that returns 0). The decompile error of note 11 came
+   there too: with 0 and 14 zero bytes behind the seven code bytes the Decompile tab said
+   `Error: error: unreadable`, and with 15 the function decompiled. That says how the Intel code behaves under
+   translation, not on an Intel Mac. Nobody looked at its window.
 3. Windows x64: cross-built on a Mac; it never ran on an x64 PC. Under the x64 emulation of a Windows 11 ARM64
    virtual machine, 2026-12-23, automated test, real input: the command-line answers were word for word those of the arm64
    package, the main window and the Plug-ins page drew, the described-panel example installed and loaded, and a
