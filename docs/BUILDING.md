@@ -35,6 +35,33 @@ for. The Android and iOS builds restore `Microsoft.Maui.Controls` 10.0.100 inste
 | `./build.sh ios` | on a Mac: compiles the iOS frame for devices, unsigned, to `artifacts/ios/Is2l.DevKit.app` |
 | `./build.sh android` | builds the Android frame to `artifacts/android/is2l-dev-kit.apk`; see Android below |
 
+## Release packages for macOS, Windows and iOS
+
+`tools/release.sh <platform>` builds the release package of one platform from this checkout: `./build.sh proof` first,
+then the `./build.sh` targets of that platform in order. It stops at the first step that fails, checks the package
+and prints its version, size and sha256. The version is read from the build.
+
+| Command | Steps after the proof | Package in `artifacts/platforms` |
+|---|---|---|
+| `tools/release.sh macos-arm64` | `sleigh`, `desktop`, `mac-app` and `mac-dmg`, each with `osx-arm64` | `is2l-dev-kit-<version>-osx-arm64.dmg` |
+| `tools/release.sh macos-x64` | the same with `osx-x64` | `is2l-dev-kit-<version>-osx-x64.dmg` |
+| `tools/release.sh windows-x64` | `desktop win-x64`, `win-zip win-x64` | `is2l-dev-kit-<version>-win-x64.zip` |
+| `tools/release.sh windows-arm64` | the same with `win-arm64` | `is2l-dev-kit-<version>-win-arm64.zip` |
+| `tools/release.sh ios` | `ios`, after `src/iOS/obj` is removed; the app is zipped as it is | `is2l-dev-kit-<version>-ios-arm64-unsigned.zip` |
+| `tools/release.sh all` | the proof once, then every platform above in this order | all five |
+
+The macOS and iOS packages are made on a Mac. The Windows zips need only the .NET SDK and `python3`; they were built
+on a Mac, and this guide knows of no build of them on another system. `IS2L_RELEASE_NEED_DECOMPILER=1` makes a
+Windows package without the decompiler library a failure. The script signs nothing itself; `docs/SIGNING.md` says what a release signature needs. A run that stops, at a failing step or check or
+by a signal, renames the package it had written by then to `<name>.rejected`. With `all`, the first platform that
+fails ends the run: the lines of the platforms that passed before it stay in the output, and the closing `result`
+lines are not printed.
+
+On 2026-12-24 each of the five platforms was built with its own command on an Apple Silicon Mac and ended with exit
+code 0. The same day `tools/release.sh all` built the five packages there in one run and ended with exit code 0. It
+ran in a checkout in which earlier builds had left their object folders, and the script removes only the iOS one, so
+it was not a build from a fresh clone. What was seen of the packages is in `docs/PLATFORM-STATUS.md`.
+
 ## Linux
 
 ```bash
@@ -51,9 +78,12 @@ The published folder is self-contained (it carries the .NET runtime), so the mac
 installed. There is no installer, no desktop entry and no file association in this repository: to open a
 `.is2lplug` from a file manager you would register `application/x-is2lplug` for `is2l-dev-kit` yourself.
 
-## Windows (untested)
+## Windows (cross-built on a Mac, run in a virtual machine only)
 
-Nothing has been built or run on Windows. What the sources are written to do:
+Nothing has been built on Windows itself. The zips are cross-built on a Mac with `tools/release.sh windows-x64` and
+`tools/release.sh windows-arm64` (above) and were started in a Windows 11 ARM64 virtual machine, the x64 one under
+emulation only; `docs/PLATFORM-STATUS.md` says what was seen there. Nothing ran on a physical PC. What the sources are
+written to do when built on Windows:
 
 - In Git Bash (or another MSYS or Cygwin shell) `./build.sh desktop` picks `win-x64` or `win-arm64`.
 - Without `bash`, the same build is one command:
@@ -66,7 +96,8 @@ Nothing has been built or run on Windows. What the sources are written to do:
   the terminal it was started from to print its answer.
 - The data folder is `.is2l-dev-kit` in your user profile folder.
 
-`./build.sh desktop win-x64` from Linux (a cross-publish) has not been tried either.
+`./build.sh desktop win-x64` from Linux (a cross-publish) has not been tried; from a Mac it is the first step of the
+release command.
 
 ## macOS
 
@@ -174,7 +205,7 @@ For a plug-in author the head changes three things:
 
 No Android plug-in has been written, packed or loaded; the repository has no Android example.
 
-## iOS (compiled only, never run)
+## iOS (run in the simulator, never on a device)
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer
@@ -242,10 +273,12 @@ added. Both commands pass further options on to the build.
 Status: both commands were run on an Apple Silicon Mac and finished without errors. In the iPhone simulator (iOS 27.2) the
 app opens, lists its panels and shows the Plug-ins page; adding the desktop-only hello-panel example through the file
 picker stores it and says it adds nothing on this device. The built-in example is listed there as built into the app,
-and its two described panels open and were used with taps and the software keyboard. On a later start, after the app
-had been installed over a copy that was still running, the app stayed on its launch picture and the simulator stopped
-answering requests; the simulator's log reports a fault of its home screen from the moment the running copy was ended,
-the cause was not found, and the panels have not been opened again since. The simulator target signs the app
+and its two described panels open and were used with taps and the software keyboard, last on 2026-12-24 in a build
+of this branch; `docs/PLATFORM-STATUS.md` says what was used and what was not. In the night before that run the app
+stayed on its launch picture after it had been installed over a copy that was still running, and the simulator
+stopped answering requests; the simulator's log reports a fault of its home screen from the moment the running copy
+was ended. The cause was not found; after the simulators had been shut down and started again, the app started
+every time it was asked to. The simulator target signs the app
 ad hoc, because the simulator on Apple Silicon refuses libraries whose signature does not match. The device build, with
 and without the example, compiles; it has not been started on a device, and nothing is published.
 
