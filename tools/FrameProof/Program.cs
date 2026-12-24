@@ -1467,6 +1467,13 @@ public static class Program
 			alone.Registry.SetShown(Id, false);
 			var hidden = Start("alone", null);
 			var switchedOff = hidden.Loader.Panels.Count == 0 && hidden.Rows is [{ Shown: false, Source: PluginCompiledIn.Source }] && slot.Fillers.Count == 1;
+			var started = Start("guarded", null);
+			File.WriteAllText(Path.Combine(started.Registry.Store.Root, PluginLoader.LoadingFile), Id);
+			var stopped = Start("guarded", null);
+			var guarded = started.Loader.Panels.Count == 2 && stopped.Loader.Panels.Count == 0 && !File.Exists(Path.Combine(stopped.Registry.Store.Root, PluginLoader.LoadingFile))
+				&& stopped.Rows is [{ Shown: true, Enabled: false, Source: PluginCompiledIn.Source }]
+				&& stopped.Rows[0].Summary.EndsWith(PluginCompiledIn.TurnedOff.Trim(), StringComparison.Ordinal)
+				&& !stopped.Rows[0].Summary.Contains("remove it", StringComparison.Ordinal);
 			var bound = Bound();
 			var planted = Planted("compiled-in-unbound", Bound);
 			var other = Start("elsewhere", elsewhere);
@@ -1486,8 +1493,8 @@ public static class Program
 			var replacedOff = off.Loader.Panels.Count == 0 && slot.Fillers.Count == fillers
 				&& !off.Loader.Log.Any(l => l.Contains(PluginCompiledIn.Source, StringComparison.Ordinal))
 				&& off.Registry.Rows().Count(r => r is { Id: Row, Shown: false, Source: PluginCompiledIn.Source }) == 1;
-			Check(untouched && notHere && twice && listed && owned && switchedOff && bound && !planted && boundElsewhere && replaced && replacedOff,
-				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its two described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, also when its manifest names only the desktop and Android heads, and one that replaces a built-in row takes that row and stays off while that row is hidden; before the head registers it the package is refused or not for this device as before (untouched {untouched}, not here {notHere}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, bound {bound}, bound elsewhere {boundElsewhere}, replaced {replaced}, replaced and hidden {replacedOff}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
+			Check(untouched && notHere && twice && listed && owned && switchedOff && guarded && bound && !planted && boundElsewhere && replaced && replacedOff,
+				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its two described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a start that ended while it registered turns it off at the next start and its row says so without offering to remove it, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, also when its manifest names only the desktop and Android heads, and one that replaces a built-in row takes that row and stays off while that row is hidden; before the head registers it the package is refused or not for this device as before (untouched {untouched}, not here {notHere}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, guarded {guarded}, bound {bound}, bound elsewhere {boundElsewhere}, replaced {replaced}, replaced and hidden {replacedOff}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
 		}
 		finally
 		{
