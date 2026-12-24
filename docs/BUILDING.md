@@ -76,9 +76,12 @@ The published folder is self-contained (it carries the .NET runtime), so the mac
 installed. There is no installer, no desktop entry and no file association in this repository: to open a
 `.is2lplug` from a file manager you would register `application/x-is2lplug` for `is2l-dev-kit` yourself.
 
-## Windows (untested)
+## Windows (cross-built on a Mac, run in a virtual machine only)
 
-Nothing has been built or run on Windows. What the sources are written to do:
+Nothing has been built on Windows itself. The zips are cross-built on a Mac with `tools/release.sh windows-x64` and
+`tools/release.sh windows-arm64` (above) and were started in a Windows 11 ARM64 virtual machine, the x64 one under
+emulation only; `docs/PLATFORM-STATUS.md` says what was seen there. Nothing ran on a physical PC. What the sources are
+written to do when built on Windows:
 
 - In Git Bash (or another MSYS or Cygwin shell) `./build.sh desktop` picks `win-x64` or `win-arm64`.
 - Without `bash`, the same build is one command:
@@ -91,7 +94,8 @@ Nothing has been built or run on Windows. What the sources are written to do:
   the terminal it was started from to print its answer.
 - The data folder is `.is2l-dev-kit` in your user profile folder.
 
-`./build.sh desktop win-x64` from Linux (a cross-publish) has not been tried either.
+`./build.sh desktop win-x64` from Linux (a cross-publish) has not been tried; from a Mac it is the first step of the
+release command.
 
 ## macOS
 
