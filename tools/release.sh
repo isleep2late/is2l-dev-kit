@@ -35,6 +35,10 @@ when that is not the selected Xcode). The Windows packages are built on any syst
 library only when native/sleigh/out/windows-<x64|arm64>/is2l_sleigh.dll was built before, and the result says
 whether it is in the zip. IS2L_RELEASE_NEED_DECOMPILER=1 makes a Windows package without it a failure.
 
+A run that stops, at a failing step or check or because it was ended by a signal (Ctrl-C, kill, a closed
+terminal), renames the package it had written by then to <name>.rejected. A signal is acted on when the step
+that is running has ended.
+
 Signing: this script signs nothing itself. ./build.sh mac-app signs the macOS bundle ad hoc unless
 IS2L_MAC_SIGN_ID names a Developer ID Application identity; the Windows zips and the iOS app are not signed,
 and the iOS app cannot be installed on a device until it is signed.
@@ -56,6 +60,12 @@ die() {
 	echo "release: STOPPED: $*" >&2
 	reject
 	exit 1
+}
+
+stopped() {
+	echo "release: STOPPED: the run was ended by the signal $1; no later step was run and no package is reported" >&2
+	reject
+	exit "$2"
 }
 
 run() {
@@ -304,6 +314,9 @@ command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1 || die
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 STAMP="$(mktemp)"
 trap 'rm -f "$STAMP"' EXIT
+trap 'stopped HUP 129' HUP
+trap 'stopped INT 130' INT
+trap 'stopped TERM 143' TERM
 VERSION="$(dotnet msbuild "$ROOT/src/Desktop/Desktop.csproj" -nologo -getProperty:KitVersion 2>/dev/null | tr -d '[:space:]' || true)"
 [ -n "$VERSION" ] || die "the build reports no version (dotnet msbuild src/Desktop/Desktop.csproj -getProperty:KitVersion gave nothing)"
 start=$(date +%s)
