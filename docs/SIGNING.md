@@ -9,6 +9,11 @@ What is said about our side is read from the build scripts (`build.sh`, `packagi
 used with these scripts. Where a line says **not checked**, it is about Apple's or Microsoft's rules as remembered
 when this was written (2026-12-24) and was not looked up; check it before paying for anything.
 
+The same holds for every other line about Apple's or Microsoft's side, also where it carries no mark: that one
+membership serves macOS and iOS, where certificates, App IDs and app-specific passwords are made, the `notarytool`,
+`stapler` and `signtool` command lines, the signing properties of the .NET build and what they produce, TestFlight
+and its testers, and the upload tools. All of it is written as remembered, and none of it was looked up or tried.
+
 ## The short list
 
 1. One Apple Developer Program membership (it serves macOS and iOS).
