@@ -153,6 +153,8 @@ macos() {
 		asked="the program in the bundle answers --version with $answer"
 	elif [ "$machine" = "$arch" ]; then
 		die "macos-$arch: the program in the bundle gave no answer to --version"
+	elif [ "$arch" = x64 ] && arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
+		die "macos-$arch: the program in the bundle gave no answer to --version, and this $machine machine runs x64 code (arch -x86_64 /usr/bin/true succeeds)"
 	else
 		asked="the program was not asked for its version: this $machine machine does not run $arch code"
 	fi
