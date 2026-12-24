@@ -31,7 +31,7 @@ The numbers in brackets point to the notes below the table, which say what exact
 | A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
 | Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
-| The decompiler library | works: 2026-12-23, command line [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
+| The decompiler library | built, never run by the app: on 2026-12-23 the library alone answered a version call from a test loader outside the app [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
 | The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM: a `.zip`, our program not signed; unpacked, it starts [15] | works: 2026-12-23, agent: an `.app` with an ad-hoc signature, installed into a simulator [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
 
 ## Notes
@@ -83,9 +83,11 @@ The numbers in brackets point to the notes below the table, which say what exact
    that bar. A device build with the example compiled in ends with exit code 0 and was never run; the default
    device build leaves the example out.
 10. The desktop apps load add-ons from plug-in packages; none registers an add-on compiled into it.
-11. macOS: `./build.sh sleigh osx-arm64` and `./build.sh sleigh osx-x64` build the library, the package holds it,
-    and on 2026-12-23 both libraries answered a call on Apple Silicon, the Intel one under Rosetta. Not seen: the
-    Decompiler panel loading a file in the packaged app, and anything on an Intel Mac.
+11. macOS: `./build.sh sleigh osx-arm64` and `./build.sh sleigh osx-x64` build the library and the package holds
+    it. On 2026-12-23 the libraries inside the two bundles were loaded by a Python script outside the app on Apple
+    Silicon (an x86_64 Python under Rosetta for the Intel one), and both answered their version call with
+    `api_version 1`. The app itself was never seen calling the library: the Decompiler panel was not seen in the
+    packaged app on any Mac, and nothing was seen on an Intel Mac.
 12. Windows: the zips hold no `is2l_sleigh.dll`, and `tools/release.sh` says so in its result. The library needs
     a build of `native/sleigh` with a Windows C++ compiler and zlib for Windows; none was made on the Mac side.
     The Decompiler panel says the library is missing.
