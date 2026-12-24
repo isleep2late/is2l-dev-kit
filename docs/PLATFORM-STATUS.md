@@ -32,7 +32,7 @@ The numbers in brackets point to the notes below the table, which say what exact
 | Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
 | The decompiler library | works: 2026-12-23, command line [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
-| The package, its signature and how it is installed | `.dmg` with the app, ad-hoc signature, drag to Applications [14] | `.dmg` with the app, ad-hoc signature [14] | `.zip`, not signed, unpack and start [15] | `.zip`, not signed, unpack and start [15] | `.app` for the simulator, ad-hoc signature [16] | `.app`, not signed: no device installs it [17] |
+| The package, its signature and how it is installed | `.dmg` with the app, ad-hoc signature, drag to Applications [14] | `.dmg` with the app, ad-hoc signature [14] | `.zip`, our program not signed, unpack and start [15] | `.zip`, our program not signed, unpack and start [15] | `.app` for the simulator, ad-hoc signature [16] | `.app`, not signed: no device installs it [17] |
 
 ## Notes
 
@@ -96,8 +96,10 @@ The numbers in brackets point to the notes below the table, which say what exact
     nothing is notarized. An ad-hoc signature is good for the Mac that built it. What a public download needs is in
     `docs/SIGNING.md`.
 15. Windows: `tools/release.sh windows-x64` and `tools/release.sh windows-arm64` make
-    `artifacts/platforms/is2l-dev-kit-<version>-win-<arch>.zip` on a Mac. Nothing in it is signed. In the virtual
-    machine the copies carried no download mark, so Windows was never asked to judge an unsigned download.
+    `artifacts/platforms/is2l-dev-kit-<version>-win-<arch>.zip` on a Mac. The Kit's own program and libraries in
+    it are not signed (`tools/release.sh` reads this for `is2l-dev-kit.exe`); libraries of the .NET runtime carry
+    their maker's signature. In the virtual machine the copies carried no download mark, so Windows was never
+    asked to judge an unsigned download.
 16. iOS simulator: `./build.sh ios-sim` makes `artifacts/ios-sim/Is2l.DevKit.app` (Debug, arm64) with an ad-hoc
     signature, installed into a simulator with Xcode's `simctl`. It is not a release package.
 17. iOS device: `tools/release.sh ios` makes the unsigned `artifacts/ios/Is2l.DevKit.app` and zips it as
