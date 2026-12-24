@@ -81,6 +81,14 @@ public sealed partial class PluginRegistry
 	public InstalledPlugin? PackageOf(string id) =>
 		installed.FirstOrDefault(p => string.Equals(p.Manifest.Id, id, StringComparison.OrdinalIgnoreCase));
 
+	public bool CompiledInShown(string id)
+	{
+		if (!IsShown(id))
+			return false;
+		var package = PackageOf(id);
+		return package?.Manifest.Replaces is not { } row || !ReferenceEquals(ChosenReplacement(row), package) || IsShown(row);
+	}
+
 	private IReadOnlyList<PluginRow> WithCompiledIn(List<PluginRow> rows)
 	{
 		foreach (var addon in PluginCompiledIn.All)
@@ -108,7 +116,7 @@ public sealed partial class PluginLoader
 	{
 		foreach (var addon in PluginCompiledIn.All)
 		{
-			if (!registry.IsShown(addon.Id))
+			if (!registry.CompiledInShown(addon.Id))
 				continue;
 			var guarded = marker is not null && Guard(marker, addon.Id);
 			LoadCompiledIn(addon);
