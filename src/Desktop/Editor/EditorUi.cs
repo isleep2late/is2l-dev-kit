@@ -31,6 +31,8 @@ internal static class EditorUi
 
 	public static void KeepOnScreen(Window window)
 	{
+		if (!OperatingSystem.IsWindows())
+			return;
 		window.Opened += (_, _) =>
 		{
 			if (window.WindowState != WindowState.Normal || window.Screens.ScreenFromWindow(window) is not { } screen)
@@ -43,8 +45,6 @@ internal static class EditorUi
 			var extraHeight = Math.Max(0, frame.Height - client.Height);
 			var width = Math.Min(client.Width, area.Width / scale - extraWidth);
 			var height = Math.Min(client.Height, area.Height / scale - extraHeight);
-			if (width >= client.Width && height >= client.Height && !OperatingSystem.IsWindows())
-				return;
 			if (width < client.Width)
 				window.Width = Math.Max(window.MinWidth, width);
 			if (height < client.Height)
