@@ -125,9 +125,11 @@ The numbers in brackets point to the notes below the table, which say what exact
    arrived when a button was pressed straight after, five of five times in the second panel: the name entry
    twice, the number entry with its step button, the entry that tells while typing with the late answer ticked,
    and the entry inside the group, where the panel's own log showed the entry's text before the press. In the
-   first panel a note was typed and the count button pressed straight after: the note was taken; that this press
-   also ran the count was not seen, and the count was seen running after a later press. The gap between the last
-   key and the press was one step of the test tool and was not measured. Also used that day: in the first panel
+   first panel a note was typed and the count button pressed straight after, in two runs that day, and the note
+   was taken both times. In the first run it was not seen whether that press also ran the count (the count was
+   seen running after a later press); in the second a picture taken shortly after the press showed the bar partly
+   filled and the count button dimmed, so that press ran the count too. The gap between the last key and the
+   press was one step of the test tool and was not measured. Also used that day: in the first panel
    the switch, the plain picker (a wheel), an entry committed with Return, the failing act, the fold and the
    button that is disabled without notes; in the second panel the hex entry, the address entry, a check, the
    picker with search (by a tap on a line, without typing into its search), the picker that fills when it opens,
@@ -141,8 +143,10 @@ The numbers in brackets point to the notes below the table, which say what exact
    switched on again, the page said that it is shown, the panels did not come back in that session and nothing
    said that a restart is needed; after one more restart they were back. On 2026-12-23 a build of branch
    `mac-port-ios` before the merge had passed a round of the same kind. Open for a decision since then:
-   autocorrection in entries (not tried again on 2026-12-24: the words typed were ones the keyboard keeps), the
-   keyboard's Done bar taking taps, a tall entry ending under that bar. A device build with the example compiled
+   autocorrection in entries (on 2026-12-24 the first run typed words the keyboard keeps; in the second run
+   letters that make no word arrived uncorrected when a button was pressed straight after, and a non-word followed
+   by a space or by Return was not tried), the keyboard's Done bar taking taps, a tall entry ending under that
+   bar. A device build with the example compiled
    in ended with exit code 0 on branch `mac-port-ios` and was never run; the default device build leaves the
    example out, as the device build of 2026-12-24 showed.
 10. The desktop apps load add-ons from plug-in packages; none registers an add-on compiled into it.
