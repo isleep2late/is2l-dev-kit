@@ -27,12 +27,12 @@ The numbers in brackets point to the notes below the table, which say what exact
 
 | | macOS arm64 | macOS Intel | Windows x64 | Windows arm64 | iOS simulator | iOS device |
 |---|---|---|---|---|---|---|
-| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | works: 2026-12-23, agent, real input; one start on 2026-12-24 drew nothing [5] | built, never run [6] |
+| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, agent, real input; one start of that build on 2026-12-24 drew nothing [5] | built, never run [6] |
 | A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
 | Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
 | The decompiler library | built, never run by the app: on 2026-12-23 the library alone answered a version call from a test loader outside the app [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
-| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM, for the zip of the build before: unpacked, it started; the smaller zip that is built now was never started on Windows. A `.zip`, our program not signed [4] [15] | works: 2026-12-23, agent: an `.app` with an ad-hoc signature, installed into a simulator [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
+| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM, for the zip of the build before: unpacked, it started; the smaller zip that is built now was never started on Windows. A `.zip`, our program not signed [4] [15] | works: 2026-12-22, the port log does not say how it was seen: an `.app` with an ad-hoc signature that opened in a simulator; a build of branch `mac-port-ios` was installed and started there on 2026-12-23, agent [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
 
 ## Notes
 
@@ -61,9 +61,10 @@ The numbers in brackets point to the notes below the table, which say what exact
    the debug symbol files were left out and the licence files were added; the zip as it is built now was not
    started on Windows. On Windows the app always keeps its data in the user profile folder; it cannot be told to
    use another place.
-5. iOS simulator (iPhone simulator, iOS 27.2): on 2026-12-23 a build of branch `mac-port-ios` opened twice and
-   was used with taps and the software keyboard. The port log also records for 2026-12-22 that the app opened and
-   showed the Plug-ins page, without saying how that was seen. On 2026-12-24 one start of the same build stayed on
+5. iOS simulator (iPhone simulator, iOS 27.2): for this branch's code the port log records for 2026-12-22 that
+   the app opened and showed the Plug-ins page, without saying how that was seen; nothing later was seen of this
+   branch's build. On 2026-12-23 a build of branch `mac-port-ios`, which is not merged into this branch, opened
+   twice and was used with taps and the software keyboard. On 2026-12-24 one start of that build stayed on
    its launch picture: the app drew no first frame, and the simulator then stopped answering launch requests.
    Another app had been left running on that simulator. It is not known whether the app's start hung by itself or
    the simulator was already in a bad state; the cause was not found when this was written.
@@ -106,7 +107,9 @@ The numbers in brackets point to the notes below the table, which say what exact
     their maker's signature. In the virtual machine the copies carried no download mark, so Windows was never
     asked to judge an unsigned download.
 16. iOS simulator: `./build.sh ios-sim` makes `artifacts/ios-sim/Is2l.DevKit.app` (Debug, arm64) with an ad-hoc
-    signature. On 2026-12-23 it was installed into an iPhone simulator and started there. It is not a release
+    signature. The build that was installed into an iPhone simulator and started there on 2026-12-23 was one of
+    branch `mac-port-ios`, made with the same command. For this branch's own build the port log records for
+    2026-12-22 that the app opened in the simulator, without saying how that was seen. It is not a release
     package.
 17. iOS device: `tools/release.sh ios` makes the unsigned `artifacts/ios/Is2l.DevKit.app` and zips it as
     `artifacts/platforms/is2l-dev-kit-<version>-ios-arm64-unsigned.zip`. There is no `.ipa`, no certificate and no
