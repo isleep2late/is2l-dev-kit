@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -25,6 +26,34 @@ internal static class EditorUi
 		window.Height = height;
 		window.Background = Field;
 		window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+		KeepOnScreen(window);
+	}
+
+	public static void KeepOnScreen(Window window)
+	{
+		window.Opened += (_, _) =>
+		{
+			if (window.WindowState != WindowState.Normal || window.Screens.ScreenFromWindow(window) is not { } screen)
+				return;
+			var scale = screen.Scaling > 0 ? screen.Scaling : 1;
+			var area = screen.WorkingArea;
+			var client = window.ClientSize;
+			var frame = window.FrameSize ?? client;
+			var extraWidth = Math.Max(0, frame.Width - client.Width);
+			var extraHeight = Math.Max(0, frame.Height - client.Height);
+			var width = Math.Min(client.Width, area.Width / scale - extraWidth);
+			var height = Math.Min(client.Height, area.Height / scale - extraHeight);
+			if (width >= client.Width && height >= client.Height && !OperatingSystem.IsWindows())
+				return;
+			if (width < client.Width)
+				window.Width = Math.Max(window.MinWidth, width);
+			if (height < client.Height)
+				window.Height = Math.Max(window.MinHeight, height);
+			var x = Math.Max(area.X, Math.Min(window.Position.X, area.Right - (int)Math.Ceiling((width + extraWidth) * scale)));
+			var y = Math.Max(area.Y, Math.Min(window.Position.Y, area.Bottom - (int)Math.Ceiling((height + extraHeight) * scale)));
+			if (x != window.Position.X || y != window.Position.Y)
+				window.Position = new PixelPoint(x, y);
+		};
 	}
 
 	public static TextBlock Section(string text) => new()

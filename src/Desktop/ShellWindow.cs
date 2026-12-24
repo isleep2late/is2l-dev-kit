@@ -50,6 +50,7 @@ public sealed class ShellWindow : Window, IFrameShell
 		Height = 820;
 		MinWidth = 640;
 		MinHeight = 420;
+		EditorUi.KeepOnScreen(this);
 		Background = EditorUi.Field;
 		try
 		{
