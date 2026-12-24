@@ -32,7 +32,7 @@ The numbers in brackets point to the notes below the table, which say what exact
 | Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
 | The decompiler library | built, never run by the app: on 2026-12-23 the library alone answered a version call from a test loader outside the app [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
-| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM: a `.zip`, our program not signed; unpacked, it starts [15] | works: 2026-12-23, agent: an `.app` with an ad-hoc signature, installed into a simulator [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
+| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM, for the zip of the build before: unpacked, it started; the smaller zip that is built now was never started on Windows. A `.zip`, our program not signed [4] [15] | works: 2026-12-23, agent: an `.app` with an ad-hoc signature, installed into a simulator [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
 
 ## Notes
 
@@ -51,7 +51,9 @@ The numbers in brackets point to the notes below the table, which say what exact
    virtual machine, 2026-12-23, agent, real input: the command-line answers were word for word those of the arm64
    package, the main window and the Plug-ins page drew, the described-panel example installed and loaded, and a
    value typed into an entry arrived when a button was pressed straight after (three times). The other kinds of
-   the example were not tried there. Emulation proves nothing about behaviour or speed on a real x64 PC.
+   the example were not tried there. As in note 4, the zip that ran was the build before the debug symbol files
+   were left out; the zip as it is built now was not started on Windows. Emulation proves nothing about behaviour
+   or speed on a real x64 PC.
 4. Windows arm64, 2026-12-23, natively in a Windows 11 ARM64 virtual machine, agent, real input: `--version`,
    `--plugins-report` and `--add-plugin` answered; the main window and the Plug-ins page drew; every kind the
    described-panel example shows was used with real mouse and keyboard events, including the file dialog and
