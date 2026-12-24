@@ -75,8 +75,9 @@ The numbers in brackets point to the notes below the table, which say what exact
    kind they show was used, with two exceptions: the button that opens the file dialog opened it and the dialog
    was closed again without a file, so a chosen file arriving in the panel was not seen that day (it was seen on
    2026-12-23 with the zip of the build before, which held the debug symbol files and no licence files); and
-   that text can be selected was judged from a picture only. A value typed into an entry arrived whole when a
-   button was pressed straight after: six of six times, and six of six again in a second, independent run. Seen
+   that text can be selected was judged from a picture only. What an entry held arrived whole when a button was
+   pressed straight after: six of six times, and six of six again in a second, independent run, in which one
+   entry had kept only the first 24 of 54 typed letters, its own limit. Seen
    once in ten tries in that second run and not explained: the keys for "select all" before typing did not
    replace the old text of an entry; it is not known whether the app or the virtual machine's generated input
    lost them.
