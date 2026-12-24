@@ -27,7 +27,7 @@ for. The Android and iOS builds restore `Microsoft.Maui.Controls` 10.0.100 inste
 | `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
 | `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
 | `./build.sh icon` | redraws `src/Desktop/Assets/icon.png`, `icon.ico` and `icon.icns` with `tools/icon/make_icon.py` |
-| `./build.sh win-zip [<rid>]` | after `desktop <rid>`: zips `artifacts/desktop/<rid>` (default `win-x64`) to `artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip`; unsigned |
+| `./build.sh win-zip [<rid>]` | after `desktop <rid>`: zips `artifacts/desktop/<rid>` (default `win-x64`) to `artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip`; unsigned. The debug symbol files (`*.pdb`) stay out of the zip, and `LICENSE` and `THIRD_PARTY_NOTICES.md` go in beside the program |
 | `./build.sh mac-app [<rid>]` | on a Mac, after `desktop`: makes and signs `artifacts/platforms/<rid>/IS2L Dev Kit.app`; see macOS below |
 | `./build.sh mac-dmg [<rid>]` | on a Mac, after `mac-app`: makes `artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg` |
 | `./build.sh clean` | deletes `artifacts` and every `bin` and `obj` folder |
@@ -70,7 +70,9 @@ Nothing has been built or run on Windows. What the sources are written to do:
 
 ## macOS
 
-Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Mac (`osx-x64`) has not been tried.
+Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). Nothing has been tried on an Intel Mac: the
+Intel package (`osx-x64`, below) was built on Apple Silicon and started there under Rosetta, which is Apple's
+translation of Intel code on an Apple chip and not an Intel Mac.
 
 ```bash
 ./build.sh sleigh macos
@@ -81,13 +83,22 @@ Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Ma
 
 - `./build.sh sleigh` builds for `linux` unless a target is named, so name `macos` on a Mac. The `macos` target builds
   for macOS 12.0 and later unless `MACOSX_DEPLOYMENT_TARGET` says otherwise. Without the library the Decompiler panel
-  says it is missing. The library is built for the Mac it is built on; `IS2L_SLEIGH_CXXFLAGS="-arch x86_64"` builds
-  it for Intel and `IS2L_SLEIGH_CXXFLAGS="-arch arm64 -arch x86_64"` builds one library for both. Both were built on
-  Apple Silicon and answered a call, the Intel code under Rosetta; neither was tried inside an Intel build of the app.
+  says it is missing. The library is built for the Mac it is built on; `./build.sh sleigh osx-x64` builds it for
+  Intel into `native/sleigh/out/macos-x64`, `./build.sh sleigh osx-arm64` for Apple Silicon into
+  `native/sleigh/out/macos-arm64`, and `IS2L_SLEIGH_CXXFLAGS="-arch arm64 -arch x86_64" ./build.sh sleigh macos`
+  builds one library for both. All of them were built on Apple Silicon and answered a call, the Intel code under
+  Rosetta.
+- The Intel package is the same four commands with the platform named: `./build.sh sleigh osx-x64`,
+  `./build.sh desktop osx-x64`, `./build.sh mac-app osx-x64`, `./build.sh mac-dmg osx-x64`. Built on Apple Silicon,
+  its app answered `--version`, `--plugins-report` and `--add-plugin` and kept its window open under Rosetta; the
+  Decompiler panel of that build was not opened.
 - `./build.sh desktop` publishes `artifacts/desktop/osx-arm64` with the `is2l-dev-kit` executable.
 - `./build.sh mac-app` makes `artifacts/platforms/osx-arm64/IS2L Dev Kit.app` (bundle id
   `com.isleep2late.devkit.desktop`; it declares macOS 12.0 as its minimum, and only macOS 27 has been tried) and signs it. Data folders that hold no program code move to
-  `Contents/Resources/app` and are linked from `Contents/MacOS`, where the program looks for them.
+  `Contents/Resources/app` and are linked from `Contents/MacOS`, where the program looks for them. The debug symbol
+  files (`*.pdb`) of the publish folder stay out of the bundle, `LICENSE` and `THIRD_PARTY_NOTICES.md` go to
+  `Contents/Resources`, and the script stops when a program or library file in the bundle holds no code for the
+  bundle's kind of Mac.
 - The signature is ad-hoc unless `IS2L_MAC_SIGN_ID` names a Developer ID Application identity. An ad-hoc app runs on
   the Mac that made it; on another Mac, Gatekeeper refuses a downloaded copy. A public download needs that identity
   and Apple notarization, and this repository has no notarization step yet.
@@ -208,6 +219,7 @@ device, and nothing is published.
 ./build.sh sleigh            # linux (default)
 ./build.sh sleigh windows    # cross-compile with CXX=x86_64-w64-mingw32-g++ and IS2L_SLEIGH_ZLIB_INC/_LIB
 ./build.sh sleigh macos
+./build.sh sleigh osx-x64    # to native/sleigh/out/macos-x64; also osx-arm64, win-x64, win-arm64
 ```
 
 runs `native/sleigh/build.sh`, which compiles the vendored Ghidra 12.1.2 decompiler sources in `native/sleigh/ghidra`
@@ -217,7 +229,14 @@ runs `native/sleigh/build.sh`, which compiles the vendored Ghidra 12.1.2 decompi
 `IS2L_SLEIGH_ZLIB_LIB` to cross-compile. The Windows link exports only the entry points in `is2l_sleigh.def`.
 
 `./build.sh desktop` then copies the library (when it is there for that system), Ghidra's licence and the processor
-descriptions (`plugins/samples/sleigh-languages`) next to the executable. The Decompiler looks for the processor
+descriptions (`plugins/samples/sleigh-languages`) next to the executable. It looks in the folder of the platform
+first and then in the folder of the system: `native/sleigh/out/windows-x64` and then `windows` for `win-x64`,
+`windows-arm64` alone for `win-arm64` (the `windows` folder holds an x64 library when it is built as above),
+`macos-x64` or `macos-arm64` and then `macos` for a Mac, `linux` for Linux. A platform name given to
+`./build.sh sleigh` builds into the folder of that platform; for Windows the compiler is still the one `CXX`
+names. On a Mac a library that holds no code for the package's kind of Mac is named and left out.
+
+The Decompiler looks for the processor
 descriptions in `$IS2L_SLEIGH_PACK`, then `plugins/sleigh-languages` and `sleigh-languages` next to the executable,
 then `<data folder>/plugins/org.isleep2late.sleigh-languages`. A copy of that package added through the Plug-ins
 window (`<data folder>/plugins/installed/<id>/<version>`) is searched first, unless it is hidden or removed.
