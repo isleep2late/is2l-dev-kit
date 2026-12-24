@@ -174,7 +174,7 @@ For a plug-in author the head changes three things:
 
 No Android plug-in has been written, packed or loaded; the repository has no Android example.
 
-## iOS (compiled only, never run)
+## iOS (run in the simulator, never on a device)
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer
@@ -242,10 +242,12 @@ added. Both commands pass further options on to the build.
 Status: both commands were run on an Apple Silicon Mac and finished without errors. In the iPhone simulator (iOS 27.2) the
 app opens, lists its panels and shows the Plug-ins page; adding the desktop-only hello-panel example through the file
 picker stores it and says it adds nothing on this device. The built-in example is listed there as built into the app,
-and its two described panels open and were used with taps and the software keyboard. On a later start, after the app
-had been installed over a copy that was still running, the app stayed on its launch picture and the simulator stopped
-answering requests; the simulator's log reports a fault of its home screen from the moment the running copy was ended,
-the cause was not found, and the panels have not been opened again since. The simulator target signs the app
+and its two described panels open and were used with taps and the software keyboard, last on 2026-12-24 in a build
+of this branch; `docs/PLATFORM-STATUS.md` says what was used and what was not. In the night before that run the app
+stayed on its launch picture after it had been installed over a copy that was still running, and the simulator
+stopped answering requests; the simulator's log reports a fault of its home screen from the moment the running copy
+was ended. The cause was not found; after the simulators had been shut down and started again, the app started
+every time it was asked to. The simulator target signs the app
 ad hoc, because the simulator on Apple Silicon refuses libraries whose signature does not match. The device build, with
 and without the example, compiles; it has not been started on a device, and nothing is published.
 
