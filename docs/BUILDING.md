@@ -170,7 +170,7 @@ When the default Xcode is another version, set `DEVELOPER_DIR` as above; the scr
 
 | Command | Output | Settings |
 |---|---|---|
-| `./build.sh ios-sim` | `artifacts/ios-sim/Is2l.DevKit.app` | Debug, `iossimulator-arm64`, interpreter on, no trimming; the build tools add an ad-hoc signature |
+| `./build.sh ios-sim` | `artifacts/ios-sim/Is2l.DevKit.app` | Debug, `iossimulator-arm64`, interpreter on, no trimming; the build tools add an ad-hoc signature; the described-panel example is built in |
 | `./build.sh ios` | `artifacts/ios/Is2l.DevKit.app` | Release, `ios-arm64`, compiled ahead of time, interpreter off, only the framework trimmed; not signed, so it cannot be installed until it is |
 
 | Thing | Value |
@@ -191,11 +191,26 @@ What the iOS sources are written to do (`src/Views`, `src/iOS`):
   Only plug-ins that carry data are meant to be added there;
 - the decompiler library is not linked in, so the Decompiler panel says it is missing.
 
+An add-on whose code is compiled into the app is registered with the loader before the loader starts:
+
+```csharp
+PluginCompiledIn.Add(new CompiledInAddon("example.described-panel", "Described panel (example)", "1.1.0",
+	() => [new DescribedPanelPlugin()]));
+```
+
+The loader then runs the entry class's `Register` as it does for a loaded plug-in, gives the host contract to an entry
+class that implements `IHostAware`, and lists the add-on on the Plug-ins page as "built into this app"; it can be hidden
+there like any other row. A package with the same id in the plug-in folder gives the add-on its manifest and its data,
+and the program code in that package is not run. `./build.sh ios-sim` builds the described-panel example in this way
+(the build property `KitCompiledInExample`); `./build.sh ios` leaves it out unless `-p:KitCompiledInExample=true` is
+added. Both commands pass further options on to the build.
+
 Status: both commands were run on an Apple Silicon Mac and finished without errors. In the iPhone simulator (iOS 27.2) the
 app opens, lists its panels and shows the Plug-ins page; adding the desktop-only hello-panel example through the file
-picker stores it and says it adds nothing on this device. The simulator target signs the app ad hoc, because the
-simulator on Apple Silicon refuses libraries whose signature does not match. The device build has not been started on a
-device, and nothing is published.
+picker stores it and says it adds nothing on this device. The built-in example is listed there as built into the app,
+and its two described panels open and were used with taps and the software keyboard. The simulator target signs the app
+ad hoc, because the simulator on Apple Silicon refuses libraries whose signature does not match. The device build, with
+and without the example, compiles; it has not been started on a device, and nothing is published.
 
 ## The Dev Kit Decompiler library
 
