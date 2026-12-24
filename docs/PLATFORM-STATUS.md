@@ -27,7 +27,7 @@ The numbers in brackets point to the notes below the table, which say what exact
 
 | | macOS arm64 | macOS Intel | Windows x64 | Windows arm64 | iOS simulator | iOS device |
 |---|---|---|---|---|---|---|
-| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, agent, real input; one start of that build on 2026-12-24 drew nothing [5] | built, never run [6] |
+| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, agent, real input; on 2026-12-24 one start of that build drew nothing and a second try did not get as far as the app's own code [5] | built, never run [6] |
 | A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
 | Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
@@ -67,7 +67,11 @@ The numbers in brackets point to the notes below the table, which say what exact
    twice and was used with taps and the software keyboard. On 2026-12-24 one start of that build stayed on
    its launch picture: the app drew no first frame, and the simulator then stopped answering launch requests.
    Another app had been left running on that simulator. It is not known whether the app's start hung by itself or
-   the simulator was already in a bad state; the cause was not found when this was written.
+   the simulator was already in a bad state; the cause was not found when this was written. A second try in the
+   same night, after that simulator was restarted: the build was installed, the simulator's home-screen process
+   took the request to open the app and never answered, and the app's own code did not run (no process and no log
+   line of it), so that try says nothing about the app's start. A fault of the simulator is the likely cause and
+   is not proven.
 6. iOS device: `./build.sh ios` ends with exit code 0 and leaves an unsigned app. Nothing was ever installed or
    run on an iPhone or iPad.
 7. On iOS the loader refuses program code from a plug-in file. Seen in the simulator on 2026-12-22: the
