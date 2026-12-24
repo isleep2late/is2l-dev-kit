@@ -1411,6 +1411,7 @@ public static class Program
 		var code = new[] { ("Described.dll", Encoding.UTF8.GetBytes("program code that this head does not run")) };
 		var plain = Package(Manifest(Id, "1.0.0", "panel", code, ",\"assembly\":\"Described.dll\""), code);
 		var replacing = Package(Manifest(Id, "1.0.0", "panel", code, ",\"assembly\":\"Described.dll\",\"replaces\":\"" + Row + "\""), code);
+		var elsewhere = Package(Manifest(Id, "1.0.0", "panel", code, ",\"assembly\":\"Described.dll\",\"heads\":[\"desktop\",\"android\"]"), code);
 		var addon = new CompiledInAddon(Id, "Described panel (built in)", "1.1.0", () => [new Is2lExamples.DescribedPanel.DescribedPanelPlugin(), new BuiltInFiller()]) { Summary = "The example, compiled into the head." };
 		var slot = PluginSlots.Define<Func<string, string>>(BuiltInFiller.Slot, SlotTrust.Trusted, text => "the frame:" + text);
 
@@ -1445,6 +1446,8 @@ public static class Program
 			var before = Start("before", plain);
 			var untouched = before.Loader.Panels.Count == 0 && before.Loader.Log.Any(l => l.Contains("carries program code", StringComparison.Ordinal))
 				&& before.Rows is [{ Source: "bundled, v1.0.0, updatable", Version: "1.0.0" }] && slot.Fillers.Count == 0;
+			var away = Start("away", elsewhere);
+			var notHere = away.Loader.Panels.Count == 0 && away.Loader.Log.Count == 0 && away.Rows is [{ Enabled: false }] && away.Rows[0].Summary.Contains("not for this device", StringComparison.Ordinal);
 			PluginCompiledIn.Add(addon);
 			var twice = false;
 			try
@@ -1466,14 +1469,19 @@ public static class Program
 			var switchedOff = hidden.Loader.Panels.Count == 0 && hidden.Rows is [{ Shown: false, Source: PluginCompiledIn.Source }] && slot.Fillers.Count == 1;
 			var bound = Bound();
 			var planted = Planted("compiled-in-unbound", Bound);
+			var other = Start("elsewhere", elsewhere);
+			var boundElsewhere = Described(other.Loader, "Test " + Id)
+				&& other.Loader.Log.Contains($"Test {Id} 1.1.0: {PluginCompiledIn.Source}; {PluginCompiledIn.Bound("1.0.0")}")
+				&& other.Rows is [{ Version: "1.1.0", Source: PluginCompiledIn.Source, Shown: true, Enabled: true, Installed.Seeded: true }]
+				&& !other.Rows[0].Summary.Contains("not for this device", StringComparison.Ordinal);
 			BuiltinPlugins.UseForTests([.. FrameBuiltins.Rows, BuiltinPlugins.Tool(Row, "Sample row", ["Sample"], ["sample.panel"], "A sample row.")]);
 			var taken = Start("replacing", replacing);
 			var replaced = taken.Rows.Count == 0
 				&& taken.Registry.Rows().Count(r => r is { Id: Row, Version: "1.1.0", Source: PluginCompiledIn.Source, Installed.Seeded: true, Builtin: not null }) == 1
 				&& taken.Registry.ReplacedOut(BuiltinPlugins.Find(Row)!)
 				&& FramePanelRows.Rows(taken.Registry, taken.Loader.Panels).Any(r => r is { Key: "sample.panel", Title: "Described panel", Shown: true });
-			Check(untouched && twice && listed && owned && switchedOff && bound && !planted && replaced,
-				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its two described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, and one that replaces a built-in row takes that row; before the head registers it the package is refused as before (untouched {untouched}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, bound {bound}, replaced {replaced}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
+			Check(untouched && notHere && twice && listed && owned && switchedOff && bound && !planted && boundElsewhere && replaced,
+				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its two described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, also when its manifest names only the desktop and Android heads, and one that replaces a built-in row takes that row; before the head registers it the package is refused or not for this device as before (untouched {untouched}, not here {notHere}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, bound {bound}, bound elsewhere {boundElsewhere}, replaced {replaced}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
 		}
 		finally
 		{
