@@ -6,6 +6,7 @@ PLATFORMS="macos-arm64 macos-x64 windows-x64 windows-arm64 ios"
 VERSION=""
 STAMP=""
 SUMMARY=""
+MADE=""
 
 usage() {
 	cat <<'TEXT'
@@ -46,6 +47,10 @@ say() {
 
 die() {
 	echo "release: STOPPED: $*" >&2
+	if [ -n "$MADE" ] && [ -f "$MADE" ]; then
+		mv -f "$MADE" "$MADE.rejected"
+		echo "release: the package that failed its check was renamed to ${MADE#"$ROOT/"}.rejected, so that it is not taken for the result" >&2
+	fi
 	exit 1
 }
 
@@ -114,6 +119,7 @@ package() {
 		say "$platform:   $line"
 	done
 	say "$platform:   time    $secs s after the proof"
+	MADE=""
 	SUMMARY="$SUMMARY$platform  $VERSION  $bytes bytes  sha256 $sum  $(basename "$file")"$'\n'
 }
 
@@ -124,12 +130,13 @@ macos() {
 		die "macos-$arch: IS2L_MAC_OUT and IS2L_MAC_PUBLISH_DIR move the bundle away from where a release is checked; unset them"
 	fi
 	dmg="$ROOT/artifacts/platforms/is2l-dev-kit-$VERSION-$rid.dmg"
-	rm -f "$dmg"
+	rm -f "$dmg" "$dmg.rejected"
 	t0=$(date +%s)
 	run "sleigh $rid" "$ROOT/build.sh" sleigh "$rid"
 	run "desktop $rid" "$ROOT/build.sh" desktop "$rid"
 	run "mac-app $rid" "$ROOT/build.sh" mac-app "$rid"
 	run "mac-dmg $rid" "$ROOT/build.sh" mac-dmg "$rid"
+	MADE="$dmg"
 	app="$ROOT/artifacts/platforms/$rid/IS2L Dev Kit.app"
 	exe="$app/Contents/MacOS/is2l-dev-kit"
 	[ -x "$exe" ] || die "macos-$arch: no $exe"
@@ -165,10 +172,11 @@ windows() {
 	local arch="$1" rid="win-$1" t0 name zip found count library signed
 	name="is2l-dev-kit-$VERSION-$rid"
 	zip="$ROOT/artifacts/platforms/$name.zip"
-	rm -f "$zip"
+	rm -f "$zip" "$zip.rejected"
 	t0=$(date +%s)
 	run "desktop $rid" "$ROOT/build.sh" desktop "$rid"
 	run "win-zip $rid" "$ROOT/build.sh" win-zip "$rid"
+	MADE="$zip"
 	[ -f "$zip" ] || die "windows-$arch: the steps ended without $zip"
 	found="$(python3 - "$zip" "$name" "$arch" <<'PY'
 import struct, sys, zipfile
@@ -232,7 +240,7 @@ ios() {
 	local t0 app zip want have exe archs signature
 	[ "$(uname -s)" = Darwin ] || die "ios: the iOS app is built on a Mac with Xcode; this is $(uname -s)"
 	zip="$ROOT/artifacts/platforms/is2l-dev-kit-$VERSION-ios-arm64-unsigned.zip"
-	rm -f "$zip"
+	rm -f "$zip" "$zip.rejected"
 	rm -rf "$ROOT/src/iOS/obj"
 	say "ios: src/iOS/obj removed first: an app built over the object folder of an earlier build held one file less than one built from a clean checkout"
 	t0=$(date +%s)
@@ -252,6 +260,7 @@ ios() {
 		signature="no: the app has no signature folder and no provisioning profile, so no device installs it until it is signed"
 	fi
 	mkdir -p "$ROOT/artifacts/platforms"
+	MADE="$zip"
 	ditto -c -k --keepParent "$app" "$zip" || die "ios: ditto could not zip $app"
 	package "ios" "$zip" "$(($(date +%s) - t0))" \
 		"app     version $have, executable $exe with arm64 code, $(find "$app" -type f | wc -l | tr -d ' ') files" \
