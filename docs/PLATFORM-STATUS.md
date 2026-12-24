@@ -102,7 +102,8 @@ The numbers in brackets point to the notes below the table, which say what exact
     their maker's signature. In the virtual machine the copies carried no download mark, so Windows was never
     asked to judge an unsigned download.
 16. iOS simulator: `./build.sh ios-sim` makes `artifacts/ios-sim/Is2l.DevKit.app` (Debug, arm64) with an ad-hoc
-    signature, installed into a simulator with Xcode's `simctl`. It is not a release package.
+    signature. On 2026-12-23 it was installed into an iPhone simulator and started there. It is not a release
+    package.
 17. iOS device: `tools/release.sh ios` makes the unsigned `artifacts/ios/Is2l.DevKit.app` and zips it as
     `artifacts/platforms/is2l-dev-kit-<version>-ios-arm64-unsigned.zip`. There is no `.ipa`, no certificate and no
     provisioning profile; `docs/SIGNING.md` says what is needed.
