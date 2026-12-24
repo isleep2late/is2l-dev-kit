@@ -29,12 +29,12 @@ The numbers in brackets point to the notes below the table, which say what exact
 
 | | macOS arm64 | macOS Intel | Windows x64 | Windows arm64 | iOS simulator | iOS device |
 |---|---|---|---|---|---|---|
-| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC; started under ARM emulation only: 2026-12-24 [3] | works: 2026-12-24, automated test, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, automated test, real input; on 2026-12-24 one start of that build drew nothing and a second try did not get as far as the app's own code [5] | built, never run [6] |
+| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC; started under ARM emulation only: 2026-12-24 [3] | works: 2026-12-24, automated test, real input in a VM [4] | works: 2026-12-24, automated test, real input: a build of this branch was started three times [5] | built, never run [6] |
 | A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC; installed and loaded under ARM emulation only: 2026-12-24 [3] | works: 2026-12-24, command line and automated test, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
-| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run on an Intel Mac [2] | built, never run on an x64 PC; a short round under ARM emulation only: 2026-12-24 [3] | works: 2026-12-24, automated test, real input in a VM; a file chosen in the file dialog was not seen that day [4] | works in a build of branch `mac-port-ios`: 2026-12-23, automated test, real input; no build made after that branch was merged here has run [9] | built, never run [6] |
-| An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | works in a build of branch `mac-port-ios`: 2026-12-23, automated test, real input; no build made after that branch was merged here has run [9] | built, never run: a device build with the example compiled in was made on branch `mac-port-ios` before it was merged here [9] |
+| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run on an Intel Mac [2] | built, never run on an x64 PC; a short round under ARM emulation only: 2026-12-24 [3] | works: 2026-12-24, automated test, real input in a VM; a file chosen in the file dialog was not seen that day [4] | works: 2026-12-24, automated test, real input, in a build of this branch: taps and the software keyboard; a file chosen in the file picker was not seen [9] | built, never run [6] |
+| An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | works: 2026-12-24, automated test, real input, in a build of this branch: listed as built into the app, hidden and shown again over restarts of the app [9] | built, never run: a device build with the example compiled in was made on branch `mac-port-ios` before it was merged here [9] |
 | The decompiler library | works: 2026-12-24, window probe; a test function with fewer than 15 bytes behind it in its segment was disassembled and not decompiled [11] | built, never run on an Intel Mac [11] | missing: the zip carries none; no Windows build of the library was made [12] | missing: the zip carries none; no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
-| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC; the zip that `tools/release.sh` builds, unpacked, started under ARM emulation only: 2026-12-24. A `.zip`, our program not signed [3] [15] | works: 2026-12-24, automated test, real input in a VM: the zip that `tools/release.sh` builds, unpacked, started. A `.zip`, our program not signed [4] [15] | works: 2026-12-22, the port log does not say how it was seen: an `.app` with an ad-hoc signature that opened in a simulator; a build of branch `mac-port-ios` was installed and started there on 2026-12-23, automated test [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
+| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC; the zip that `tools/release.sh` builds, unpacked, started under ARM emulation only: 2026-12-24. A `.zip`, our program not signed [3] [15] | works: 2026-12-24, automated test, real input in a VM: the zip that `tools/release.sh` builds, unpacked, started. A `.zip`, our program not signed [4] [15] | works: 2026-12-24, automated test: the `.app` that `./build.sh ios-sim` makes at this branch, ad-hoc signature, was installed into an iPhone simulator and started there [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
 
 ## Notes
 
@@ -92,21 +92,24 @@ The numbers in brackets point to the notes below the table, which say what exact
    one from the source of `b082817` before it was committed, on which the last third of the kinds was used. The
    later commits this table knows of changed documents only; a zip built from them was not started on Windows.
    On Windows the app always keeps its data in the user profile folder; it cannot be told to use another place.
-5. iOS simulator (iPhone simulator, iOS 27.2): for this branch's code the port log records for 2026-12-22 that
-   the app opened and showed the Plug-ins page, without saying how that was seen; nothing later was seen of this
-   branch's build. On 2026-12-23 a build of branch `mac-port-ios`, which was merged into this branch on 2026-12-24,
-   opened twice and was used with taps and the software keyboard. On 2026-12-24 one start of that build stayed on
-   its launch picture: the app drew no first frame, and the simulator then stopped answering launch requests.
-   Another app had been left running on that simulator. It is not known whether the app's start hung by itself or
-   the simulator was already in a bad state; the cause was not found when this was written. A second try in the
-   same night, after that simulator was restarted: the build was installed, the simulator's home-screen process
-   took the request to open the app and never answered, and the app's own code did not run (no process and no log
-   line of it), so that try says nothing about the app's start. A fault of the simulator is the likely cause and
-   is not proven.
+5. iOS simulator (iPhone simulator, iOS 27.2), 2026-12-24, automated test, real input (taps sent to the
+   simulator, the screen read back as text and in pictures): the app that `./build.sh ios-sim` made at this
+   branch was installed and started. The home page drew with the five built-in panels and the two panels of the
+   described-panel example, and the app was stopped and started again twice in that run; every start drew the
+   home page. Before that: the port log records for 2026-12-22 that the app opened and showed the Plug-ins page,
+   without saying how that was seen, and on 2026-12-23 a build of branch `mac-port-ios`, which was merged into
+   this branch on 2026-12-24, opened twice. In the night before the run of 2026-12-24 one start of that build
+   stayed on its launch picture and the simulator then stopped answering launch requests; a second try, after
+   that simulator was restarted, did not get as far as the app's own code (no process and no log line of it).
+   All simulators were shut down and started again before the run of 2026-12-24, and no start failed in it.
+   That fits a fault of the simulators in that night and does not prove it: the failing state was not looked at
+   again.
 6. iOS device: `./build.sh ios` ends with exit code 0 and leaves an unsigned app. Nothing was ever installed or
    run on an iPhone or iPad.
 7. On iOS the loader refuses program code from a plug-in file. Seen in the simulator on 2026-12-22: the
-   desktop-only example package was stored and not loaded. A package without program code was not tried there.
+   desktop-only example package was stored and not loaded. On 2026-12-24 that stored package was still listed on
+   the Plug-ins page as installed and not for this device, and the home page offered no panel of it. A package
+   without program code was not tried there.
 8. macOS arm64, 2026-12-23, window probe inside the packaged app: every kind of the described-panel example
    answered, and a value typed into an entry arrived when a button was pressed straight after. Not covered: real
    key presses and clicks through the window server, the input method, the menu bar and the file dialog (the one
@@ -114,14 +117,33 @@ The numbers in brackets point to the notes below the table, which say what exact
    itself.
 9. Branch `mac-port-ios` was merged into this branch on 2026-12-24. Its entry point lets an app register an add-on
    whose code is compiled into it, the proof checks it (237 of 237 checks on 2026-12-24, 236 of 236 before the
-   merge), and the simulator build compiles the described-panel example in: the simulator build of 2026-12-24
-   holds the example, and no build made after the merge has run in a simulator (note 5). In the simulator,
-   2026-12-23, automated test, real input, in a build of that branch before the merge: the Plug-ins page listed
-   the example as built into the app, both panels opened, and every kind that could be reached was used with
-   taps and the software keyboard, including typing and pressing a button straight after. Open for a decision:
-   autocorrection in entries, the keyboard's Done bar taking taps, a tall entry ending under that bar. A device
-   build with the example compiled in ended with exit code 0 on that branch and was never run; the default
-   device build leaves the example out, as the device build of 2026-12-24 showed.
+   merge), and the simulator build compiles the described-panel example in. In the simulator, 2026-12-24,
+   automated test, real input, in a build of this branch (note 5): the Plug-ins page listed the example under the
+   bundled add-ons as built into the app, with the line that it can be hidden and not removed, and both panels
+   opened. Every letter and digit was typed by tapping the keys of the software keyboard. What an entry held
+   arrived when a button was pressed straight after, five of five times in the second panel: the name entry
+   twice, the number entry with its step button, the entry that tells while typing with the late answer ticked,
+   and the entry inside the group, where the panel's own log showed the entry's text before the press. In the
+   first panel a note was typed and the count button pressed straight after: the note was taken; that this press
+   also ran the count was not seen, and the count was seen running after a later press. The gap between the last
+   key and the press was one step of the test tool and was not measured. Also used that day: in the first panel
+   the switch, the plain picker (a wheel), an entry committed with Return, the failing act, the fold and the
+   button that is disabled without notes; in the second panel the hex entry, the address entry, a check, the
+   picker with search (by a tap on a line, without typing into its search), the picker that fills when it opens,
+   the picker whose choices change, the group that disables its controls, a tap on a table row, the entry with
+   several lines and one of the two scroll-to buttons. The button that asks for a file opened the system's file
+   picker on an empty folder, and the picker was closed again: a chosen file arriving in the panel was not seen.
+   Not used that day: the other scroll-to button, the step-down button, the check that makes the list follow its
+   end, selecting text, the Favourite button, rotation with panes side by side, and an iPad. Hiding, seen the
+   same day: with the example's switch off the page said that it is hidden; after the app was stopped and
+   started, its two panels were gone from the home page and its row was still listed, with the switch off;
+   switched on again, the page said that it is shown, the panels did not come back in that session and nothing
+   said that a restart is needed; after one more restart they were back. On 2026-12-23 a build of branch
+   `mac-port-ios` before the merge had passed a round of the same kind. Open for a decision since then:
+   autocorrection in entries (not tried again on 2026-12-24: the words typed were ones the keyboard keeps), the
+   keyboard's Done bar taking taps, a tall entry ending under that bar. A device build with the example compiled
+   in ended with exit code 0 on branch `mac-port-ios` and was never run; the default device build leaves the
+   example out, as the device build of 2026-12-24 showed.
 10. The desktop apps load add-ons from plug-in packages; none registers an add-on compiled into it.
 11. macOS: `./build.sh sleigh osx-arm64` and `./build.sh sleigh osx-x64` build the library and the package holds
     it. On 2026-12-23 the libraries inside the two bundles were loaded by a Python script outside the app on Apple
@@ -160,10 +182,8 @@ The numbers in brackets point to the notes below the table, which say what exact
     sha256 was the Mac's, and unpacked to 268 files each; what ran is in those notes. In the virtual machine the
     copies carried no download mark, so Windows was never asked to judge an unsigned download.
 16. iOS simulator: `./build.sh ios-sim` makes `artifacts/ios-sim/Is2l.DevKit.app` (Debug, arm64) with an ad-hoc
-    signature. The build that was installed into an iPhone simulator and started there on 2026-12-23 was one of
-    branch `mac-port-ios`, made with the same command. For this branch's own build the port log records for
-    2026-12-22 that the app opened in the simulator, without saying how that was seen. It is not a release
-    package.
+    signature. On 2026-12-24 the app made with that command at this branch was installed into an iPhone
+    simulator with `xcrun simctl install` and started there (note 5). It is not a release package.
 17. iOS device: `tools/release.sh ios` makes the unsigned `artifacts/ios/Is2l.DevKit.app` and zips it as
     `artifacts/platforms/is2l-dev-kit-<version>-ios-arm64-unsigned.zip`. There is no `.ipa`, no certificate and no
     provisioning profile; `docs/SIGNING.md` says what is needed.
