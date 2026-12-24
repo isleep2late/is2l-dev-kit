@@ -107,9 +107,13 @@ The numbers in brackets point to the notes below the table, which say what exact
     `docs/SIGNING.md`.
 15. Windows: `tools/release.sh windows-x64` and `tools/release.sh windows-arm64` make
     `artifacts/platforms/is2l-dev-kit-<version>-win-<arch>.zip` on a Mac. The Kit's own program and libraries in
-    it are not signed (`tools/release.sh` reads this for `is2l-dev-kit.exe`); libraries of the .NET runtime carry
-    their maker's signature. In the virtual machine the copies carried no download mark, so Windows was never
-    asked to judge an unsigned download.
+    it are not signed (`tools/release.sh` reads this for `is2l-dev-kit.exe`). A scan of the win-x64 zip on
+    2026-12-24 found 223 program files: 192 carry a signature block, the libraries of the .NET runtime among
+    them, and 31 carry none. The 31 are the Kit's four and 27 libraries of other makers: 23 Avalonia libraries,
+    MicroCom.Runtime, SharpCompress, Tmds.DBus.Protocol and ZstdSharp. The win-arm64 zip gave the same 31 names
+    (223 program files, 192 with a signature block). Whose signatures the others carry and whether they are valid
+    was not checked. In the virtual machine the copies carried no download mark, so Windows was never asked to
+    judge an unsigned download.
 16. iOS simulator: `./build.sh ios-sim` makes `artifacts/ios-sim/Is2l.DevKit.app` (Debug, arm64) with an ad-hoc
     signature. The build that was installed into an iPhone simulator and started there on 2026-12-23 was one of
     branch `mac-port-ios`, made with the same command. For this branch's own build the port log records for

@@ -89,8 +89,11 @@ What the scripts do today:
 
 - `./build.sh desktop win-x64` or `win-arm64` publishes to `artifacts/desktop/<rid>`, and `./build.sh win-zip
   <rid>` zips that folder. The Kit's own program and libraries in it are not signed (`tools/release.sh` reads
-  this for `is2l-dev-kit.exe` and says so in its result); libraries of the .NET runtime carry their maker's
-  signature. No variable and no command of ours signs anything.
+  this for `is2l-dev-kit.exe` and says so in its result). Libraries of the .NET runtime carry a signature block;
+  27 libraries of other makers in the zip carry none (23 Avalonia libraries, MicroCom.Runtime, SharpCompress,
+  Tmds.DBus.Protocol and ZstdSharp; scanned on 2026-12-24, see note 15 of `docs/PLATFORM-STATUS.md`). Whose
+  signatures are in the zip and whether they are valid was not checked. No variable and no command of ours
+  signs anything.
 - The packages are cross-built on a Mac. Microsoft's `signtool` runs on Windows.
 - In the Windows virtual machine the copies carried no download mark, so what SmartScreen says about our zips
   was never seen.
