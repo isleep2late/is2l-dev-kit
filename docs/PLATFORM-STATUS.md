@@ -1,0 +1,105 @@
+# Platform status: macOS, Windows and iOS
+
+This file is the source of the platform table for `README.md`. The release lead merges the table in; `README.md`
+is not edited from here. Linux and Android are the release lead's and are not in this table.
+
+State: 2026-12-24, product version 0.0.5-beta as the build reports it. Everything below was built or run at that
+version or the same code one day earlier; nothing here was seen at a later version.
+
+## How to read a cell
+
+Each cell is one of three:
+
+- **works**: seen on that platform, with the date and how it was seen:
+  - *person*: somebody looked at it and used it;
+  - *agent, real input*: an automated agent sent real keyboard, mouse or touch input inside a virtual machine or the
+    simulator and read the screen back;
+  - *window probe*: a probe inside the running, packaged app sent input into the toolkit's own input entry and had
+    the toolkit render pictures. No key press or click went through the system's window server;
+  - *command line*: the program's answer on the command line. Nobody looked at a window.
+- **built, never run**: the build ends with exit code 0 and the result was never started on that platform.
+- **missing**: it is not there, with the reason.
+
+No cell rests on a person: the port log (`docs/MAC-PORT.md`) records no check by a person on any of these platforms.
+The numbers in brackets point to the notes below the table, which say what exactly was seen and what was not.
+
+## The table
+
+| | macOS arm64 | macOS Intel | Windows x64 | Windows arm64 | iOS simulator | iOS device |
+|---|---|---|---|---|---|---|
+| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | works: 2026-12-23, agent, real input; one start on 2026-12-24 drew nothing [5] | built, never run [6] |
+| A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
+| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
+| An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
+| The decompiler library | works: 2026-12-23, command line [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
+| The package, its signature and how it is installed | `.dmg` with the app, ad-hoc signature, drag to Applications [14] | `.dmg` with the app, ad-hoc signature [14] | `.zip`, not signed, unpack and start [15] | `.zip`, not signed, unpack and start [15] | `.app` for the simulator, ad-hoc signature [16] | `.app`, not signed: no device installs it [17] |
+
+## Notes
+
+1. macOS arm64, 2026-12-23: the app copied out of the disk image passes `codesign --verify --deep --strict` and
+   stays up with a scratch home folder; `--version`, `--add-plugin` and `--plugins-report` answer, and the report
+   lists the described-panel example as installed and loaded. On 2026-12-21 the port log records that the window
+   opened, showed the Plug-ins page and that "+ Add plug-in" installed the hello-panel example, whose tab showed
+   after a restart; it does not say how that was seen. Not seen: the app on a second Mac, where Gatekeeper judges a
+   download.
+2. macOS Intel: the package is built on Apple Silicon and every program file in it holds x86_64 code. It never ran
+   on an Intel Mac. Under Rosetta (Apple's translation of Intel code on an Apple chip), 2026-12-23, command line
+   only: `--version`, `--plugins-report` and `--add-plugin` answered and the process stayed up for 20 seconds.
+   Nobody looked at its window.
+3. Windows x64: cross-built on a Mac; it never ran on an x64 PC. Under the x64 emulation of a Windows 11 ARM64
+   virtual machine, 2026-12-23, agent, real input: the command-line answers were word for word those of the arm64
+   package, the main window and the Plug-ins page drew, the described-panel example installed and loaded, and a
+   value typed into an entry arrived when a button was pressed straight after (three times). The other kinds of
+   the example were not tried there. Emulation proves nothing about behaviour or speed on a real x64 PC.
+4. Windows arm64, 2026-12-23, natively in a Windows 11 ARM64 virtual machine, agent, real input: `--version`,
+   `--plugins-report` and `--add-plugin` answered; the main window and the Plug-ins page drew; every kind the
+   described-panel example shows was used with real mouse and keyboard events, including the file dialog and
+   typing into an entry and pressing a button straight after (five times). The zip that ran was the build before
+   the debug symbol files were left out and the licence files were added; the zip as it is built now was not
+   started on Windows. On Windows the app always keeps its data in the user profile folder; it cannot be told to
+   use another place.
+5. iOS simulator (iPhone simulator, iOS 27.2): on 2026-12-23 a build of branch `mac-port-ios` opened twice and
+   was used with taps and the software keyboard. The port log also records for 2026-12-22 that the app opened and
+   showed the Plug-ins page, without saying how that was seen. On 2026-12-24 one start of the same build stayed on
+   its launch picture: the app drew no first frame, and the simulator then stopped answering launch requests.
+   Another app had been left running on that simulator. It is not known whether the app's start hung by itself or
+   the simulator was already in a bad state; the cause was not found when this was written.
+6. iOS device: `./build.sh ios` ends with exit code 0 and leaves an unsigned app. Nothing was ever installed or
+   run on an iPhone or iPad.
+7. On iOS the loader refuses program code from a plug-in file. Seen in the simulator on 2026-12-22: the
+   desktop-only example package was stored and not loaded. A package without program code was not tried there.
+8. macOS arm64, 2026-12-23, window probe inside the packaged app: every kind of the described-panel example
+   answered, and a value typed into an entry arrived when a button was pressed straight after. Not covered: real
+   key presses and clicks through the window server, the input method, the menu bar and the file dialog (the one
+   button that opens it was not pressed). Seen there: the keyboard focus is lost when a pressed button disables
+   itself.
+9. Branch `mac-port-ios` is not merged into this branch. There an entry point lets an app register an add-on
+   whose code is compiled into it, the proof checks it (237 of 237 checks there, 236 of 236 here), and the
+   simulator build compiles the described-panel example in. In the simulator, 2026-12-23, agent, real input: the
+   Plug-ins page listed the example as built into the app, both panels opened, and every kind that could be reached
+   was used with taps and the software keyboard, including typing and pressing a button straight after. Open for
+   a decision there: autocorrection in entries, the keyboard's Done bar taking taps, a tall entry ending under
+   that bar. A device build with the example compiled in ends with exit code 0 and was never run; the default
+   device build leaves the example out.
+10. The desktop apps load add-ons from plug-in packages; none registers an add-on compiled into it.
+11. macOS: `./build.sh sleigh osx-arm64` and `./build.sh sleigh osx-x64` build the library, the package holds it,
+    and on 2026-12-23 both libraries answered a call on Apple Silicon, the Intel one under Rosetta. Not seen: the
+    Decompiler panel loading a file in the packaged app, and anything on an Intel Mac.
+12. Windows: the zips hold no `is2l_sleigh.dll`, and `tools/release.sh` says so in its result. The library needs
+    a build of `native/sleigh` with a Windows C++ compiler and zlib for Windows; none was made on the Mac side.
+    The Decompiler panel says the library is missing.
+13. iOS: `src/iOS/iOS.csproj` names no decompiler library, so the app holds none. `./build.sh sleigh ios` and
+    `sleigh ios-sim` are there to build a static library; they were not run for this table.
+14. macOS: `tools/release.sh macos-arm64` and `tools/release.sh macos-x64` make
+    `artifacts/platforms/is2l-dev-kit-<version>-osx-<arch>.dmg`. The app in it is signed ad hoc with the hardened
+    runtime and the entitlements in `packaging/macos/entitlements.plist`; the disk image itself is not signed and
+    nothing is notarized. An ad-hoc signature is good for the Mac that built it. What a public download needs is in
+    `docs/SIGNING.md`.
+15. Windows: `tools/release.sh windows-x64` and `tools/release.sh windows-arm64` make
+    `artifacts/platforms/is2l-dev-kit-<version>-win-<arch>.zip` on a Mac. Nothing in it is signed. In the virtual
+    machine the copies carried no download mark, so Windows was never asked to judge an unsigned download.
+16. iOS simulator: `./build.sh ios-sim` makes `artifacts/ios-sim/Is2l.DevKit.app` (Debug, arm64) with an ad-hoc
+    signature, installed into a simulator with Xcode's `simctl`. It is not a release package.
+17. iOS device: `tools/release.sh ios` makes the unsigned `artifacts/ios/Is2l.DevKit.app` and zips it as
+    `artifacts/platforms/is2l-dev-kit-<version>-ios-arm64-unsigned.zip`. There is no `.ipa`, no certificate and no
+    provisioning profile; `docs/SIGNING.md` says what is needed.
