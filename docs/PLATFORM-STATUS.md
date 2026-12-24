@@ -37,8 +37,9 @@ The numbers in brackets point to the notes below the table, which say what exact
 ## Notes
 
 1. macOS arm64, 2026-12-23: the app copied out of the disk image passes `codesign --verify --deep --strict` and
-   stays up with a scratch home folder; `--version`, `--add-plugin` and `--plugins-report` answer, and the report
-   lists the described-panel example as installed and loaded. On 2026-12-21 the port log records that the window
+   stays up with a scratch home folder; `--add-plugin` and `--plugins-report` answer, and the report lists the
+   described-panel example as installed and loaded. On 2026-12-24 the program in a freshly built bundle answered
+   `--version` (the Intel one under Rosetta). On 2026-12-21 the port log records that the window
    opened, showed the Plug-ins page and that "+ Add plug-in" installed the hello-panel example, whose tab showed
    after a restart; it does not say how that was seen. Not seen: the app on a second Mac, where Gatekeeper judges a
    download.
