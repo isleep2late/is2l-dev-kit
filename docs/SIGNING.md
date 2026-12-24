@@ -58,6 +58,7 @@ What the scripts do today:
   `tools/release.sh ios` zips it as `is2l-dev-kit-<version>-ios-arm64-unsigned.zip`. No `.ipa` is made.
 - The bundle identifier is `com.isleep2late.devkit` (`ApplicationId` in `src/iOS/iOS.csproj`). The shown version
   is the number part of the build's version. The build number (`ApplicationVersion`) is fixed at 1.
+- `./build.sh ios-sim` signs the simulator app ad hoc. That signature is for the simulator only.
 - No variable and no command of ours takes a certificate or a provisioning profile.
 - Nothing was ever installed or run on an iPhone or iPad.
 
