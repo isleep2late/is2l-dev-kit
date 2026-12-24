@@ -90,7 +90,7 @@ translation of Intel code on an Apple chip and not an Intel Mac.
   Rosetta.
 - The Intel package is the same four commands with the platform named: `./build.sh sleigh osx-x64`,
   `./build.sh desktop osx-x64`, `./build.sh mac-app osx-x64`, `./build.sh mac-dmg osx-x64`. Built on Apple Silicon,
-  its app answered `--version`, `--plugins-report` and `--add-plugin` and kept its window open under Rosetta; the
+  its app answered `--version`, `--plugins-report` and `--add-plugin` and stayed up for 20 seconds under Rosetta (a running process; nobody looked at its window); the
   Decompiler panel of that build was not opened.
 - `./build.sh desktop` publishes `artifacts/desktop/osx-arm64` with the `is2l-dev-kit` executable.
 - `./build.sh mac-app` makes `artifacts/platforms/osx-arm64/IS2L Dev Kit.app` (bundle id
