@@ -62,6 +62,14 @@ run() {
 	say "step $label: done in $(($(date +%s) - t0)) s"
 }
 
+sha256_of() {
+	if command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1" | cut -d' ' -f1
+	else
+		sha256sum "$1" | cut -d' ' -f1
+	fi
+}
+
 short_of() {
 	printf '%s' "$1" | sed -E 's/^([0-9]+(\.[0-9]+){0,2}).*/\1/'
 }
@@ -96,7 +104,8 @@ package() {
 		*) die "$platform: the name of $(basename "$file") does not carry $VERSION, the version the build reports" ;;
 	esac
 	bytes="$(wc -c < "$file" | tr -d ' ')"
-	sum="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+	sum="$(sha256_of "$file")"
+	[ -n "$sum" ] || die "$platform: no sha256 of $file"
 	say "$platform: package ${file#"$ROOT/"}"
 	say "$platform:   version $VERSION"
 	say "$platform:   size    $bytes bytes"
@@ -270,9 +279,10 @@ case " $PLATFORMS all " in
 	*" $target "*) ;;
 	*) usage >&2; exit 2 ;;
 esac
-for t in dotnet python3 shasum; do
+for t in dotnet python3; do
 	command -v "$t" >/dev/null 2>&1 || die "$t is not on PATH"
 done
+command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1 || die "neither shasum nor sha256sum is on PATH"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 STAMP="$(mktemp)"
 trap 'rm -f "$STAMP"' EXIT
