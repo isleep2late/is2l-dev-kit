@@ -29,7 +29,7 @@ The numbers in brackets point to the notes below the table, which say what exact
 |---|---|---|---|---|---|---|
 | The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, automated test, real input; on 2026-12-24 one start of that build drew nothing and a second try did not get as far as the app's own code [5] | built, never run [6] |
 | A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
-| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, automated test, real input [9] | built, never run [6] |
+| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, automated test, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, automated test, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
 | The decompiler library | works: 2026-12-24, window probe; a function in the last bytes of its segment is disassembled and not decompiled [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
 | The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, automated test, real input in a VM, for the zip of the build before: unpacked, it started; the smaller zip that is built now was never started on Windows. A `.zip`, our program not signed [4] [15] | works: 2026-12-22, the port log does not say how it was seen: an `.app` with an ad-hoc signature that opened in a simulator; a build of branch `mac-port-ios` was installed and started there on 2026-12-23, automated test [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
@@ -46,7 +46,10 @@ The numbers in brackets point to the notes below the table, which say what exact
 2. macOS Intel: the package is built on Apple Silicon and every program file in it holds x86_64 code. It never ran
    on an Intel Mac. Under Rosetta (Apple's translation of Intel code on an Apple chip), 2026-12-23, command line
    only: `--version`, `--plugins-report` and `--add-plugin` answered and the process stayed up for 20 seconds.
-   Nobody looked at its window.
+   Under Rosetta, 2026-12-24, window probe: in the Intel app on Apple Silicon every step passed in both panels of
+   the described-panel example (236 steps with pointer, key and text events) and in the Decompiler panel (33
+   steps: the two inputs of note 11, each decompiled to C that returns 0). That says how the Intel code behaves
+   under translation, not on an Intel Mac. Nobody looked at its window.
 3. Windows x64: cross-built on a Mac; it never ran on an x64 PC. Under the x64 emulation of a Windows 11 ARM64
    virtual machine, 2026-12-23, automated test, real input: the command-line answers were word for word those of the arm64
    package, the main window and the Plug-ins page drew, the described-panel example installed and loaded, and a
@@ -100,7 +103,7 @@ The numbers in brackets point to the notes below the table, which say what exact
     disassembly and decompiled the entry function to C that returns 0. The same seven code bytes as the last bytes
     of their segment were disassembled and not decompiled: the Decompile tab said `Error: error: unreadable`. Not
     seen: the buttons that open a file dialog, notes, renames, byte patches, the search, PE, DEX and APK files,
-    and anything on an Intel Mac, where the app was never seen calling the library.
+    and anything on an Intel Mac (for the Intel app under Rosetta see note 2).
 12. Windows: the zips hold no `is2l_sleigh.dll`, and `tools/release.sh` says so in its result. The library needs
     a build of `native/sleigh` with a Windows C++ compiler and zlib for Windows; none was made on the Mac side.
     The Decompiler panel says the library is missing.
