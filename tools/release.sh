@@ -152,7 +152,7 @@ macos() {
 }
 
 windows() {
-	local arch="$1" rid="win-$1" t0 name zip found
+	local arch="$1" rid="win-$1" t0 name zip found count library signed
 	t0=$(date +%s)
 	run "desktop $rid" "$ROOT/build.sh" desktop "$rid"
 	run "win-zip $rid" "$ROOT/build.sh" win-zip "$rid"
@@ -170,6 +170,10 @@ def machine(data):
     if data[at:at + 4] != b"PE\0\0":
         return None
     return struct.unpack_from("<H", data, at + 4)[0]
+def signature_bytes(data):
+    optional = struct.unpack_from("<I", data, 0x3C)[0] + 24
+    directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
+    return struct.unpack_from("<II", data, directories + 32)[1]
 with zipfile.ZipFile(path) as z:
     bad = z.testzip()
     if bad is not None:
@@ -178,7 +182,8 @@ with zipfile.ZipFile(path) as z:
     exe = name + "/is2l-dev-kit.exe"
     if exe not in names:
         sys.exit(f"the zip holds no {exe}")
-    got = machine(z.read(exe))
+    program = z.read(exe)
+    got = machine(program)
     if got != want:
         sys.exit(f"is2l-dev-kit.exe is built for machine {got!r}, not {want:#x} ({arch})")
     for needed in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
@@ -191,19 +196,24 @@ with zipfile.ZipFile(path) as z:
         if got != want:
             sys.exit(f"is2l_sleigh.dll is built for machine {got!r}, not {want:#x} ({arch})")
         state = "yes"
-    print(f"{len(names)} {state}")
+    print(f"{len(names)} {state} {signature_bytes(program)}")
 PY
 )" || die "windows-$arch: the check of $zip failed (see the line above)"
-	case "$found" in
-		*" yes") found="${found% yes} files; holds the decompiler library (is2l_sleigh.dll, built for $arch)" ;;
-		*)
-			[ "${IS2L_RELEASE_NEED_DECOMPILER:-}" != 1 ] || die "windows-$arch: $zip holds no decompiler library and IS2L_RELEASE_NEED_DECOMPILER=1 asks for it; build native/sleigh/out/windows-$arch/is2l_sleigh.dll first"
-			found="${found% no} files; NO decompiler library in it (no native/sleigh/out/windows-$arch/is2l_sleigh.dll was built; the Decompiler panel says it is missing)"
-			;;
-	esac
+	read -r count library signed <<<"$found"
+	if [ "$library" = yes ]; then
+		library="holds the decompiler library (is2l_sleigh.dll, built for $arch)"
+	else
+		[ "${IS2L_RELEASE_NEED_DECOMPILER:-}" != 1 ] || die "windows-$arch: $zip holds no decompiler library and IS2L_RELEASE_NEED_DECOMPILER=1 asks for it; build native/sleigh/out/windows-$arch/is2l_sleigh.dll first"
+		library="NO decompiler library in it (no native/sleigh/out/windows-$arch/is2l_sleigh.dll was built; the Decompiler panel says it is missing)"
+	fi
+	if [ "$signed" = 0 ]; then
+		signed="no: is2l-dev-kit.exe carries no signature"
+	else
+		signed="is2l-dev-kit.exe carries a signature of $signed bytes; this script does not judge it, check it on Windows with signtool verify"
+	fi
 	package "windows-$arch" "$zip" "$(($(date +%s) - t0))" \
-		"zip     reads back whole, is2l-dev-kit.exe is built for $arch, $found" \
-		"signed  no (Windows shows its unknown-publisher warning for an unsigned program)" \
+		"zip     reads back whole, is2l-dev-kit.exe is built for $arch, $count files; $library" \
+		"signed  $signed" \
 		"asked   the program was not asked for its version: a Windows program does not run here; the build stops when the program's version differs from the build's"
 }
 
