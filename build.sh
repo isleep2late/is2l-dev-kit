@@ -11,10 +11,12 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh proof [-- <FrameProof options>]  build and run tools/FrameProof with the packed example (exit 0 only when every check holds)
        ./build.sh android                          build the Android frame to artifacts/android (debug-signed APK; needs the .NET maui-android
                                                    workload, a JDK and the Android SDK: set ANDROID_HOME, or have it at ~/Android/Sdk)
-       ./build.sh ios-sim                          on a Mac: build the iOS frame for the simulator to artifacts/ios-sim (Debug, arm64, ad-hoc signature only;
-                                                   needs the .NET maui workload and the Xcode version the .NET iOS pack names: set DEVELOPER_DIR)
-       ./build.sh ios                              on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
-                                                   installed until it is signed; same needs as ios-sim)
+       ./build.sh ios-sim [<msbuild options>]      on a Mac: build the iOS frame for the simulator to artifacts/ios-sim (Debug, arm64, ad-hoc signature only,
+                                                   with the described-panel example built in; needs the .NET maui workload and the Xcode version the
+                                                   .NET iOS pack names: set DEVELOPER_DIR)
+       ./build.sh ios [<msbuild options>]          on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
+                                                   installed until it is signed; same needs as ios-sim; -p:KitCompiledInExample=true builds the
+                                                   described-panel example in, which a device build leaves out)
        ./build.sh example                          build the hello-panel, host-probe and described-panel examples, pack them and the hello-scripts example to artifacts/plugins
        ./build.sh sleigh [<target>|<rid>]          build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
                                                    default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>. With osx-arm64,
@@ -189,7 +191,7 @@ case "$cmd" in
 		echo "android: $out/is2l-dev-kit.apk (signed with this machine's Android debug key, not a release key)"
 		;;
 	ios-sim)
-		ios_build ios-sim Debug iossimulator-arm64
+		ios_build ios-sim Debug iossimulator-arm64 -p:KitCompiledInExample=true "$@"
 		sim_app="$ROOT/artifacts/ios-sim/Is2l.DevKit.app"
 		while IFS= read -r -d '' f; do
 			codesign --force --sign - --timestamp=none "$f" 2>/dev/null || { echo "ios-sim: codesign could not sign $f" >&2; exit 1; }
@@ -199,7 +201,7 @@ case "$cmd" in
 		echo "ios-sim: $ROOT/artifacts/ios-sim/Is2l.DevKit.app (for the simulator only)"
 		;;
 	ios)
-		ios_build ios Release ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false
+		ios_build ios Release ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false "$@"
 		echo "ios: $ROOT/artifacts/ios/Is2l.DevKit.app (unsigned: it cannot be installed on a device until it is signed)"
 		;;
 	icon)

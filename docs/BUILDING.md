@@ -186,7 +186,7 @@ When the default Xcode is another version, set `DEVELOPER_DIR` as above; the scr
 
 | Command | Output | Settings |
 |---|---|---|
-| `./build.sh ios-sim` | `artifacts/ios-sim/Is2l.DevKit.app` | Debug, `iossimulator-arm64`, interpreter on, no trimming; the build tools add an ad-hoc signature |
+| `./build.sh ios-sim` | `artifacts/ios-sim/Is2l.DevKit.app` | Debug, `iossimulator-arm64`, interpreter on, no trimming; the build tools add an ad-hoc signature; the described-panel example is built in |
 | `./build.sh ios` | `artifacts/ios/Is2l.DevKit.app` | Release, `ios-arm64`, compiled ahead of time, interpreter off, only the framework trimmed; not signed, so it cannot be installed until it is |
 
 | Thing | Value |
@@ -207,11 +207,45 @@ What the iOS sources are written to do (`src/Views`, `src/iOS`):
   Only plug-ins that carry data are meant to be added there;
 - the decompiler library is not linked in, so the Decompiler panel says it is missing.
 
+An add-on whose code is compiled into the app is registered with the loader before the loader starts:
+
+```csharp
+try
+{
+	PluginCompiledIn.Add(new CompiledInAddon("example.described-panel", "Described panel (example)", "1.1.0",
+		() => [new DescribedPanelPlugin()]));
+}
+catch (ArgumentException ex)
+{
+	Console.Error.WriteLine(ex.Message);
+}
+```
+
+`Add` throws an `ArgumentException` when the id is not a plug-in id, is reserved, belongs to a built-in row or was
+registered before, when the name is empty, and when the version is not digits and dots (`1.0.0-beta` is refused); a
+head that does not catch it stops at start. An add-on that is added after the loader has started is listed and does
+not run.
+
+The loader then runs the entry class's `Register` as it does for a loaded plug-in, gives the host contract to an entry
+class that implements `IHostAware`, and lists the add-on on the Plug-ins page as "built into this app". It can be hidden
+there like any other row: hiding takes its panels away at once, and one that was hidden when the app started shows its
+panels again from the next start after it is switched on. A package with the same id in the plug-in folder gives the
+add-on its manifest and its data, and the program code in that package is not run; when that package replaces a
+built-in row, the add-on is shown in that row and is not started while that row is hidden. Removing such a package that the
+user added deletes the package and the add-on's data folder, and the page says it was removed while the add-on itself
+stays, because its code is part of the app. `./build.sh ios-sim` builds the described-panel example in this way
+(the build property `KitCompiledInExample`); `./build.sh ios` leaves it out unless `-p:KitCompiledInExample=true` is
+added. Both commands pass further options on to the build.
+
 Status: both commands were run on an Apple Silicon Mac and finished without errors. In the iPhone simulator (iOS 27.2) the
 app opens, lists its panels and shows the Plug-ins page; adding the desktop-only hello-panel example through the file
-picker stores it and says it adds nothing on this device. The simulator target signs the app ad hoc, because the
-simulator on Apple Silicon refuses libraries whose signature does not match. The device build has not been started on a
-device, and nothing is published.
+picker stores it and says it adds nothing on this device. The built-in example is listed there as built into the app,
+and its two described panels open and were used with taps and the software keyboard. On a later start, after the app
+had been installed over a copy that was still running, the app stayed on its launch picture and the simulator stopped
+answering requests; the simulator's log reports a fault of its home screen from the moment the running copy was ended,
+the cause was not found, and the panels have not been opened again since. The simulator target signs the app
+ad hoc, because the simulator on Apple Silicon refuses libraries whose signature does not match. The device build, with
+and without the example, compiles; it has not been started on a device, and nothing is published.
 
 ## The Dev Kit Decompiler library
 

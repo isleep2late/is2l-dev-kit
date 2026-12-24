@@ -154,7 +154,7 @@ public sealed partial class PluginRegistry
 			rows.Add(new PluginRow(m.Id, m.Name, m.Kind, group, m.Version, PluginSeeds.Source(p), false,
 				!state.Hidden.Contains(m.Id), !state.Disabled.Contains(m.Id) && m.RunsOn(Head), summary, null, p));
 		}
-		return rows;
+		return WithCompiledIn(rows);
 	}
 
 	public const string PanelNotYetLive = " The built-in panel stays until the replacement has loaded: restart the app.";
