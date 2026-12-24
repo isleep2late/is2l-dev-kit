@@ -78,5 +78,16 @@ want=arm64
 [ "$rid" = osx-x64 ] && want=x86_64
 arch="$(lipo -archs "$app/Contents/MacOS/$EXE" 2>/dev/null || echo unknown)"
 [ "$arch" = "$want" ] || die "the executable is [$arch], not $want; publish it again with ./build.sh desktop $rid"
+programs=0
+wrong=""
+while IFS= read -r -d '' f; do
+	file -b "$f" 2>/dev/null | grep -q 'Mach-O' || continue
+	programs=$((programs + 1))
+	case " $(lipo -archs "$f" 2>/dev/null) " in
+		*" $want "*) ;;
+		*) wrong="$wrong ${f#"$app"/}" ;;
+	esac
+done < <(find "$app/Contents" -type f -print0)
+[ -z "$wrong" ] || die "these files hold no $want code:$wrong; build them for $rid (the decompiler library with ./build.sh sleigh $rid) and run ./build.sh desktop $rid again"
 echo "make-app: $app"
-echo "make-app: version $short ($build), executable $arch, $(find "$app" -type f | wc -l | tr -d ' ') files, $moved data folder(s) in Contents/Resources/app, linked from Contents/MacOS, $symbols debug symbol file(s) (*.pdb) left out, LICENSE and THIRD_PARTY_NOTICES.md in Contents/Resources"
+echo "make-app: version $short ($build), executable $arch, $programs program and library file(s) all with $want code, $(find "$app" -type f | wc -l | tr -d ' ') files, $moved data folder(s) in Contents/Resources/app, linked from Contents/MacOS, $symbols debug symbol file(s) (*.pdb) left out, LICENSE and THIRD_PARTY_NOTICES.md in Contents/Resources"
