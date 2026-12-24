@@ -185,14 +185,18 @@ case "$cmd" in
 		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" <<'PY'
 import os, sys, zipfile
 src, out, name = sys.argv[1:4]
+symbols = 0
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for folder, dirs, files in os.walk(src):
         dirs.sort()
         for f in sorted(files):
+            if f.lower().endswith(".pdb"):
+                symbols += 1
+                continue
             full = os.path.join(folder, f)
             z.write(full, name + "/" + os.path.relpath(full, src).replace(os.sep, "/"))
+print(f"win-zip: {out} ({os.path.getsize(out)} bytes, unsigned, not run by this command; {symbols} debug symbol file(s) (*.pdb) left out)")
 PY
-		echo "win-zip: $ROOT/artifacts/platforms/$name.zip ($(wc -c < "$ROOT/artifacts/platforms/$name.zip" | tr -d ' ') bytes, unsigned, not run by this command)"
 		;;
 	mac-app)
 		rid="${1:-$(host_rid)}"

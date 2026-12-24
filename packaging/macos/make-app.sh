@@ -40,6 +40,8 @@ mkdir -p "$out"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/app"
 ditto "$src" "$app/Contents/MacOS"
+symbols="$(find "$app/Contents/MacOS" -type f -name '*.pdb' | wc -l | tr -d ' ')"
+find "$app/Contents/MacOS" -type f -name '*.pdb' -delete
 
 moved=0
 for d in "$app/Contents/MacOS"/*/; do
@@ -73,4 +75,4 @@ want=arm64
 arch="$(lipo -archs "$app/Contents/MacOS/$EXE" 2>/dev/null || echo unknown)"
 [ "$arch" = "$want" ] || die "the executable is [$arch], not $want; publish it again with ./build.sh desktop $rid"
 echo "make-app: $app"
-echo "make-app: version $short ($build), executable $arch, $(find "$app" -type f | wc -l | tr -d ' ') files, $moved data folder(s) in Contents/Resources/app, linked from Contents/MacOS"
+echo "make-app: version $short ($build), executable $arch, $(find "$app" -type f | wc -l | tr -d ' ') files, $moved data folder(s) in Contents/Resources/app, linked from Contents/MacOS, $symbols debug symbol file(s) (*.pdb) left out"
