@@ -32,17 +32,17 @@ The numbers in brackets point to the notes below the table, which say what exact
 | Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
 | An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
 | The decompiler library | works: 2026-12-23, command line [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
-| The package, its signature and how it is installed | `.dmg` with the app, ad-hoc signature, drag to Applications [14] | `.dmg` with the app, ad-hoc signature [14] | `.zip`, our program not signed, unpack and start [15] | `.zip`, our program not signed, unpack and start [15] | `.app` for the simulator, ad-hoc signature [16] | `.app`, not signed: no device installs it [17] |
+| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM: a `.zip`, our program not signed; unpacked, it starts [15] | works: 2026-12-23, agent: an `.app` with an ad-hoc signature, installed into a simulator [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
 
 ## Notes
 
 1. macOS arm64, 2026-12-23: the app copied out of the disk image passes `codesign --verify --deep --strict` and
    stays up with a scratch home folder; `--add-plugin` and `--plugins-report` answer, and the report lists the
    described-panel example as installed and loaded. On 2026-12-24 the program in a freshly built bundle answered
-   `--version` (the Intel one under Rosetta). On 2026-12-21 the port log records that the window
-   opened, showed the Plug-ins page and that "+ Add plug-in" installed the hello-panel example, whose tab showed
-   after a restart; it does not say how that was seen. Not seen: the app on a second Mac, where Gatekeeper judges a
-   download.
+   `--version` (the Intel one under Rosetta). On 2026-12-21 the port log records that the window opened, showed
+   the Plug-ins page and that "+ Add plug-in" installed the hello-panel example, whose tab showed after a
+   restart; it does not say how that was seen. Not seen: the app on a second Mac, where Gatekeeper judges a
+   download, and anybody dragging the app from the disk image to Applications.
 2. macOS Intel: the package is built on Apple Silicon and every program file in it holds x86_64 code. It never ran
    on an Intel Mac. Under Rosetta (Apple's translation of Intel code on an Apple chip), 2026-12-23, command line
    only: `--version`, `--plugins-report` and `--add-plugin` answered and the process stayed up for 20 seconds.
