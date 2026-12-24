@@ -18,6 +18,16 @@ public class AppDelegate : MauiUIApplicationDelegate
 			AppLog.Log(CoreFoundation.OSLogLevel.Error, $"Unobserved task exception: {e.Exception}");
 			e.SetObserved();
 		};
+#if KIT_COMPILED_IN_EXAMPLE
+		try
+		{
+			CompiledInExample.Register();
+		}
+		catch (Exception ex)
+		{
+			AppLog.Log(CoreFoundation.OSLogLevel.Error, $"The example that is built into this app was not registered: {ex}");
+		}
+#endif
 		return MauiProgram.CreateMauiApp();
 	}
 

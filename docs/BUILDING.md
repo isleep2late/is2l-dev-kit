@@ -27,7 +27,7 @@ for. The Android and iOS builds restore `Microsoft.Maui.Controls` 10.0.100 inste
 | `./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]` | makes a package from a folder that holds a `plugin.json` |
 | `./build.sh plugin-pack --trust-line <p256 key.pem> <name>` | prints the public key line for `trusted-keys.txt` |
 | `./build.sh icon` | redraws `src/Desktop/Assets/icon.png`, `icon.ico` and `icon.icns` with `tools/icon/make_icon.py` |
-| `./build.sh win-zip [<rid>]` | after `desktop <rid>`: zips `artifacts/desktop/<rid>` (default `win-x64`) to `artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip`; unsigned |
+| `./build.sh win-zip [<rid>]` | after `desktop <rid>`: zips `artifacts/desktop/<rid>` (default `win-x64`) to `artifacts/platforms/is2l-dev-kit-<version>-<rid>.zip`; unsigned. The debug symbol files (`*.pdb`) stay out of the zip, and `LICENSE` and `THIRD_PARTY_NOTICES.md` go in beside the program |
 | `./build.sh mac-app [<rid>]` | on a Mac, after `desktop`: makes and signs `artifacts/platforms/<rid>/IS2L Dev Kit.app`; see macOS below |
 | `./build.sh mac-dmg [<rid>]` | on a Mac, after `mac-app`: makes `artifacts/platforms/is2l-dev-kit-<version>-<rid>.dmg` |
 | `./build.sh clean` | deletes `artifacts` and every `bin` and `obj` folder |
@@ -70,7 +70,9 @@ Nothing has been built or run on Windows. What the sources are written to do:
 
 ## macOS
 
-Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Mac (`osx-x64`) has not been tried.
+Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). Nothing has been tried on an Intel Mac: the
+Intel package (`osx-x64`, below) was built on Apple Silicon and started there under Rosetta, which is Apple's
+translation of Intel code on an Apple chip and not an Intel Mac.
 
 ```bash
 ./build.sh sleigh macos
@@ -81,17 +83,33 @@ Built and run on an Apple Silicon Mac (macOS 27, .NET SDK 10.0.302). An Intel Ma
 
 - `./build.sh sleigh` builds for `linux` unless a target is named, so name `macos` on a Mac. The `macos` target builds
   for macOS 12.0 and later unless `MACOSX_DEPLOYMENT_TARGET` says otherwise. Without the library the Decompiler panel
-  says it is missing.
+  says it is missing. The library is built for the Mac it is built on; `./build.sh sleigh osx-x64` builds it for
+  Intel into `native/sleigh/out/macos-x64`, `./build.sh sleigh osx-arm64` for Apple Silicon into
+  `native/sleigh/out/macos-arm64`, and `IS2L_SLEIGH_CXXFLAGS="-arch arm64 -arch x86_64" ./build.sh sleigh macos`
+  builds one library for both. All of them were built on Apple Silicon and answered a call, the Intel code under
+  Rosetta.
+- The Intel package is the same four commands with the platform named: `./build.sh sleigh osx-x64`,
+  `./build.sh desktop osx-x64`, `./build.sh mac-app osx-x64`, `./build.sh mac-dmg osx-x64`. Built on Apple Silicon,
+  its app answered `--version`, `--plugins-report` and `--add-plugin` and stayed up for 20 seconds under Rosetta (a running process; nobody looked at its window). Also
+  under Rosetta, a probe inside the running app sent pointer, key and text events into both panels of the
+  described-panel example and into the Decompiler panel, which decompiled a small test file and a system program.
+  It never ran on an Intel Mac.
 - `./build.sh desktop` publishes `artifacts/desktop/osx-arm64` with the `is2l-dev-kit` executable.
 - `./build.sh mac-app` makes `artifacts/platforms/osx-arm64/IS2L Dev Kit.app` (bundle id
   `com.isleep2late.devkit.desktop`; it declares macOS 12.0 as its minimum, and only macOS 27 has been tried) and signs it. Data folders that hold no program code move to
-  `Contents/Resources/app` and are linked from `Contents/MacOS`, where the program looks for them.
+  `Contents/Resources/app` and are linked from `Contents/MacOS`, where the program looks for them. The debug symbol
+  files (`*.pdb`) of the publish folder stay out of the bundle, `LICENSE` and `THIRD_PARTY_NOTICES.md` go to
+  `Contents/Resources`, and the script stops when a program or library file in the bundle holds no code for the
+  bundle's kind of Mac.
 - The signature is ad-hoc unless `IS2L_MAC_SIGN_ID` names a Developer ID Application identity. An ad-hoc app runs on
   the Mac that made it; on another Mac, Gatekeeper refuses a downloaded copy. A public download needs that identity
   and Apple notarization, and this repository has no notarization step yet.
 - `./build.sh mac-dmg` makes `artifacts/platforms/is2l-dev-kit-<version>-osx-arm64.dmg`. Ship the disk image and not
   a plain zip: the files in `Contents/MacOS` that are not programs carry their signature as an extended attribute,
   which a plain zip drops.
+- The disk image is an HFS+ image made with `hdiutil create`, which macOS 27 calls deprecated. When `hdiutil` is
+  missing or cannot create the image, the script makes an APFS image with `diskutil image create from` instead;
+  `IS2L_MAC_DMG_TOOL=hdiutil` or `IS2L_MAC_DMG_TOOL=diskutil` picks one. Both kinds were made and opened on macOS 27.2.
 - The data folder is `.is2l-dev-kit` in your home folder.
 
 Opening a `.is2lplug` file from Finder is not wired up; add plug-ins from the Plug-ins page or with `--add-plugin`.
@@ -170,7 +188,7 @@ When the default Xcode is another version, set `DEVELOPER_DIR` as above; the scr
 
 | Command | Output | Settings |
 |---|---|---|
-| `./build.sh ios-sim` | `artifacts/ios-sim/Is2l.DevKit.app` | Debug, `iossimulator-arm64`, interpreter on, no trimming; the build tools add an ad-hoc signature |
+| `./build.sh ios-sim` | `artifacts/ios-sim/Is2l.DevKit.app` | Debug, `iossimulator-arm64`, interpreter on, no trimming; the build tools add an ad-hoc signature; the described-panel example is built in |
 | `./build.sh ios` | `artifacts/ios/Is2l.DevKit.app` | Release, `ios-arm64`, compiled ahead of time, interpreter off, only the framework trimmed; not signed, so it cannot be installed until it is |
 
 | Thing | Value |
@@ -191,11 +209,45 @@ What the iOS sources are written to do (`src/Views`, `src/iOS`):
   Only plug-ins that carry data are meant to be added there;
 - the decompiler library is not linked in, so the Decompiler panel says it is missing.
 
+An add-on whose code is compiled into the app is registered with the loader before the loader starts:
+
+```csharp
+try
+{
+	PluginCompiledIn.Add(new CompiledInAddon("example.described-panel", "Described panel (example)", "1.1.0",
+		() => [new DescribedPanelPlugin()]));
+}
+catch (ArgumentException ex)
+{
+	Console.Error.WriteLine(ex.Message);
+}
+```
+
+`Add` throws an `ArgumentException` when the id is not a plug-in id, is reserved, belongs to a built-in row or was
+registered before, when the name is empty, and when the version is not digits and dots (`1.0.0-beta` is refused); a
+head that does not catch it stops at start. An add-on that is added after the loader has started is listed and does
+not run.
+
+The loader then runs the entry class's `Register` as it does for a loaded plug-in, gives the host contract to an entry
+class that implements `IHostAware`, and lists the add-on on the Plug-ins page as "built into this app". It can be hidden
+there like any other row: hiding takes its panels away at once, and one that was hidden when the app started shows its
+panels again from the next start after it is switched on. A package with the same id in the plug-in folder gives the
+add-on its manifest and its data, and the program code in that package is not run; when that package replaces a
+built-in row, the add-on is shown in that row and is not started while that row is hidden. Removing such a package that the
+user added deletes the package and the add-on's data folder, and the page says it was removed while the add-on itself
+stays, because its code is part of the app. `./build.sh ios-sim` builds the described-panel example in this way
+(the build property `KitCompiledInExample`); `./build.sh ios` leaves it out unless `-p:KitCompiledInExample=true` is
+added. Both commands pass further options on to the build.
+
 Status: both commands were run on an Apple Silicon Mac and finished without errors. In the iPhone simulator (iOS 27.2) the
 app opens, lists its panels and shows the Plug-ins page; adding the desktop-only hello-panel example through the file
-picker stores it and says it adds nothing on this device. The simulator target signs the app ad hoc, because the
-simulator on Apple Silicon refuses libraries whose signature does not match. The device build has not been started on a
-device, and nothing is published.
+picker stores it and says it adds nothing on this device. The built-in example is listed there as built into the app,
+and its two described panels open and were used with taps and the software keyboard. On a later start, after the app
+had been installed over a copy that was still running, the app stayed on its launch picture and the simulator stopped
+answering requests; the simulator's log reports a fault of its home screen from the moment the running copy was ended,
+the cause was not found, and the panels have not been opened again since. The simulator target signs the app
+ad hoc, because the simulator on Apple Silicon refuses libraries whose signature does not match. The device build, with
+and without the example, compiles; it has not been started on a device, and nothing is published.
 
 ## The Dev Kit Decompiler library
 
@@ -203,6 +255,7 @@ device, and nothing is published.
 ./build.sh sleigh            # linux (default)
 ./build.sh sleigh windows    # cross-compile with CXX=x86_64-w64-mingw32-g++ and IS2L_SLEIGH_ZLIB_INC/_LIB
 ./build.sh sleigh macos
+./build.sh sleigh osx-x64    # to native/sleigh/out/macos-x64; also osx-arm64, win-x64, win-arm64
 ```
 
 runs `native/sleigh/build.sh`, which compiles the vendored Ghidra 12.1.2 decompiler sources in `native/sleigh/ghidra`
@@ -212,7 +265,14 @@ runs `native/sleigh/build.sh`, which compiles the vendored Ghidra 12.1.2 decompi
 `IS2L_SLEIGH_ZLIB_LIB` to cross-compile. The Windows link exports only the entry points in `is2l_sleigh.def`.
 
 `./build.sh desktop` then copies the library (when it is there for that system), Ghidra's licence and the processor
-descriptions (`plugins/samples/sleigh-languages`) next to the executable. The Decompiler looks for the processor
+descriptions (`plugins/samples/sleigh-languages`) next to the executable. It looks in the folder of the platform
+first and then in the folder of the system: `native/sleigh/out/windows-x64` and then `windows` for `win-x64`,
+`windows-arm64` alone for `win-arm64` (the `windows` folder holds an x64 library when it is built as above),
+`macos-x64` or `macos-arm64` and then `macos` for a Mac, `linux` for Linux. A platform name given to
+`./build.sh sleigh` builds into the folder of that platform; for Windows the compiler is still the one `CXX`
+names. On a Mac a library that holds no code for the package's kind of Mac is named and left out.
+
+The Decompiler looks for the processor
 descriptions in `$IS2L_SLEIGH_PACK`, then `plugins/sleigh-languages` and `sleigh-languages` next to the executable,
 then `<data folder>/plugins/org.isleep2late.sleigh-languages`. A copy of that package added through the Plug-ins
 window (`<data folder>/plugins/installed/<id>/<version>`) is searched first, unless it is hidden or removed.

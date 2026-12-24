@@ -60,6 +60,15 @@
 		<MauiSplashScreen Include="..\Desktop\Assets\icon.png" Link="splash.png" Color="#111A2C" BaseSize="128,128" />
 	</ItemGroup>
 
+	<PropertyGroup Condition="'$(KitCompiledInExample)' == 'true'">
+		<DefineConstants>$(DefineConstants);KIT_COMPILED_IN_EXAMPLE</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(KitCompiledInExample)' == 'true'">
+		<Compile Include="..\..\plugins\examples\described-panel\*.cs" LinkBase="Example" />
+		<EmbeddedResource Include="..\..\plugins\examples\described-panel\plugin.json" LogicalName="Is2l.DevKit.CompiledInExample.plugin.json" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<TrimmerRootAssembly Include="Is2l.DevKit" />
 		<TrimmerRootAssembly Include="Is2l.Host" />

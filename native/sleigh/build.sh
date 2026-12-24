@@ -28,7 +28,7 @@ rm -f "$out/$lib"
 case "$target" in
   linux|android) "$cxx" -shared -o "$out/$lib" "${objs[@]}" $extra_lib -lz -s -Wl,--exclude-libs,ALL ;;
   windows) "$cxx" -shared -o "$out/$lib" "${objs[@]}" "$here/is2l_sleigh.def" -Wl,--exclude-all-symbols $extra_lib -static -static-libgcc -static-libstdc++ -lz -lpsapi -s ;;
-  macos) "$cxx" -dynamiclib -o "$out/$lib" "${objs[@]}" -install_name "@rpath/$lib" -lz -Wl,-dead_strip ;;
+  macos) "$cxx" ${IS2L_SLEIGH_CXXFLAGS:-} -dynamiclib -o "$out/$lib" "${objs[@]}" -install_name "@rpath/$lib" -lz -Wl,-dead_strip ;;
   ios|ios-sim) "$ar" rcs "$out/$lib" "${objs[@]}" ;;
 esac
 cp "$here/ghidra/LICENSE" "$out/LICENSE.ghidra"

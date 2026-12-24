@@ -68,6 +68,7 @@ public static class Program
 			KitSeams(Path.Combine(root, "seams"));
 			Seeds(Path.Combine(root, "seeds"));
 			HostContractSection(Path.Combine(root, "hostcontract"), probe);
+			CompiledIn(Path.Combine(root, "compiledin"));
 			HostLimits(Path.Combine(root, "limits"), probe);
 			PanelProof.Run(Check);
 		}
@@ -1387,6 +1388,121 @@ public static class Program
 		thread.Start();
 		thread.Join();
 		return 4;
+	}
+
+	private sealed class BuiltInFiller : IIs2lPlugin, Is2l.Host.IHostAware
+	{
+		public const string Slot = "example.built-in";
+
+		public void Register(IPluginContext context) => context.Log($"registered from {context.PluginFolder}");
+
+		public string? Attach(Is2l.Host.IHost host)
+		{
+			host.Slots!.Fill<Func<string, string>>(Slot, text => "built in:" + text);
+			return null;
+		}
+	}
+
+	private static void CompiledIn(string root)
+	{
+		const string Ios = PluginApi.HeadIos;
+		const string Id = "example.described-panel";
+		const string Row = "sample.row";
+		var code = new[] { ("Described.dll", Encoding.UTF8.GetBytes("program code that this head does not run")) };
+		var plain = Package(Manifest(Id, "1.0.0", "panel", code, ",\"assembly\":\"Described.dll\""), code);
+		var replacing = Package(Manifest(Id, "1.0.0", "panel", code, ",\"assembly\":\"Described.dll\",\"replaces\":\"" + Row + "\""), code);
+		var elsewhere = Package(Manifest(Id, "1.0.0", "panel", code, ",\"assembly\":\"Described.dll\",\"heads\":[\"desktop\",\"android\"]"), code);
+		var addon = new CompiledInAddon(Id, "Described panel (built in)", "1.1.0", () => [new Is2lExamples.DescribedPanel.DescribedPanelPlugin(), new BuiltInFiller()]) { Summary = "The example, compiled into the head." };
+		var slot = PluginSlots.Define<Func<string, string>>(BuiltInFiller.Slot, SlotTrust.Trusted, text => "the frame:" + text);
+
+		(PluginRegistry Registry, PluginLoader Loader, List<PluginRow> Rows) Start(string name, byte[]? seed)
+		{
+			var store = new PluginStore(Path.Combine(root, name)) { Head = Ios };
+			PluginSeeds.UseForTests(null);
+			if (seed is not null)
+				PluginSeeds.Seed(store, [new BundledAddon("described" + PluginStore.Extension, seed)]);
+			var registry = new PluginRegistry(store, Ios);
+			var loader = new PluginLoader(registry, new PluginHostServices());
+			loader.LoadAll();
+			return (registry, loader, registry.Rows().Where(r => r.Id == Id).ToList());
+		}
+
+		static bool Described(PluginLoader loader, string name) =>
+			loader.Panels.Count == 2 && loader.Panels.All(p => p.PluginId == Id && p.PluginName == name)
+			&& loader.Panels[0].Spec.Id == "described" && loader.Panels[1].Spec.Id == "described.kinds" && loader.Panels[0].Spec.Create() is Is2l.Host.IPanelProvider;
+
+		bool Bound()
+		{
+			var (_, loader, rows) = Start("bound-" + Guid.NewGuid().ToString("N")[..6], plain);
+			return Described(loader, "Test " + Id)
+				&& loader.Log.Contains($"Test {Id} 1.1.0: {PluginCompiledIn.Source}; {PluginCompiledIn.Bound("1.0.0")}")
+				&& !loader.Log.Any(l => l.Contains("carries program code", StringComparison.Ordinal))
+				&& loader.Log.Any(l => l.StartsWith($"Test {Id}: registered from ", StringComparison.Ordinal) && l.EndsWith(Path.Combine(PluginStore.InstalledFolder, Id, "1.0.0"), StringComparison.Ordinal))
+				&& rows is [{ Name: "Test " + Id, Version: "1.1.0", Source: PluginCompiledIn.Source, Group: PluginSeeds.Group, Shown: true, Enabled: true, Installed.Seeded: true }];
+		}
+
+		try
+		{
+			var before = Start("before", plain);
+			var untouched = before.Loader.Panels.Count == 0 && before.Loader.Log.Any(l => l.Contains("carries program code", StringComparison.Ordinal))
+				&& before.Rows is [{ Source: "bundled, v1.0.0, updatable", Version: "1.0.0" }] && slot.Fillers.Count == 0;
+			var away = Start("away", elsewhere);
+			var notHere = away.Loader.Panels.Count == 0 && away.Loader.Log.Count == 0 && away.Rows is [{ Enabled: false }] && away.Rows[0].Summary.Contains("not for this device", StringComparison.Ordinal);
+			PluginCompiledIn.Add(addon);
+			var twice = false;
+			try
+			{
+				PluginCompiledIn.Add(addon);
+			}
+			catch (ArgumentException)
+			{
+				twice = true;
+			}
+			var alone = Start("alone", null);
+			var listed = Described(alone.Loader, "Described panel (built in)")
+				&& alone.Loader.Log.Contains($"Described panel (built in) 1.1.0: {PluginCompiledIn.Source}")
+				&& alone.Rows is [{ Name: "Described panel (built in)", Version: "1.1.0", Source: PluginCompiledIn.Source, Shown: true, Enabled: true, Installed: null, Builtin: null }]
+				&& FramePanelRows.Rows(alone.Registry, alone.Loader.Panels).Count(r => r.PluginId == Id && r.Shown) == 2;
+			var owned = slot.Fillers is [(Id, "1.1.0", true, null)] && slot.Current?.Invoke("x") == "built in:x";
+			alone.Registry.SetShown(Id, false);
+			var hidden = Start("alone", null);
+			var switchedOff = hidden.Loader.Panels.Count == 0 && hidden.Rows is [{ Shown: false, Source: PluginCompiledIn.Source }] && slot.Fillers.Count == 1;
+			var started = Start("guarded", null);
+			File.WriteAllText(Path.Combine(started.Registry.Store.Root, PluginLoader.LoadingFile), Id);
+			var stopped = Start("guarded", null);
+			var guarded = started.Loader.Panels.Count == 2 && stopped.Loader.Panels.Count == 0 && !File.Exists(Path.Combine(stopped.Registry.Store.Root, PluginLoader.LoadingFile))
+				&& stopped.Rows is [{ Shown: true, Enabled: false, Source: PluginCompiledIn.Source }]
+				&& stopped.Rows[0].Summary.EndsWith(PluginCompiledIn.TurnedOff.Trim(), StringComparison.Ordinal)
+				&& !stopped.Rows[0].Summary.Contains("remove it", StringComparison.Ordinal);
+			var bound = Bound();
+			var planted = Planted("compiled-in-unbound", Bound);
+			var other = Start("elsewhere", elsewhere);
+			var boundElsewhere = Described(other.Loader, "Test " + Id)
+				&& other.Loader.Log.Contains($"Test {Id} 1.1.0: {PluginCompiledIn.Source}; {PluginCompiledIn.Bound("1.0.0")}")
+				&& other.Rows is [{ Version: "1.1.0", Source: PluginCompiledIn.Source, Shown: true, Enabled: true, Installed.Seeded: true }]
+				&& !other.Rows[0].Summary.Contains("not for this device", StringComparison.Ordinal);
+			BuiltinPlugins.UseForTests([.. FrameBuiltins.Rows, BuiltinPlugins.Tool(Row, "Sample row", ["Sample"], ["sample.panel"], "A sample row.")]);
+			var taken = Start("replacing", replacing);
+			var replaced = taken.Rows.Count == 0
+				&& taken.Registry.Rows().Count(r => r is { Id: Row, Version: "1.1.0", Source: PluginCompiledIn.Source, Installed.Seeded: true, Builtin: not null }) == 1
+				&& taken.Registry.ReplacedOut(BuiltinPlugins.Find(Row)!)
+				&& FramePanelRows.Rows(taken.Registry, taken.Loader.Panels).Any(r => r is { Key: "sample.panel", Title: "Described panel", Shown: true });
+			var fillers = slot.Fillers.Count;
+			taken.Registry.SetShown(Row, false);
+			var off = Start("replacing", replacing);
+			var replacedOff = off.Loader.Panels.Count == 0 && slot.Fillers.Count == fillers
+				&& !off.Loader.Log.Any(l => l.Contains(PluginCompiledIn.Source, StringComparison.Ordinal))
+				&& off.Registry.Rows().Count(r => r is { Id: Row, Shown: false, Source: PluginCompiledIn.Source }) == 1;
+			Check(untouched && notHere && twice && listed && owned && switchedOff && guarded && bound && !planted && boundElsewhere && replaced && replacedOff,
+				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its two described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a start that ended while it registered turns it off at the next start and its row says so without offering to remove it, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, also when its manifest names only the desktop and Android heads, and one that replaces a built-in row takes that row and stays off while that row is hidden; before the head registers it the package is refused or not for this device as before (untouched {untouched}, not here {notHere}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, guarded {guarded}, bound {bound}, bound elsewhere {boundElsewhere}, replaced {replaced}, replaced and hidden {replacedOff}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
+		}
+		finally
+		{
+			PluginCompiledIn.ClearForTests();
+			PluginSeeds.UseForTests(null);
+			BuiltinPlugins.UseForTests(null);
+			PluginSlots.ClearForTests();
+		}
 	}
 
 	private static void HostLimits(string root, string? probe)

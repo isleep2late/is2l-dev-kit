@@ -11,13 +11,17 @@ usage: ./build.sh desktop [<rid>]                  publish the desktop frame to 
        ./build.sh proof [-- <FrameProof options>]  build and run tools/FrameProof with the packed example (exit 0 only when every check holds)
        ./build.sh android                          build the Android frame to artifacts/android (debug-signed APK; needs the .NET maui-android
                                                    workload, a JDK and the Android SDK: set ANDROID_HOME, or have it at ~/Android/Sdk)
-       ./build.sh ios-sim                          on a Mac: build the iOS frame for the simulator to artifacts/ios-sim (Debug, arm64, ad-hoc signature only;
-                                                   needs the .NET maui workload and the Xcode version the .NET iOS pack names: set DEVELOPER_DIR)
-       ./build.sh ios                              on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
-                                                   installed until it is signed; same needs as ios-sim)
+       ./build.sh ios-sim [<msbuild options>]      on a Mac: build the iOS frame for the simulator to artifacts/ios-sim (Debug, arm64, ad-hoc signature only,
+                                                   with the described-panel example built in; needs the .NET maui workload and the Xcode version the
+                                                   .NET iOS pack names: set DEVELOPER_DIR)
+       ./build.sh ios [<msbuild options>]          on a Mac: compile the iOS frame for devices to artifacts/ios (Release, arm64, unsigned: it cannot be
+                                                   installed until it is signed; same needs as ios-sim; -p:KitCompiledInExample=true builds the
+                                                   described-panel example in, which a device build leaves out)
        ./build.sh example                          build the hello-panel, host-probe and described-panel examples, pack them and the hello-scripts example to artifacts/plugins
-       ./build.sh sleigh [<target>]                build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
-                                                   default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>
+       ./build.sh sleigh [<target>|<rid>]          build the Dev Kit Decompiler library from native/sleigh (linux, windows, macos, android, ios, ios-sim;
+                                                   default linux; needs a C++17 compiler and zlib) to native/sleigh/out/<target>. With osx-arm64,
+                                                   osx-x64, win-x64 or win-arm64 it goes to native/sleigh/out/macos-<arch> or windows-<arch>, the
+                                                   folder desktop <rid> takes it from first (on a Mac the compiler is told the architecture)
        ./build.sh plugin-pack <folder> [<out.is2lplug>] [--sign <p256 key.pem>]
        ./build.sh plugin-pack --trust-line <p256 key.pem> <name>
        ./build.sh icon                             regenerate src/Desktop/Assets/icon.png, icon.ico and icon.icns
@@ -69,13 +73,28 @@ pack_example() {
 	python3 "$ROOT/tools/plugins/pack.py" "$described" "$ROOT/artifacts/plugins/"
 }
 
-sleigh_target() {
+sleigh_folders() {
 	case "$1" in
 		linux-*) echo linux ;;
-		win-*) echo windows ;;
-		osx-*) echo macos ;;
+		win-x64) echo windows-x64 windows ;;
+		win-*) echo "windows-${1#win-}" ;;
+		osx-*) echo "macos-${1#osx-}" macos ;;
 		*) echo "" ;;
 	esac
+}
+
+sleigh_fits() {
+	local want
+	case "$2" in
+		osx-arm64) want=arm64 ;;
+		osx-x64) want=x86_64 ;;
+		*) return 0 ;;
+	esac
+	command -v lipo >/dev/null 2>&1 || return 0
+	case " $(lipo -archs "$1" 2>/dev/null) " in
+		*" $want "*) return 0 ;;
+	esac
+	return 1
 }
 
 ios_build() {
@@ -105,17 +124,26 @@ case "$cmd" in
 		rm -rf "$out"
 		dotnet publish "$ROOT/src/Desktop/Desktop.csproj" -c Release -r "$rid" --self-contained true -o "$out"
 		cp -r "$ROOT/plugins/samples/sleigh-languages" "$out/sleigh-languages"
-		target="$(sleigh_target "$rid")"
+		folders="$(sleigh_folders "$rid")"
 		lib=""
-		[ -n "$target" ] && for f in "$ROOT/native/sleigh/out/$target"/libis2l_sleigh.so "$ROOT/native/sleigh/out/$target"/is2l_sleigh.dll "$ROOT/native/sleigh/out/$target"/libis2l_sleigh.dylib; do
-			[ -f "$f" ] && lib="$f"
+		unfit=""
+		for d in $folders; do
+			for f in "$ROOT/native/sleigh/out/$d"/libis2l_sleigh.so "$ROOT/native/sleigh/out/$d"/is2l_sleigh.dll "$ROOT/native/sleigh/out/$d"/libis2l_sleigh.dylib; do
+				[ -z "$lib" ] && [ -f "$f" ] || continue
+				if sleigh_fits "$f" "$rid"; then lib="$f"; else unfit="$f"; fi
+			done
 		done
+		[ -z "$unfit" ] || echo "desktop: native/sleigh/out/$(basename "$(dirname "$unfit")")/$(basename "$unfit") is not built for $rid and is left out"
 		if [ -n "$lib" ]; then
 			cp "$lib" "$ROOT/native/sleigh/ghidra/LICENSE" "$out/"
 			mv "$out/LICENSE" "$out/LICENSE.ghidra"
-			echo "desktop: decompiler library $(basename "$lib") included"
+			echo "desktop: decompiler library $(basename "$lib") included from native/sleigh/out/$(basename "$(dirname "$lib")")"
 		else
-			echo "desktop: no decompiler library in native/sleigh/out/${target:-?}; run ./build.sh sleigh ${target:-<target>} first to include it (the Decompiler panel says it is missing otherwise)"
+			hint="$rid"
+			case "$rid" in linux-*) hint=linux ;; esac
+			[ -n "$folders" ] || hint="<target>"
+			looked="${folders// /, }"
+			echo "desktop: no decompiler library for $rid in native/sleigh/out (looked in: ${looked:-no folder, the platform is not known}); run ./build.sh sleigh $hint first to include it (the Decompiler panel says it is missing otherwise)"
 		fi
 		echo "desktop: $out"
 		;;
@@ -133,8 +161,15 @@ case "$cmd" in
 		pack_example
 		;;
 	sleigh)
-		if [ "${1:-linux}" = macos ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"; fi
-		IS2L_SLEIGH_TARGET="${1:-linux}" bash "$ROOT/native/sleigh/build.sh"
+		target="${1:-linux}"
+		dir=""
+		case "$target" in
+			osx-arm64) dir=macos-arm64; target=macos; export IS2L_SLEIGH_CXXFLAGS="-arch arm64 ${IS2L_SLEIGH_CXXFLAGS:-}" ;;
+			osx-x64) dir=macos-x64; target=macos; export IS2L_SLEIGH_CXXFLAGS="-arch x86_64 ${IS2L_SLEIGH_CXXFLAGS:-}" ;;
+			win-x64|win-arm64) dir="windows-${target#win-}"; target=windows ;;
+		esac
+		if [ "$target" = macos ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"; fi
+		IS2L_SLEIGH_TARGET="$target" bash "$ROOT/native/sleigh/build.sh" ${dir:+"$ROOT/native/sleigh/out/$dir"}
 		;;
 	plugin-pack)
 		(cd "$CALLER_PWD" && python3 "$ROOT/tools/plugins/pack.py" "$@")
@@ -156,7 +191,7 @@ case "$cmd" in
 		echo "android: $out/is2l-dev-kit.apk (signed with this machine's Android debug key, not a release key)"
 		;;
 	ios-sim)
-		ios_build ios-sim Debug iossimulator-arm64
+		ios_build ios-sim Debug iossimulator-arm64 -p:KitCompiledInExample=true "$@"
 		sim_app="$ROOT/artifacts/ios-sim/Is2l.DevKit.app"
 		while IFS= read -r -d '' f; do
 			codesign --force --sign - --timestamp=none "$f" 2>/dev/null || { echo "ios-sim: codesign could not sign $f" >&2; exit 1; }
@@ -166,7 +201,7 @@ case "$cmd" in
 		echo "ios-sim: $ROOT/artifacts/ios-sim/Is2l.DevKit.app (for the simulator only)"
 		;;
 	ios)
-		ios_build ios Release ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false
+		ios_build ios Release ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false "$@"
 		echo "ios: $ROOT/artifacts/ios/Is2l.DevKit.app (unsigned: it cannot be installed on a device until it is signed)"
 		;;
 	icon)
@@ -182,17 +217,28 @@ case "$cmd" in
 		name="is2l-dev-kit-$version-$rid"
 		mkdir -p "$ROOT/artifacts/platforms"
 		rm -f "$ROOT/artifacts/platforms/$name.zip"
-		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" <<'PY'
+		for f in LICENSE THIRD_PARTY_NOTICES.md; do
+			[ -f "$ROOT/$f" ] || { echo "win-zip: no $ROOT/$f; the zip carries the licence and the third-party notices" >&2; exit 1; }
+		done
+		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" <<'PY'
 import os, sys, zipfile
 src, out, name = sys.argv[1:4]
+notices = sys.argv[4:]
+symbols = 0
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for folder, dirs, files in os.walk(src):
         dirs.sort()
         for f in sorted(files):
+            if f.lower().endswith(".pdb"):
+                symbols += 1
+                continue
             full = os.path.join(folder, f)
             z.write(full, name + "/" + os.path.relpath(full, src).replace(os.sep, "/"))
+    for full in notices:
+        if not os.path.exists(os.path.join(src, os.path.basename(full))):
+            z.write(full, name + "/" + os.path.basename(full))
+print(f"win-zip: {out} ({os.path.getsize(out)} bytes, unsigned, not run by this command; {symbols} debug symbol file(s) (*.pdb) left out; LICENSE and THIRD_PARTY_NOTICES.md beside the program)")
 PY
-		echo "win-zip: $ROOT/artifacts/platforms/$name.zip ($(wc -c < "$ROOT/artifacts/platforms/$name.zip" | tr -d ' ') bytes, unsigned, not run by this command)"
 		;;
 	mac-app)
 		rid="${1:-$(host_rid)}"

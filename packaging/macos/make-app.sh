@@ -33,6 +33,9 @@ build="${IS2L_MAC_BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/nu
 
 icon="$ROOT/src/Desktop/Assets/icon.icns"
 [ -f "$icon" ] || die "no $icon; run ./build.sh icon"
+for f in LICENSE THIRD_PARTY_NOTICES.md; do
+	[ -f "$ROOT/$f" ] || die "no $ROOT/$f; the bundle carries the licence and the third-party notices"
+done
 
 out="${IS2L_MAC_OUT:-$ROOT/artifacts/platforms/$rid}"
 app="$out/$NAME.app"
@@ -40,6 +43,8 @@ mkdir -p "$out"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/app"
 ditto "$src" "$app/Contents/MacOS"
+symbols="$(find "$app/Contents/MacOS" -type f -name '*.pdb' | wc -l | tr -d ' ')"
+find "$app/Contents/MacOS" -type f -name '*.pdb' -delete
 
 moved=0
 for d in "$app/Contents/MacOS"/*/; do
@@ -64,6 +69,7 @@ broken="$(find "$app/Contents/MacOS" -type l ! -exec test -e {} \; -print | head
 sed -e "s|@SHORT_VERSION@|$short|g" -e "s|@BUNDLE_VERSION@|$build|g" "$HERE/Info.plist.in" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null || die "the generated Info.plist does not parse"
 cp -f "$icon" "$app/Contents/Resources/icon.icns"
+cp -f "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 chmod +x "$app/Contents/MacOS/$EXE"
 [ -f "$app/Contents/MacOS/createdump" ] && chmod +x "$app/Contents/MacOS/createdump"
@@ -72,5 +78,16 @@ want=arm64
 [ "$rid" = osx-x64 ] && want=x86_64
 arch="$(lipo -archs "$app/Contents/MacOS/$EXE" 2>/dev/null || echo unknown)"
 [ "$arch" = "$want" ] || die "the executable is [$arch], not $want; publish it again with ./build.sh desktop $rid"
+programs=0
+wrong=""
+while IFS= read -r -d '' f; do
+	file -b "$f" 2>/dev/null | grep -q 'Mach-O' || continue
+	programs=$((programs + 1))
+	case " $(lipo -archs "$f" 2>/dev/null) " in
+		*" $want "*) ;;
+		*) wrong="$wrong ${f#"$app"/}" ;;
+	esac
+done < <(find "$app/Contents" -type f -print0)
+[ -z "$wrong" ] || die "these files hold no $want code:$wrong; build them for $rid (the decompiler library with ./build.sh sleigh $rid) and run ./build.sh desktop $rid again"
 echo "make-app: $app"
-echo "make-app: version $short ($build), executable $arch, $(find "$app" -type f | wc -l | tr -d ' ') files, $moved data folder(s) in Contents/Resources/app, linked from Contents/MacOS"
+echo "make-app: version $short ($build), executable $arch, $programs program and library file(s) all with $want code, $(find "$app" -type f | wc -l | tr -d ' ') files, $moved data folder(s) in Contents/Resources/app, linked from Contents/MacOS, $symbols debug symbol file(s) (*.pdb) left out, LICENSE and THIRD_PARTY_NOTICES.md in Contents/Resources"
