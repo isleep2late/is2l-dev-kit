@@ -12,7 +12,7 @@ Each cell is one of three:
 
 - **works**: seen on that platform, with the date and how it was seen:
   - *person*: somebody looked at it and used it;
-  - *agent, real input*: an automated agent sent real keyboard, mouse or touch input inside a virtual machine or the
+  - *automated test, real input*: an automated test sent real keyboard, mouse or touch input inside a virtual machine or the
     simulator and read the screen back;
   - *window probe*: a probe inside the running, packaged app sent input into the toolkit's own input entry and had
     the toolkit render pictures. No key press or click went through the system's window server;
@@ -27,12 +27,12 @@ The numbers in brackets point to the notes below the table, which say what exact
 
 | | macOS arm64 | macOS Intel | Windows x64 | Windows arm64 | iOS simulator | iOS device |
 |---|---|---|---|---|---|---|
-| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, agent, real input; on 2026-12-24 one start of that build drew nothing and a second try did not get as far as the app's own code [5] | built, never run [6] |
-| A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
-| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, agent, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | built, never run [6] |
-| An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, agent, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
+| The app starts | works: 2026-12-23, window probe and command line [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | works: 2026-12-22, the port log does not say how it was seen; a build of branch `mac-port-ios`: 2026-12-23, automated test, real input; on 2026-12-24 one start of that build drew nothing and a second try did not get as far as the app's own code [5] | built, never run [6] |
+| A plug-in package installs and loads | works: 2026-12-23, command line and window probe [1] | built, never run on an Intel Mac [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | missing: a package is stored and its program code is not loaded, by design [7] | built, never run [6] [7] |
+| Described panels with keyboard and pointer | works: 2026-12-23, window probe [8] | built, never run [2] | built, never run on an x64 PC [3] | works: 2026-12-23, automated test, real input in a VM [4] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, automated test, real input [9] | built, never run [6] |
+| An add-on compiled into the app (iOS) | missing: no desktop package registers one [10] | missing [10] | missing [10] | missing [10] | missing on this branch; works on branch `mac-port-ios`: 2026-12-23, automated test, real input [9] | missing on this branch; built, never run on branch `mac-port-ios` [9] |
 | The decompiler library | built, never run by the app: on 2026-12-23 the library alone answered a version call from a test loader outside the app [11] | built, never run on an Intel Mac [11] | missing: no Windows build of the library was made [12] | missing: no Windows build of the library was made [12] | missing: the iOS project links none [13] | missing: the iOS project links none [13] |
-| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, agent, real input in a VM, for the zip of the build before: unpacked, it started; the smaller zip that is built now was never started on Windows. A `.zip`, our program not signed [4] [15] | works: 2026-12-22, the port log does not say how it was seen: an `.app` with an ad-hoc signature that opened in a simulator; a build of branch `mac-port-ios` was installed and started there on 2026-12-23, agent [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
+| The package, its signature and how it is installed | works: 2026-12-23, command line: a `.dmg` with the app, ad-hoc signature; the app copied out of it starts [14] | built, never run on an Intel Mac: a `.dmg` with the app, ad-hoc signature [14] | built, never run on an x64 PC: a `.zip`, our program not signed [15] | works: 2026-12-23, automated test, real input in a VM, for the zip of the build before: unpacked, it started; the smaller zip that is built now was never started on Windows. A `.zip`, our program not signed [4] [15] | works: 2026-12-22, the port log does not say how it was seen: an `.app` with an ad-hoc signature that opened in a simulator; a build of branch `mac-port-ios` was installed and started there on 2026-12-23, agent [16] | missing: the `.app` is not signed and no device installs it; no certificate and no profile exist [17] |
 
 ## Notes
 
@@ -48,13 +48,13 @@ The numbers in brackets point to the notes below the table, which say what exact
    only: `--version`, `--plugins-report` and `--add-plugin` answered and the process stayed up for 20 seconds.
    Nobody looked at its window.
 3. Windows x64: cross-built on a Mac; it never ran on an x64 PC. Under the x64 emulation of a Windows 11 ARM64
-   virtual machine, 2026-12-23, agent, real input: the command-line answers were word for word those of the arm64
+   virtual machine, 2026-12-23, automated test, real input: the command-line answers were word for word those of the arm64
    package, the main window and the Plug-ins page drew, the described-panel example installed and loaded, and a
    value typed into an entry arrived when a button was pressed straight after (three times). The other kinds of
    the example were not tried there. As in note 4, the zip that ran was the build before the debug symbol files
    were left out; the zip as it is built now was not started on Windows. Emulation proves nothing about behaviour
    or speed on a real x64 PC.
-4. Windows arm64, 2026-12-23, natively in a Windows 11 ARM64 virtual machine, agent, real input: `--version`,
+4. Windows arm64, 2026-12-23, natively in a Windows 11 ARM64 virtual machine, automated test, real input: `--version`,
    `--plugins-report` and `--add-plugin` answered; the main window and the Plug-ins page drew; every kind the
    described-panel example shows was used with real mouse and keyboard events, including the file dialog and
    typing into an entry and pressing a button straight after (five times). The zip that ran was the build before
@@ -83,7 +83,7 @@ The numbers in brackets point to the notes below the table, which say what exact
    itself.
 9. Branch `mac-port-ios` is not merged into this branch. There an entry point lets an app register an add-on
    whose code is compiled into it, the proof checks it (237 of 237 checks there, 236 of 236 here), and the
-   simulator build compiles the described-panel example in. In the simulator, 2026-12-23, agent, real input: the
+   simulator build compiles the described-panel example in. In the simulator, 2026-12-23, automated test, real input: the
    Plug-ins page listed the example as built into the app, both panels opened, and every kind that could be reached
    was used with taps and the software keyboard, including typing and pressing a button straight after. Open for
    a decision there: autocorrection in entries, the keyboard's Done bar taking taps, a tall entry ending under
