@@ -50,8 +50,8 @@ and prints its version, size and sha256. The version is read from the build.
 | `tools/release.sh ios` | `ios`, after `src/iOS/obj` is removed; the app is zipped as it is | `is2l-dev-kit-<version>-ios-arm64-unsigned.zip` |
 | `tools/release.sh all` | the proof once, then every platform above in this order | all five |
 
-The macOS and iOS packages are made on a Mac; the Windows zips on any system with `python3`.
-`IS2L_RELEASE_NEED_DECOMPILER=1` makes a Windows package without the decompiler library a failure. The script signs
+The macOS and iOS packages are made on a Mac. The Windows zips need only the .NET SDK and `python3`; they were built
+on a Mac and on no other system. `IS2L_RELEASE_NEED_DECOMPILER=1` makes a Windows package without the decompiler library a failure. The script signs
 nothing itself; `docs/SIGNING.md` says what a release signature needs. A run that stops, at a failing step or check or
 by a signal, renames the package it had written by then to `<name>.rejected`. With `all`, the first platform that
 fails ends the run: the lines of the platforms that passed before it stay in the output, and the closing `result`
