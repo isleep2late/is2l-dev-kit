@@ -42,7 +42,7 @@ public sealed class PluginHostServices
 	public string Rid { get; init; } = Isleep2late.Files.Services.Platform.HostPlatform.Rid;
 }
 
-public sealed class PluginLoader
+public sealed partial class PluginLoader
 {
 	private readonly PluginRegistry registry;
 	private readonly PluginHostServices host;
@@ -133,6 +133,7 @@ public sealed class PluginLoader
 			if (guarded)
 				Guard(marker!, null);
 		}
+		LoadCompiledIn(marker);
 	}
 
 	public const string LoadingFile = "loading";
@@ -187,6 +188,8 @@ public sealed class PluginLoader
 	private void LoadOne(InstalledPlugin plugin)
 	{
 		var m = plugin.Manifest;
+		if (PluginCompiledIn.Stands(m.Id))
+			return;
 		if (registry.Head == PluginApi.HeadIos)
 		{
 			AddLog($"{m.Name} {m.Version}: it carries program code, which this app does not run on iPhone and iPad, so it was not loaded");
