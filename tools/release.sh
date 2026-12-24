@@ -31,9 +31,10 @@ size and sha256. The version is read from the build; this script holds none.
 Needs: the .NET SDK that global.json names and python3 for every platform; a Mac with the Xcode command-line
 tools for macos-* (a C++17 compiler and zlib build the decompiler library); for ios a Mac, the .NET maui
 workload and the Xcode version the .NET iOS pack names (set DEVELOPER_DIR to <Xcode app>/Contents/Developer
-when that is not the selected Xcode). The Windows packages are built on any system; they hold the decompiler
-library only when native/sleigh/out/windows-<x64|arm64>/is2l_sleigh.dll was built before, and the result says
-whether it is in the zip. IS2L_RELEASE_NEED_DECOMPILER=1 makes a Windows package without it a failure.
+when that is not the selected Xcode). For the Windows packages this script asks for no Mac; they were built on
+a Mac, and this text knows of no build of them on another system. They hold the decompiler library only when
+native/sleigh/out/windows-<x64|arm64>/is2l_sleigh.dll was built before, and the result says whether it is in
+the zip. IS2L_RELEASE_NEED_DECOMPILER=1 makes a Windows package without it a failure.
 
 A run that stops, at a failing step or check or because it was ended by a signal (Ctrl-C, kill, a closed
 terminal), renames the package it had written by then to <name>.rejected. A signal is acted on when the step
