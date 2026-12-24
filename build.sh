@@ -182,9 +182,13 @@ case "$cmd" in
 		name="is2l-dev-kit-$version-$rid"
 		mkdir -p "$ROOT/artifacts/platforms"
 		rm -f "$ROOT/artifacts/platforms/$name.zip"
-		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" <<'PY'
+		for f in LICENSE THIRD_PARTY_NOTICES.md; do
+			[ -f "$ROOT/$f" ] || { echo "win-zip: no $ROOT/$f; the zip carries the licence and the third-party notices" >&2; exit 1; }
+		done
+		python3 - "$src" "$ROOT/artifacts/platforms/$name.zip" "$name" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" <<'PY'
 import os, sys, zipfile
 src, out, name = sys.argv[1:4]
+notices = sys.argv[4:]
 symbols = 0
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for folder, dirs, files in os.walk(src):
@@ -195,7 +199,10 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
                 continue
             full = os.path.join(folder, f)
             z.write(full, name + "/" + os.path.relpath(full, src).replace(os.sep, "/"))
-print(f"win-zip: {out} ({os.path.getsize(out)} bytes, unsigned, not run by this command; {symbols} debug symbol file(s) (*.pdb) left out)")
+    for full in notices:
+        if not os.path.exists(os.path.join(src, os.path.basename(full))):
+            z.write(full, name + "/" + os.path.basename(full))
+print(f"win-zip: {out} ({os.path.getsize(out)} bytes, unsigned, not run by this command; {symbols} debug symbol file(s) (*.pdb) left out; LICENSE and THIRD_PARTY_NOTICES.md beside the program)")
 PY
 		;;
 	mac-app)
