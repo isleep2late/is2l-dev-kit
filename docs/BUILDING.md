@@ -58,7 +58,9 @@ fails ends the run: the lines of the platforms that passed before it stay in the
 lines are not printed.
 
 On 2026-12-24 each of the five platforms was built with its own command on an Apple Silicon Mac and ended with exit
-code 0; `all` was not run as one command. What was seen of the packages is in `docs/PLATFORM-STATUS.md`.
+code 0. The same day `tools/release.sh all` built the five packages there in one run and ended with exit code 0. It
+ran in a checkout in which earlier builds had left their object folders, and the script removes only the iOS one, so
+it was not a build from a fresh clone. What was seen of the packages is in `docs/PLATFORM-STATUS.md`.
 
 ## Linux
 
