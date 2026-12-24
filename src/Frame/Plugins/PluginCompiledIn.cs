@@ -16,6 +16,7 @@ public static class PluginCompiledIn
 	public const string Source = "built into this app";
 	public const string FolderName = "compiled-in";
 	public const string CodeNote = "Built into this app: its program code is part of the app.";
+	public const string TurnedOff = " Turned off: it stopped the app while it loaded last time. Switch it on here to try again.";
 
 	private static readonly object gate = new();
 	private static readonly List<CompiledInAddon> addons = [];
@@ -102,7 +103,7 @@ public sealed partial class PluginRegistry
 			}
 			rows.RemoveAll(r => r.Builtin is null && string.Equals(r.Id, addon.Id, StringComparison.OrdinalIgnoreCase));
 			var note = package is null ? PluginCompiledIn.CodeNote : $"{PluginCompiledIn.CodeNote} Its manifest and data come from the package {package.Manifest.Version} in the plug-in folder. {package.Signature.Text}";
-			var summary = $"{package?.Manifest.Summary ?? addon.Summary} {note}{(state.Disabled.Contains(addon.Id) ? TurnedOff : "")}".Trim();
+			var summary = $"{package?.Manifest.Summary ?? addon.Summary} {note}{(state.Disabled.Contains(addon.Id) ? PluginCompiledIn.TurnedOff : "")}".Trim();
 			rows.Add(new PluginRow(addon.Id, package?.Manifest.Name ?? addon.Name.Trim(), PluginKind.Panel, PluginSeeds.Group, addon.Version, PluginCompiledIn.Source, false,
 				!state.Hidden.Contains(addon.Id), !state.Disabled.Contains(addon.Id), summary, null, package));
 		}
