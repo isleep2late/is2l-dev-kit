@@ -233,6 +233,8 @@ ios() {
 	[ "$(uname -s)" = Darwin ] || die "ios: the iOS app is built on a Mac with Xcode; this is $(uname -s)"
 	zip="$ROOT/artifacts/platforms/is2l-dev-kit-$VERSION-ios-arm64-unsigned.zip"
 	rm -f "$zip"
+	rm -rf "$ROOT/src/iOS/obj"
+	say "ios: src/iOS/obj removed first: an app built over the object folder of an earlier build held one file less than one built from a clean checkout"
 	t0=$(date +%s)
 	run "ios" "$ROOT/build.sh" ios
 	app="$ROOT/artifacts/ios/Is2l.DevKit.app"
