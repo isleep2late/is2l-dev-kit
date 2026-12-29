@@ -1428,8 +1428,8 @@ public static class Program
 		}
 
 		static bool Described(PluginLoader loader, string name) =>
-			loader.Panels.Count == 2 && loader.Panels.All(p => p.PluginId == Id && p.PluginName == name)
-			&& loader.Panels[0].Spec.Id == "described" && loader.Panels[1].Spec.Id == "described.kinds" && loader.Panels[0].Spec.Create() is Is2l.Host.IPanelProvider;
+			loader.Panels.Count == 3 && loader.Panels.All(p => p.PluginId == Id && p.PluginName == name)
+			&& loader.Panels[0].Spec.Id == "described" && loader.Panels[1].Spec.Id == "described.kinds" && loader.Panels[2].Spec.Id == "described.wider" && loader.Panels[0].Spec.Create() is Is2l.Host.IPanelProvider;
 
 		bool Bound()
 		{
@@ -1462,7 +1462,7 @@ public static class Program
 			var listed = Described(alone.Loader, "Described panel (built in)")
 				&& alone.Loader.Log.Contains($"Described panel (built in) 1.1.0: {PluginCompiledIn.Source}")
 				&& alone.Rows is [{ Name: "Described panel (built in)", Version: "1.1.0", Source: PluginCompiledIn.Source, Shown: true, Enabled: true, Installed: null, Builtin: null }]
-				&& FramePanelRows.Rows(alone.Registry, alone.Loader.Panels).Count(r => r.PluginId == Id && r.Shown) == 2;
+				&& FramePanelRows.Rows(alone.Registry, alone.Loader.Panels).Count(r => r.PluginId == Id && r.Shown) == 3;
 			var owned = slot.Fillers is [(Id, "1.1.0", true, null)] && slot.Current?.Invoke("x") == "built in:x";
 			alone.Registry.SetShown(Id, false);
 			var hidden = Start("alone", null);
@@ -1470,7 +1470,7 @@ public static class Program
 			var started = Start("guarded", null);
 			File.WriteAllText(Path.Combine(started.Registry.Store.Root, PluginLoader.LoadingFile), Id);
 			var stopped = Start("guarded", null);
-			var guarded = started.Loader.Panels.Count == 2 && stopped.Loader.Panels.Count == 0 && !File.Exists(Path.Combine(stopped.Registry.Store.Root, PluginLoader.LoadingFile))
+			var guarded = started.Loader.Panels.Count == 3 && stopped.Loader.Panels.Count == 0 && !File.Exists(Path.Combine(stopped.Registry.Store.Root, PluginLoader.LoadingFile))
 				&& stopped.Rows is [{ Shown: true, Enabled: false, Source: PluginCompiledIn.Source }]
 				&& stopped.Rows[0].Summary.EndsWith(PluginCompiledIn.TurnedOff.Trim(), StringComparison.Ordinal)
 				&& !stopped.Rows[0].Summary.Contains("remove it", StringComparison.Ordinal);
@@ -1494,7 +1494,7 @@ public static class Program
 				&& !off.Loader.Log.Any(l => l.Contains(PluginCompiledIn.Source, StringComparison.Ordinal))
 				&& off.Registry.Rows().Count(r => r is { Id: Row, Shown: false, Source: PluginCompiledIn.Source }) == 1;
 			Check(untouched && notHere && twice && listed && owned && switchedOff && guarded && bound && !planted && boundElsewhere && replaced && replacedOff,
-				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its two described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a start that ended while it registered turns it off at the next start and its row says so without offering to remove it, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, also when its manifest names only the desktop and Android heads, and one that replaces a built-in row takes that row and stays off while that row is hidden; before the head registers it the package is refused or not for this device as before (untouched {untouched}, not here {notHere}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, guarded {guarded}, bound {bound}, bound elsewhere {boundElsewhere}, replaced {replaced}, replaced and hidden {replacedOff}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
+				$"I3 on iOS an add-on that the head registers as built into the app is listed with its version and \"{PluginCompiledIn.Source}\", its three described panels are added like a loaded plug-in's, its slot answer has the add-on as owner, hiding it keeps it from starting, a start that ended while it registered turns it off at the next start and its row says so without offering to remove it, a seeded package of the same id is bound to it for its manifest and data instead of being refused for carrying program code, also when its manifest names only the desktop and Android heads, and one that replaces a built-in row takes that row and stays off while that row is hidden; before the head registers it the package is refused or not for this device as before (untouched {untouched}, not here {notHere}, twice {twice}, listed {listed}, owned {owned}, switched off {switchedOff}, guarded {guarded}, bound {bound}, bound elsewhere {boundElsewhere}, replaced {replaced}, replaced and hidden {replacedOff}) (plant: the package is not bound, the old refusal, and the check fails: {!planted})");
 		}
 		finally
 		{
