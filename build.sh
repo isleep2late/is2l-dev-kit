@@ -70,6 +70,7 @@ pack_example() {
 	rm -rf "$described"
 	mkdir -p "$described"
 	cp "$ROOT/plugins/examples/described-panel/bin/Release/net10.0/DescribedPanel.dll" "$ROOT/plugins/examples/described-panel/plugin.json" "$described/"
+	cp -r "$ROOT/plugins/examples/described-panel/pictures" "$described/"
 	python3 "$ROOT/tools/plugins/pack.py" "$described" "$ROOT/artifacts/plugins/"
 }
 

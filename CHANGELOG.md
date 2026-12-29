@@ -6,6 +6,25 @@ do not change with the kit's version.
 
 ## Unreleased
 
+- Described panels, `panel/1.2`, offered next to `panel/1` and `panel/1.1`. `docs/WRITING-A-PLUGIN.md` lists what it
+  adds. A panel can ask a question with several answers, where closing the question is an answer of its own, show a
+  message, copy text, save a file, open a web address and show a folder. On Android, picking files for a panel holds to
+  the patterns asked for and gives one file when one was asked for; before, the patterns were ignored. On the desktop,
+  Escape closes a panel's question like its close button does. A panel can show another of its surfaces in a window of
+  its own, or a page on the phone, give it an argument and get a result back; the opened screen is asked before the user
+  closes it. A screen is told when it comes on screen and when it leaves; on a phone that is also when another page
+  covers it or the app is no longer in front. A new kind, `Picture`, shows a picture that
+  the app supplies for a key, at once or later; here the key is a picture file of the add-on's own package. A new
+  kind, `Secret`, is a box for a password or a key: the app keeps what is typed, and the add-on learns only whether it
+  is set; a screen reader is given the name of the box and not what is typed. A card can have a tone, a button and a row can be drawn as chosen, a button can carry a second line, and every
+  act says when the user did it. On Android a progress bar without a known end keeps moving; before, it stood empty.
+  A new kind, `Hold`, is a button that tells when it is pressed and when it is let go; the let-go is always told, also
+  when the press is taken away, the button goes away or the screen is hidden or closed. A picked file gives its path
+  when it has one, a stream that can seek, and a way to write back that is all or nothing; on the desktop, saving a file
+  is all or nothing too. A new kind, `Native`, is a place where the app puts a control of its own; this app has one, a
+  slider, so that the kind can be tried. A picture that was not there when the page was drawn is looked for again at
+  each redraw. The example `plugins/examples/described-panel`, now 1.2.0, has a third panel that shows all of it, and
+  its package carries two pictures.
 - Described panels, `panel/1.1`, offered next to `panel/1`: entries for numbers, hex and addresses, several lines and
   changes told while typing; pickers that can be searched or filled when they open; lists, tables and panes; monospaced
   and larger text, least widths, landmarks and scrolling to a node. `docs/WRITING-A-PLUGIN.md` lists them. Panels
@@ -17,6 +36,8 @@ do not change with the kit's version.
   can be selected.
 - Described panels: a tree that holds itself or is more than 32 levels deep is refused with one line, as one that uses
   an id twice is.
+- Described panels on Android: when the page of a panel is closed, the panel's screen is disposed; before, it lived on
+  until the app ended.
 
 ## 0.0.5-beta (2026-12-17)
 

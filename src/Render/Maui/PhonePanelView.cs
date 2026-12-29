@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.IO;
 using System.Linq;
 using Is2l.Host;
 using Isleep2late.Files.Services.Plugins;
@@ -17,14 +18,21 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 	{
 		drawer = new PhonePanelDrawer(this);
 		Surface = new PanelSurface(slot, surface, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public PhonePanelView(IPanelProvider only, PanelHead head)
 	{
 		drawer = new PhonePanelDrawer(this);
 		Surface = PanelSurface.Of(only, head, drawer.Draw);
-		Start();
+		Start(head);
+	}
+
+	public PhonePanelView(PanelOpening opening, PanelHead head)
+	{
+		drawer = new PhonePanelDrawer(this);
+		Surface = PanelSurface.Of(opening, head, drawer.Draw);
+		Start(head);
 	}
 
 	public PanelSurface Surface { get; }
@@ -37,12 +45,21 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 
 	private const int AfterUp = 60;
 
-	private void Start()
+	private IPanelPictures? pictures;
+
+	private void OnArrived(string key) => Dispatcher.Dispatch(() => drawer.Arrived(key));
+
+	private void Start(PanelHead head)
 	{
 		Spacing = 6;
 		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
+		drawer.Pictures = pictures = head.Pictures;
+		drawer.Secrets = head.Secrets;
+		drawer.Natives = head.Natives;
+		if (pictures is not null)
+			pictures.Arrived += OnArrived;
 		drawer.Down = () =>
 		{
 			var hold = Surface.Hold();
@@ -53,10 +70,88 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 			var hold = Surface.Held;
 			Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(AfterUp), () => Surface.Release(hold));
 		};
-		Loaded += (_, _) => Surface.Visible = true;
-		Unloaded += (_, _) => Surface.Visible = false;
+		Loaded += (_, _) => Attached(true);
+		Unloaded += (_, _) => Attached(false);
 		Surface.Reveal = Reveal;
+		Surface.OnScreen = false;
 		Surface.DrawNow();
+	}
+
+	private Page? under;
+	private Window? within;
+	private bool attached;
+	private bool covered;
+	private bool away;
+	private bool? seen;
+
+	private void Attached(bool now)
+	{
+		if (under is not null)
+		{
+			under.Appearing -= Uncovered;
+			under.Disappearing -= Covered;
+		}
+		if (within is not null)
+		{
+			within.Stopped -= Left;
+			within.Resumed -= Back;
+			within.Activated -= Back;
+		}
+		under = null;
+		within = null;
+		attached = now;
+		covered = away = false;
+		if (now)
+		{
+			for (var at = Parent; at is not null && under is null; at = at.Parent)
+				under = at as Page;
+			within = Window;
+			if (under is not null)
+			{
+				under.Appearing += Uncovered;
+				under.Disappearing += Covered;
+			}
+			if (within is not null)
+			{
+				within.Stopped += Left;
+				within.Resumed += Back;
+				within.Activated += Back;
+			}
+		}
+		Settle();
+	}
+
+	private void Covered(object? sender, EventArgs e)
+	{
+		covered = true;
+		Settle();
+	}
+
+	private void Uncovered(object? sender, EventArgs e)
+	{
+		covered = false;
+		Settle();
+	}
+
+	private void Left(object? sender, EventArgs e)
+	{
+		away = true;
+		Settle();
+	}
+
+	private void Back(object? sender, EventArgs e)
+	{
+		away = false;
+		Settle();
+	}
+
+	private void Settle()
+	{
+		var now = attached && !covered && !away;
+		if (seen == now)
+			return;
+		seen = now;
+		Surface.Visible = now;
 	}
 
 	public void Reveal(string id) => Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(80), () =>
@@ -72,9 +167,89 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 			}
 	});
 
-	public void Dispose() => Surface.Dispose();
+	public void Dispose()
+	{
+		if (pictures is not null)
+			pictures.Arrived -= OnArrived;
+		Surface.Dispose();
+	}
 
 	public static void Post(Action work) => MainThread.BeginInvokeOnMainThread(work);
+
+	private sealed class OpenedPage : ContentPage
+	{
+		public Action? Back;
+
+		protected override bool OnBackButtonPressed()
+		{
+			if (Back is null)
+				return base.OnBackButtonPressed();
+			Back();
+			return true;
+		}
+	}
+
+	public static Task<string?> OpenPage(PanelOpening opening, PanelHead head) => MainThread.InvokeOnMainThreadAsync(async () =>
+	{
+		if (Application.Current?.Windows.FirstOrDefault()?.Page is not { } root)
+			return null;
+		var navigation = root.Navigation;
+		var view = new PhonePanelView(opening, head) { Padding = 16 };
+		if (view.Surface.Provider is null && view.Surface.Last.Count == 0)
+		{
+			view.Surface.Log("the add-on has nothing to show there, so no page was opened");
+			view.Dispose();
+			return null;
+		}
+		var page = new OpenedPage { Title = opening.Title, BackgroundColor = Ui.Bg, Content = new ScrollView { Content = view } };
+		var gone = false;
+		var asking = false;
+		async Task Leave()
+		{
+			if (gone)
+				return;
+			gone = true;
+			try
+			{
+				if (navigation.NavigationStack.Count > 0 && ReferenceEquals(navigation.NavigationStack[^1], page))
+					await navigation.PopAsync();
+				else if (navigation.NavigationStack.Contains(page))
+					navigation.RemovePage(page);
+			}
+			catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+			{
+			}
+			view.Dispose();
+		}
+		async void Asked()
+		{
+			if (asking || gone)
+				return;
+			asking = true;
+			try
+			{
+				if (await view.Surface.MayCloseAsync())
+					await Leave();
+			}
+			finally
+			{
+				asking = false;
+			}
+		}
+		page.Back = Asked;
+		Shell.SetBackButtonBehavior(page, new BackButtonBehavior { Command = new Command(Asked) });
+		view.Surface.Shut = () => _ = Leave();
+		using var ended = opening.Ending.Register(() => MainThread.BeginInvokeOnMainThread(() => _ = Leave()));
+		page.Disappearing += (_, _) => page.Dispatcher.Dispatch(() =>
+		{
+			if (gone || navigation.NavigationStack.Contains(page))
+				return;
+			gone = true;
+			view.Dispose();
+		});
+		await navigation.PushAsync(page);
+		return await view.Surface.Result;
+	});
 }
 
 public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
@@ -272,6 +447,220 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			Said(act());
 			NextAction();
 		};
+	}
+
+	private sealed class ProgressLine : Grid
+	{
+		private readonly ProgressBar bar = new() { ProgressColor = Ui.Accent };
+		private readonly BoxView runner = new() { Color = Ui.Accent, HeightRequest = 4, CornerRadius = 2, HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Center, IsVisible = false };
+		private bool running;
+
+		public ProgressLine()
+		{
+			IsClippedToBounds = true;
+			Add(bar);
+			Add(runner);
+			Loaded += (_, _) => Run();
+			Unloaded += (_, _) => this.AbortAnimation("run");
+			SizeChanged += (_, _) => Run();
+		}
+
+		public void Show(double? part)
+		{
+			bar.Progress = Math.Clamp(part ?? 0, 0, 1);
+			if (running == part is null)
+				return;
+			running = part is null;
+			runner.IsVisible = running;
+			Run();
+		}
+
+		private void Run()
+		{
+			this.AbortAnimation("run");
+			if (!running || Width <= 0 || !IsLoaded)
+				return;
+			var wide = Math.Max(24, Width * 0.3);
+			runner.WidthRequest = wide;
+			new Animation(at => runner.TranslationX = at, -wide, Width).Commit(this, "run", 16, 1400, Easing.SinInOut, null, () => running && IsLoaded);
+		}
+	}
+
+	private static void Kept(Button button)
+	{
+#if ANDROID
+		if (button.Handler?.PlatformView is Android.Views.View { Parent: { } around })
+			around.RequestDisallowInterceptTouchEvent(true);
+#endif
+	}
+
+	private static readonly BindableProperty UnderProperty = BindableProperty.CreateAttached("Under", typeof(string), typeof(PhonePanelDrawer), null);
+
+	private static void Titled(Button button)
+	{
+#if ANDROID
+		if (button.GetValue(UnderProperty) is not string under || button.Handler?.PlatformView is not Android.Widget.TextView words || button.Text is not { } all || all.Length <= under.Length)
+			return;
+		var both = new Android.Text.SpannableString(all);
+		var from = all.Length - under.Length;
+		both.SetSpan(new Android.Text.Style.RelativeSizeSpan(0.82f), from, all.Length, Android.Text.SpanTypes.ExclusiveExclusive);
+		var ink = new Android.Graphics.Color(words.CurrentTextColor);
+		both.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.Argb(184, ink.R, ink.G, ink.B)), from, all.Length, Android.Text.SpanTypes.ExclusiveExclusive);
+		words.SetText(both, Android.Widget.TextView.BufferType.Spannable);
+#endif
+	}
+
+	private sealed class NativeBox : ContentView
+	{
+		public readonly Label Words = new() { LineBreakMode = LineBreakMode.WordWrap };
+		public bool Own;
+	}
+
+	private sealed class SecretLine : Grid
+	{
+		public readonly Entry Box = new() { IsPassword = true, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false, TextColor = Ui.Text, BackgroundColor = Ui.Surface, PlaceholderColor = Ui.Muted };
+		public readonly Button Forget = Ui.Action("Clear");
+
+		public SecretLine()
+		{
+			ColumnSpacing = 6;
+			ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)];
+			this.Add(Box, 0);
+			this.Add(Forget, 1);
+		}
+	}
+
+	private sealed class PictureBox : Layout, Microsoft.Maui.Layouts.ILayoutManager
+	{
+		private const int Longest = 2048;
+
+		private readonly Image shown = new() { Aspect = Aspect.AspectFit };
+		private readonly Label alt = new() { TextColor = Ui.Muted, FontSize = 12, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap, Margin = new Thickness(4) };
+		private (int Width, int Height)? natural;
+		private (double Width, double Height) wanted;
+		private bool sharp;
+#if ANDROID
+		private Android.Graphics.Bitmap? dots;
+#endif
+
+		public PictureBox()
+		{
+			HorizontalOptions = LayoutOptions.Start;
+			VerticalOptions = LayoutOptions.Center;
+			Add(shown);
+			Add(alt);
+#if ANDROID
+			shown.HandlerChanged += (_, _) => Paint();
+#endif
+		}
+
+		protected override Microsoft.Maui.Layouts.ILayoutManager CreateLayoutManager() => this;
+
+		Size Microsoft.Maui.Layouts.ILayoutManager.Measure(double widthConstraint, double heightConstraint)
+		{
+			Size? place = null;
+			if (wanted is { Width: > 0, Height: > 0 })
+			{
+				var scale = widthConstraint > 0 && widthConstraint < wanted.Width ? widthConstraint / wanted.Width : 1;
+				place = new Size(wanted.Width * scale, wanted.Height * scale);
+			}
+			var (wide, high) = (0d, 0d);
+			foreach (var child in this)
+			{
+				if (child.Visibility == Visibility.Collapsed)
+					continue;
+				var asked = place is { } room ? child.Measure(room.Width, room.Height) : child.Measure(widthConstraint, heightConstraint);
+				(wide, high) = (Math.Max(wide, asked.Width), Math.Max(high, asked.Height));
+			}
+			return place ?? new Size(wide, high);
+		}
+
+		Size Microsoft.Maui.Layouts.ILayoutManager.ArrangeChildren(Rect bounds)
+		{
+			foreach (var child in this)
+				if (child.Visibility != Visibility.Collapsed)
+					child.Arrange(bounds);
+			return bounds.Size;
+		}
+
+#if ANDROID
+		private static Android.Graphics.Bitmap? Read(byte[] pixels, (int Width, int Height) size)
+		{
+			var sample = 1;
+			while (Math.Max(size.Width, size.Height) / sample > Longest)
+				sample *= 2;
+			try
+			{
+				return Android.Graphics.BitmapFactory.DecodeByteArray(pixels, 0, pixels.Length, new Android.Graphics.BitmapFactory.Options { InScaled = false, InSampleSize = sample });
+			}
+			catch (Exception ex) when (ex is Java.Lang.Throwable or ArgumentException)
+			{
+				return null;
+			}
+		}
+
+		private void Paint()
+		{
+			if (shown.Handler?.PlatformView is not Android.Widget.ImageView place)
+				return;
+			if (dots is null)
+			{
+				place.SetImageDrawable(null);
+				return;
+			}
+			var drawn = new Android.Graphics.Drawables.BitmapDrawable(place.Resources, dots);
+			drawn.SetFilterBitmap(!sharp);
+			drawn.SetAntiAlias(!sharp);
+			place.SetImageDrawable(drawn);
+		}
+#endif
+
+		private void Sharpen()
+		{
+#if ANDROID
+			if (shown.Handler?.PlatformView is Android.Widget.ImageView { Drawable: Android.Graphics.Drawables.BitmapDrawable drawn })
+			{
+				drawn.SetFilterBitmap(!sharp);
+				drawn.SetAntiAlias(!sharp);
+			}
+#endif
+		}
+
+		public bool Take(byte[]? pixels)
+		{
+			natural = pixels is null ? null : PanelPictures.Size(pixels);
+#if ANDROID
+			var before = dots;
+			dots = natural is { } size ? Read(pixels!, size) : null;
+			if (dots is null)
+				natural = null;
+			Paint();
+			before?.Dispose();
+#else
+			shown.Source = natural is null ? null : ImageSource.FromStream(() => new MemoryStream(pixels!));
+#endif
+			return pixels is null || natural is not null;
+		}
+
+		public void Lay(PanelNode node)
+		{
+			var next = PanelLook.Picture(node, natural?.Width ?? 0, natural?.Height ?? 0);
+			var hard = natural is { } size && PanelLook.Sharp(next.Width, size.Width);
+			if (hard != sharp)
+			{
+				sharp = hard;
+				Sharpen();
+			}
+			alt.Text = node.Text;
+			alt.IsVisible = natural is null && node.Text.Length > 0;
+			shown.IsVisible = natural is not null;
+			BackgroundColor = natural is null && next is { Width: > 0, Height: > 0 } ? Ui.Surface : null;
+			SemanticProperties.SetDescription(this, node.Text.Length > 0 ? node.Text : null);
+			if (next == wanted)
+				return;
+			wanted = next;
+			InvalidateMeasure();
+		}
 	}
 
 	private sealed class PanesBox : Grid
@@ -632,6 +1021,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			{
 				var button = Ui.Action(node.Text);
 				Pressable(button, () => new PanelAct(id, PanelActKind.Press));
+				button.HandlerChanged += (_, _) => Titled(button);
 				return button;
 			}
 			case PanelNodeKind.Picker:
@@ -695,7 +1085,59 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case PanelNodeKind.List or PanelNodeKind.Table:
 				return new RowsBox((index, row) => Tapped(new PanelAct(id, PanelActKind.Choose) { Index = index, Text = row.Id }, WholeTap));
 			case PanelNodeKind.Progress:
-				return new ProgressBar { ProgressColor = Ui.Accent };
+				return new ProgressLine();
+			case PanelNodeKind.Picture:
+				return new PictureBox();
+			case PanelNodeKind.Native:
+				return new NativeBox();
+			case PanelNodeKind.Hold:
+			{
+				var button = Ui.Action(node.Text);
+				button.Pressed += (_, _) =>
+				{
+					if (Setting)
+						return;
+					Begin(TouchDown);
+					if (Pressed(id))
+						Kept(button);
+					NextAction();
+				};
+				button.Released += (_, _) => Released(id);
+				button.Unloaded += (_, _) => Released(id);
+				button.PropertyChanged += (_, e) =>
+				{
+					if (e.PropertyName == VisualElement.IsEnabledProperty.PropertyName && !button.IsEnabled)
+						Released(id);
+				};
+				button.HandlerChanged += (_, _) => Titled(button);
+				return button;
+			}
+			case PanelNodeKind.Secret:
+			{
+				var secret = new SecretLine();
+				secret.Box.Completed += (_, _) =>
+				{
+					NextAction();
+					Keep(id);
+					NextAction();
+				};
+				secret.Box.Focused += (_, _) => writing = secret.Box;
+				secret.Box.Unfocused += (_, _) =>
+				{
+					if (writing == secret.Box)
+						writing = null;
+					Keep(id);
+				};
+				secret.Forget.Clicked += (_, _) =>
+				{
+					if (Setting)
+						return;
+					Begin(WholeTap);
+					Clear(id);
+					NextAction();
+				};
+				return secret;
+			}
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
@@ -736,7 +1178,11 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 	private static void Paint(Button button, PanelNode node, string text)
 	{
 		var small = node.Size is PanelTextSize.Tiny or PanelTextSize.Small;
-		button.Text = text;
+		var under = PanelLook.Under(node);
+		button.SetValue(UnderProperty, under);
+		button.Text = under is null ? text : text + "\n" + under;
+		button.BorderColor = node.Chosen ? Ui.Accent : Colors.Transparent;
+		button.BorderWidth = node.Chosen ? 2 : 0;
 		button.FontSize = small ? 12 : 14;
 		button.FontFamily = Face(node);
 		button.LineBreakMode = LineBreakMode.WordWrap;
@@ -744,6 +1190,7 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		button.MinimumHeightRequest = small ? 34 : 44;
 		button.Padding = new Thickness(small ? 10 : 14, small ? 4 : 8);
 		Ui.Enable(button, node.Enabled, Fill(node.Role));
+		Titled(button);
 	}
 
 	protected override void Set(View view, PanelNode node, PanelNode? was)
@@ -797,13 +1244,79 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			case RowsBox rows:
 				rows.Show(node, was);
 				break;
-			case ProgressBar bar:
-				bar.Progress = Math.Clamp(node.Part ?? 0, 0, 1);
+			case PictureBox:
+				SetPicture(view, node, was);
+				break;
+			case NativeBox place:
+				if (was is null)
+				{
+					var made = Native(view, node);
+					place.Own = made is View { Parent: null };
+					place.Content = place.Own ? (View) made! : place.Words;
+					if (made is not null && !place.Own)
+						Log?.Invoke($"this app's own control {node.Value} is not a view that can be put in the panel, or it is already in use");
+				}
+				if (!place.Own)
+					Write(place.Words, node);
+				place.WidthRequest = node.Width > 0 ? node.Width : -1;
+				place.HeightRequest = node.Height > 0 ? node.Height : -1;
+				break;
+			case SecretLine:
+				SetSecret(view, node, was);
+				break;
+			case ProgressLine line:
+				line.Show(node.Part);
 				break;
 			case Label label:
 				Write(label, node);
 				break;
+			case Border card when node.Kind == PanelNodeKind.Card:
+				(card.BackgroundColor, card.Stroke) = PanelLook.Tone(node.Tone) is var (fill, edge) ? (Color.FromArgb(fill), Color.FromArgb(edge)) : (Ui.Surface, Ui.Stroke);
+				break;
+			case Grid row when node.Kind == PanelNodeKind.Row:
+				row.BackgroundColor = node.Chosen ? Ui.SurfaceAlt : null;
+				break;
 		}
+	}
+
+	protected override void Unplaced(View view)
+	{
+		if (view is NativeBox { Own: true } place)
+			place.Content = null;
+	}
+
+	protected override void Secret(View view, PanelNode node, bool held)
+	{
+		if (view is not SecretLine secret)
+			return;
+		secret.Box.FontSize = Points(node.Size);
+		secret.Box.IsEnabled = node.Enabled && KeepsSecrets;
+		secret.Box.Placeholder = !KeepsSecrets ? "This app cannot keep it." : held ? "Set. Type here to replace it." : node.Hint ?? "Not set";
+		secret.Forget.IsVisible = held;
+		Ui.Enable(secret.Forget, node.Enabled, null);
+#if ANDROID
+		SemanticProperties.SetDescription(secret, node.Text.Length > 0 ? node.Text : null);
+#else
+		SemanticProperties.SetDescription(secret.Box, node.Text.Length > 0 ? node.Text : null);
+#endif
+	}
+
+	protected override string? Take(View view)
+	{
+		if (view is not SecretLine secret)
+			return null;
+		var text = secret.Box.Text;
+		secret.Box.Text = "";
+		return text;
+	}
+
+	protected override void Pictured(View view, PanelNode node, byte[]? pixels, bool fresh)
+	{
+		if (view is not PictureBox box)
+			return;
+		if (fresh && !box.Take(pixels))
+			Log?.Invoke($"the picture {node.Value} cannot be shown (the size cannot be read)");
+		box.Lay(node);
 	}
 
 	protected override void Fill(View view, PanelNode node)

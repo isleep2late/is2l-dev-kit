@@ -14,6 +14,10 @@ public static class HostPanels
 
 	public const string Later = "panel/1.1";
 
+	public const string Wider = "panel/1.2";
+
+	public const int Closed = -1;
+
 	public const string OwnSurface = "panel";
 
 	public static string SlotOf(string row) => "host.panel." + row;
@@ -41,6 +45,18 @@ public interface IPanelParts
 	void ScrollTo(string id)
 	{
 	}
+
+	string? Argument => null;
+
+	Task<string?> Open(string surface, string title, string? argument = null) => Task.FromResult<string?>(null);
+
+	void Close(string? result = null)
+	{
+	}
+
+	bool HasSecret(string name) => false;
+
+	bool HasNative(string name) => false;
 }
 
 public interface IPanelScreen : IDisposable
@@ -48,6 +64,12 @@ public interface IPanelScreen : IDisposable
 	IReadOnlyList<PanelNode> View();
 
 	Task ActAsync(PanelAct act, CancellationToken token);
+
+	Task<bool> MayClose(CancellationToken token) => Task.FromResult(true);
+
+	void Shown(bool shown)
+	{
+	}
 }
 
 public enum PanelActKind
@@ -58,6 +80,8 @@ public enum PanelActKind
 	Choose,
 	Edit,
 	Open,
+	Down,
+	Up,
 }
 
 public enum PanelInput
@@ -75,6 +99,8 @@ public sealed record PanelAct(string Id, PanelActKind Kind)
 	public string? Text { get; init; }
 
 	public int Index { get; init; } = -1;
+
+	public long At { get; init; }
 }
 
 public enum PanelNodeKind
@@ -95,6 +121,10 @@ public enum PanelNodeKind
 	List,
 	Table,
 	Panes,
+	Picture,
+	Secret,
+	Hold,
+	Native,
 }
 
 public enum PanelInk
@@ -121,6 +151,15 @@ public enum PanelRole
 	Plain,
 	Primary,
 	Positive,
+	Danger,
+}
+
+public enum PanelTone
+{
+	Plain,
+	Accent,
+	Good,
+	Warn,
 	Danger,
 }
 
@@ -205,6 +244,16 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 
 	public bool Follow { get; init; }
 
+	public double Width { get; init; }
+
+	public double Height { get; init; }
+
+	public PanelTone Tone { get; init; }
+
+	public bool Chosen { get; init; }
+
+	public string? Subtitle { get; init; }
+
 	public IReadOnlyList<PanelLine> Rows { get; init; } = [];
 
 	public IReadOnlyList<PanelColumn> Columns { get; init; } = [];
@@ -221,6 +270,26 @@ public interface IPanelFile
 	long? Length { get; }
 
 	Task<Stream> OpenAsync(CancellationToken token);
+
+	string? LocalPath => null;
+
+	bool CanWrite => false;
+
+	async Task<Stream> OpenSeekableAsync(CancellationToken token)
+	{
+		var stream = await OpenAsync(token);
+		if (stream.CanSeek)
+			return stream;
+		await using (stream)
+		{
+			var held = new MemoryStream();
+			await stream.CopyToAsync(held, token);
+			held.Position = 0;
+			return held;
+		}
+	}
+
+	Task<bool> WriteAsync(Func<Stream, CancellationToken, Task> write, CancellationToken token) => Task.FromResult(false);
 }
 
 public interface IPanelAsk
@@ -234,4 +303,20 @@ public interface IPanelAsk
 	Task<string?> PickFolder(string title);
 
 	void Status(string line);
+
+	Task<int> Choose(string title, string text, IReadOnlyList<string> options) => Task.FromResult(HostPanels.Closed);
+
+	Task Tell(string title, string text)
+	{
+		Status(text);
+		return Task.CompletedTask;
+	}
+
+	Task<bool> Copy(string text) => Task.FromResult(false);
+
+	Task<string?> SaveFile(string title, string name, Func<Stream, CancellationToken, Task> write) => Task.FromResult<string?>(null);
+
+	Task<bool> OpenLink(string address) => Task.FromResult(false);
+
+	Task<bool> OpenFolder(string path) => Task.FromResult(false);
 }
