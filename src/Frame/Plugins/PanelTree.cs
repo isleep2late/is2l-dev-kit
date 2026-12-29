@@ -69,6 +69,15 @@ public static class PanelTree
 			: string.IsNullOrWhiteSpace(node.Id) ? $"a {node.Kind} node (\"{node.Text}\") has no id"
 			: !ids.Add(node.Id) ? $"the id {node.Id} is used twice"
 			: depth > Deepest ? $"{node.Id} is more than {Deepest} levels deep"
+			: Endless(node) is { } size ? $"the {size} of {node.Id} is no number a view can have"
+			: null;
+
+		private static string? Endless(PanelNode node) =>
+			PluginHost2.ProofPlant == "panel-size-unchecked" ? null
+			: !double.IsFinite(node.Width) ? "width"
+			: !double.IsFinite(node.Height) ? "height"
+			: !double.IsFinite(node.MinWidth) ? "least width"
+			: !double.IsFinite(node.Weight) ? "weight"
 			: null;
 
 		private PanelNode Own(PanelNode node, int depth)
@@ -77,6 +86,8 @@ public static class PanelTree
 				return node;
 			var own = node with { Choices = Copy(node.Choices), Columns = Copy(node.Columns), Rows = Copy(node.Rows, row => row with { Cells = row.Cells.ToArray() }) };
 			Problem ??= PanelRows.Problem(own);
+			if (own.Columns.Any(c => !double.IsFinite(c.Weight)) && PluginHost2.ProofPlant != "panel-size-unchecked")
+				Problem ??= $"the weight of a column of {node.Id} is no number a view can have";
 			return own with { Children = Nodes(node.Children, depth + 1) };
 		}
 

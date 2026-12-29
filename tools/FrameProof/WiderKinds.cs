@@ -378,5 +378,29 @@ internal static partial class PanelProof
 		bool Alike() => trees.All(t => PanelTree.Print(t) == Earlier(t));
 		var kinds = trees.SelectMany(PanelTree.All).Select(n => n.Kind).Distinct().Count();
 		check(Alike() && !Planted("panel-print-wider", Alike) && kinds == (int) PanelNodeKind.Panes + 1, $"PN77 a tree that uses only the kinds and properties of panel/1 and panel/1.1 prints exactly as it did before panel/1.2: {trees.Count - 2000} states of the example and 2000 made-up trees, {trees.Sum(t => PanelTree.All(t).Count())} nodes of {kinds} kinds (plant: a new property is printed when it is not set, and the check fails)");
+
+		bool Finite()
+		{
+			string Shown(PanelNode node)
+			{
+				using var seat = PanelSurface.Of(new Provider((_, _) => new Screen(() => [Text("before"), node])), new PanelHead("desktop", new NoAsk(), work => work()), new FakeDrawer().Draw);
+				seat.DrawNow();
+				return seat.Last is [{ Id: PanelSurface.FaultId } fault] ? fault.Text : string.Join(" ", seat.Last.Select(n => n.Id));
+			}
+			PanelNode Picture() => new("shape", PanelNodeKind.Picture) { Value = "a.png" };
+			var drawn = Shown(Picture() with { Width = 40, Height = 30, MinWidth = 10, Weight = 2 });
+			PanelNode[] endless =
+			[
+				Picture() with { Width = double.PositiveInfinity }, Picture() with { Width = double.NaN }, Picture() with { Height = double.PositiveInfinity }, Picture() with { Height = double.NaN },
+				new("pages", PanelNodeKind.Panes) { Children = [new("left", PanelNodeKind.Group) { MinWidth = double.PositiveInfinity }] }, new("across", PanelNodeKind.Row) { Children = [new("wide", PanelNodeKind.Text) { Weight = double.PositiveInfinity }] },
+				new("table", PanelNodeKind.Table) { Columns = [new("One") { Weight = double.NegativeInfinity }], Rows = [new("r", "row")] },
+			];
+			var refused = endless.Select(Shown).ToList();
+			line = $"{drawn}; {refused.Count(r => r.Contains("is no number a view can have", StringComparison.Ordinal))} of {endless.Length} refused, {refused[0]}";
+			return drawn.EndsWith("shape", StringComparison.Ordinal) && refused.All(r => r.Contains("is no number a view can have", StringComparison.Ordinal));
+		}
+		var finite = Finite();
+		real = line;
+		check(finite && !Planted("panel-size-unchecked", Finite), $"PN88 a width, a height, a least width or a weight that has no end or is not a number is refused with one line, before a view is given it ({real}) (plant: it is not looked at, and the check fails)");
 	}
 }
