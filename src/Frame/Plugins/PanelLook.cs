@@ -55,6 +55,13 @@ public static class PanelLook
 
 	public static string? Under(PanelNode node) => node is { Kind: PanelNodeKind.Button or PanelNodeKind.Hold, Subtitle.Length: > 0 } ? node.Subtitle : null;
 
+	public static (double Points, double Across, double Down, double Least) PhoneButton(PanelNode node) => node switch
+	{
+		{ Size: PanelTextSize.Tiny, Weight: > 0 } when PluginHost2.ProofPlant != "panel-narrow-button-wide" => (10, 2, 4, 44),
+		{ Size: PanelTextSize.Tiny or PanelTextSize.Small } => (12, 10, 4, 34),
+		_ => (14, 14, 8, 44),
+	};
+
 	public static bool Sharp(double shown, double natural) => natural > 0 && shown >= natural * 2;
 
 	public static double Points(PanelTextSize size, bool phone) => size switch

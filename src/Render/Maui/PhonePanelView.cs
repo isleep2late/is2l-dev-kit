@@ -1198,18 +1198,18 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 
 	private static void Paint(Button button, PanelNode node, string text)
 	{
-		var small = node.Size is PanelTextSize.Tiny or PanelTextSize.Small;
+		var (points, across, down, least) = PanelLook.PhoneButton(node);
 		var under = PanelLook.Under(node);
 		button.SetValue(UnderProperty, under);
 		button.Text = under is null ? text : text + "\n" + under;
 		button.BorderColor = node.Chosen ? Ui.Accent : Colors.Transparent;
 		button.BorderWidth = node.Chosen ? 2 : 0;
-		button.FontSize = small ? 12 : 14;
+		button.FontSize = points;
 		button.FontFamily = Face(node);
 		button.LineBreakMode = LineBreakMode.WordWrap;
 		button.HeightRequest = -1;
-		button.MinimumHeightRequest = small ? 34 : 44;
-		button.Padding = new Thickness(small ? 10 : 14, small ? 4 : 8);
+		button.MinimumHeightRequest = least;
+		button.Padding = new Thickness(across, down);
 		Ui.Enable(button, node.Enabled, Fill(node.Role));
 		Titled(button);
 	}
