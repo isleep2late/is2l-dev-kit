@@ -1106,12 +1106,16 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		{
 			button.BorderBrush = Inks[PanelInk.Accent];
 			button.BorderThickness = new Thickness(2);
+			foreach (var key in PanelLook.MarkKeys)
+				button.Resources[key] = Inks[PanelInk.Accent];
 			button.Padding = new Thickness(across - 1, down - 1);
 		}
 		else
 		{
 			button.ClearValue(TemplatedControl.BorderBrushProperty);
 			button.ClearValue(TemplatedControl.BorderThicknessProperty);
+			foreach (var key in PanelLook.MarkKeys)
+				button.Resources.Remove(key);
 			button.Padding = new Thickness(across, down);
 		}
 	}
@@ -1133,7 +1137,10 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				row.Toggle.IsChecked = node.On;
 				break;
 			case CheckBox box:
-				Write((TextBlock) box.Content!, node);
+				var words = (TextBlock) box.Content!;
+				Write(words, node);
+				if (PanelLook.Greyed(node))
+					words.ClearValue(TextBlock.ForegroundProperty);
 				box.IsChecked = node.On;
 				break;
 			case Button button:
