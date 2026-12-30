@@ -36,6 +36,8 @@ do not change with the kit's version.
   can be selected.
 - Described panels: a tree that holds itself or is more than 32 levels deep is refused with one line, as one that uses
   an id twice is.
+- Described panels: on Android a page that a panel opened closes also when the panel ends while the page is still
+  being put up; before, such a page stayed open.
 - Described panels: on Android a text that shares a row stands in the middle of the row; before, it stood at the top.
 - Described panels: a panel that asks to show a line moves only when the line is not whole in view; before, the line
   went to the top each time and what stood above it was out of sight.

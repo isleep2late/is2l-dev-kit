@@ -42,5 +42,35 @@ internal static partial class PanelProof
 		var frames = Frames();
 		real = line;
 		check(frames && !Planted("panel-frame-undrawn", Frames), $"PN90 a group of rows can have a frame: with it and without it the group is another view, what is inside is kept while the frame stays, and it is printed only when it is set ({real}) (plant: the frame is not looked at, and the check fails)");
+
+		bool Closes()
+		{
+			string Run(params string[] steps)
+			{
+				var (up, shut) = (false, 0);
+				var end = new PanelPageEnd(() =>
+				{
+					if (up)
+						shut++;
+					up = false;
+				});
+				foreach (var step in steps)
+				{
+					if (step == "end")
+						end.End();
+					else
+					{
+						up = true;
+						end.Opened();
+					}
+				}
+				return $"{(up ? "open" : "closed")} {shut}";
+			}
+			line = $"never ended {Run("up")}; ended later {Run("up", "end")}; ended before it was up {Run("end", "up")}; ended on both sides {Run("end", "end", "up", "end")}";
+			return line == "never ended open 0; ended later closed 1; ended before it was up closed 1; ended on both sides closed 1";
+		}
+		var closes = Closes();
+		real = line;
+		check(closes && !Planted("panel-page-left-open", Closes), $"PN91 a page of a panel whose opener ends before the page is up is closed as soon as it is up, and one that is up is closed at once ({real}) (plant: an end that comes too early is lost, and the check fails)");
 	}
 }

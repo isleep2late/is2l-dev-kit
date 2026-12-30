@@ -245,8 +245,9 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 		}
 		page.Back = Asked;
 		Shell.SetBackButtonBehavior(page, new BackButtonBehavior { Command = new Command(Asked) });
-		view.Surface.Shut = () => _ = Leave();
-		using var ended = opening.Ending.Register(() => MainThread.BeginInvokeOnMainThread(() => _ = Leave()));
+		var end = new PanelPageEnd(() => _ = Leave());
+		view.Surface.Shut = end.End;
+		using var ended = opening.Ending.Register(() => MainThread.BeginInvokeOnMainThread(end.End));
 		page.Disappearing += (_, _) => page.Dispatcher.Dispatch(() =>
 		{
 			if (gone || navigation.NavigationStack.Contains(page))
@@ -255,6 +256,7 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 			view.Dispose();
 		});
 		await navigation.PushAsync(page);
+		end.Opened();
 		return await view.Surface.Result;
 	});
 }
