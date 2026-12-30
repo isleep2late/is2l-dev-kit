@@ -16,7 +16,8 @@ do not change with the kit's version.
   covers it or the app is no longer in front. A new kind, `Picture`, shows a picture that
   the app supplies for a key, at once or later; here the key is a picture file of the add-on's own package. A new
   kind, `Secret`, is a box for a password or a key: the app keeps what is typed, and the add-on learns only whether it
-  is set; a screen reader is given the name of the box and not what is typed. A card can have a tone, a group can have a frame, a button and a row can be drawn as chosen, a button can carry a second line, and every
+  is set; a screen reader is given the name of the box and not what is typed. A card can have a tone, a group can have a frame, a button and a row can be drawn as chosen, a button can carry a second line, several `Tiny` buttons that share a row by
+  weight fit on a phone, and every
   act says when the user did it. On Android a progress bar without a known end keeps moving; before, it stood empty.
   A new kind, `Hold`, is a button that tells when it is pressed and when it is let go; the let-go is always told, also
   when the press is taken away, the button goes away or the screen is hidden or closed. A picked file gives its path
