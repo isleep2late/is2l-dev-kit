@@ -404,6 +404,7 @@ New kinds and properties:
 | `Secret` | `Value`, `Hint`, `Text` | a box for a password or a key that the app keeps under the name in `Value` (the node's id when `Value` is not set). What is typed is shown as dots and is kept when Enter is pressed, when the focus leaves and before any other act, like the text of an entry; the box is empty again afterwards and says that the secret is set. A Clear button takes it away. `Hint` is shown while nothing is set; `Text` names the box for a screen reader and is what an older host prints |
 | `Card` | `Tone` (`Plain`, `Accent`, `Good`, `Warn`, `Danger`) | a tinted card with an edge in that colour, for a note, a result or a warning |
 | `Button`, `Row` | `Chosen` | draws the button, or the whole row, as the one that is chosen, for example one of several buttons that work as a choice. It changes nothing but the look: set it from your own state |
+| `Group` | `Framed` | a thin frame round the rows of the group. It has no fill, so cards inside it stay visible |
 | `Button` | `Subtitle` | a second, smaller line under the text of the button |
 | `Progress` | `Part` not set | progress without a known end: a bar that keeps moving until `Part` is set |
 | `Hold` | `Text`, `Subtitle`, `Role`, `Overlaps` | a button that tells when it is pressed and when it is let go: a `Down` act and an `Up` act with its id, each with the time in `At` |

@@ -131,6 +131,7 @@ public static class PanelTree
 
 	public static bool SameView(PanelNode a, PanelNode b) =>
 		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Text || a.Selectable == b.Selectable) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null)
+		&& PanelLook.Framed(a) == PanelLook.Framed(b)
 		&& (a.Kind != PanelNodeKind.Native || a.Value == b.Value || PluginHost2.ProofPlant == "panel-native-kept");
 
 	public static bool Finds(PanelNode node) => node.Kind == PanelNodeKind.Picker && (node.Search || node.FillOnOpen);
@@ -281,6 +282,8 @@ public static class PanelTree
 			text.Append(" tone ").Append(n.Tone);
 		if (n.Chosen)
 			text.Append(" chosen");
+		if (n.Framed)
+			text.Append(" framed");
 		if (n.Subtitle is { } under)
 			text.Append(" under \"").Append(Line(under)).Append('"');
 	}

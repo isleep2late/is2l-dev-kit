@@ -139,15 +139,22 @@ public sealed class WiderScreen : IPanelScreen
 		{
 			Children = [.. Speeds.Select((s, i) => new PanelNode("speed:" + i, PanelNodeKind.Button) { Text = s, Chosen = i == speed, Weight = 1, Size = PanelTextSize.Body })],
 		},
-		.. Lines.Select((l, i) => new PanelNode("line:" + i, PanelNodeKind.Row)
+		new("lines", PanelNodeKind.Group)
 		{
-			Chosen = i == line,
+			Framed = true,
 			Children =
 			[
-				new("line.text:" + i, PanelNodeKind.Text) { Text = $"{l} row", Weight = 1, Size = PanelTextSize.Body },
-				new("line.pick:" + i, PanelNodeKind.Button) { Text = i == line ? "Chosen" : "Choose", Enabled = i != line, Size = PanelTextSize.Body },
+				.. Lines.Select((l, i) => new PanelNode("line:" + i, PanelNodeKind.Row)
+				{
+					Chosen = i == line,
+					Children =
+					[
+						new("line.text:" + i, PanelNodeKind.Text) { Text = $"{l} row", Weight = 1, Size = PanelTextSize.Body },
+						new("line.pick:" + i, PanelNodeKind.Button) { Text = i == line ? "Chosen" : "Choose", Enabled = i != line, Size = PanelTextSize.Body },
+					],
+				}),
 			],
-		}),
+		},
 		new("work", PanelNodeKind.Progress) { Part = known ? ticks % 40 / 40.0 : null },
 		new("known", PanelNodeKind.Check) { Text = "The end is known", On = known, Size = PanelTextSize.Body },
 		new("stamp", PanelNodeKind.Button) { Text = "Press", Subtitle = "and see how long ago it was", Size = PanelTextSize.Body },

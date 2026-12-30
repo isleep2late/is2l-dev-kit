@@ -993,6 +993,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 		var id = node.Id;
 		switch (node.Kind)
 		{
+			case PanelNodeKind.Group when PanelLook.Framed(node):
+			{
+				var frame = Ui.Card(new VerticalStackLayout { Spacing = 6 });
+				frame.BackgroundColor = Colors.Transparent;
+				return frame;
+			}
 			case PanelNodeKind.Group:
 				return new VerticalStackLayout { Spacing = 6 };
 			case PanelNodeKind.Card:
@@ -1182,6 +1188,12 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			label.Margin = new Thickness(4, 0, 4, 6);
 	}
 
+	private static void Middle(Label label)
+	{
+		label.VerticalOptions = LayoutOptions.Center;
+		label.Margin = new Thickness(label.Margin.Left, 0, label.Margin.Right, 0);
+	}
+
 	private static void Paint(Button button, PanelNode node, string text)
 	{
 		var small = node.Size is PanelTextSize.Tiny or PanelTextSize.Small;
@@ -1276,6 +1288,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 				break;
 			case Label label:
 				Write(label, node);
+				if (label.Parent is Grid)
+					Middle(label);
 				break;
 			case Border card when node.Kind == PanelNodeKind.Card:
 				(card.BackgroundColor, card.Stroke) = PanelLook.Tone(node.Tone) is var (fill, edge) ? (Color.FromArgb(fill), Color.FromArgb(edge)) : (Ui.Surface, Ui.Stroke);
@@ -1402,6 +1416,8 @@ public sealed class PhonePanelDrawer(Layout root) : PanelDrawer<View>
 			var weight = node.Children[i].Weight;
 			grid.ColumnDefinitions.Add(new ColumnDefinition(weight > 0 ? new GridLength(weight, GridUnitType.Star) : GridLength.Auto));
 			grid.SetColumn(grid.Children[i], i);
+			if (grid.Children[i] is Label label)
+				Middle(label);
 		}
 	}
 }

@@ -898,6 +898,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		var id = node.Id;
 		switch (node.Kind)
 		{
+			case PanelNodeKind.Group when PanelLook.Framed(node):
+				return new Border { BorderBrush = FrameEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Child = new StackPanel { Spacing = 3 } };
 			case PanelNodeKind.Group:
 				return new StackPanel { Spacing = 3 };
 			case PanelNodeKind.Card:
@@ -1068,6 +1070,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 	private static readonly Dictionary<PanelTone, (IBrush Fill, IBrush Edge)> Tones = Enum.GetValues<PanelTone>().Where(t => PanelLook.Tone(t) is not null).ToDictionary(t => t, t => (Brush(PanelLook.Tone(t)!.Value.Fill), Brush(PanelLook.Tone(t)!.Value.Edge)));
 
 	private static readonly IBrush CardFill = Brush("#111A2C");
+
+	private static readonly IBrush FrameEdge = Brush("#2A3650");
 
 	private static readonly IBrush ChosenFill = Brush("#1F2A40");
 

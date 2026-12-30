@@ -194,7 +194,7 @@ internal static partial class PanelProof
 				&& looks == "1 toned, 1 chosen button, 1 chosen row, 3 with a second line, 1 endless" && changed == "Danger True True True"
 				&& last == "The add-on has: words / The question was closed without an answer. / A card with the tone Danger. / Pressed 1 times, let go 1 times, held for 0.0 seconds. / The note was closed with: back / No file was picked. / A key is set. The add-on was told 1 times and never saw the text."
 				&& string.Join(",", opened) == "note|A note|words" && note == "It was opened with: words; may close True, then False" && guarded == "0 nodes" && secret && lifted
-				&& print.Contains(" tone Danger", StringComparison.Ordinal) && print.Contains(" chosen", StringComparison.Ordinal) && print.Contains(" under \"", StringComparison.Ordinal),
+				&& print.Contains(" tone Danger", StringComparison.Ordinal) && print.Contains(" chosen", StringComparison.Ordinal) && print.Contains(" framed", StringComparison.Ordinal) && print.Contains(" under \"", StringComparison.Ordinal),
 				$"PN87 the third page of the example holds every kind and look that {HostPanels.Wider} adds ({string.Join(", ", held)}; {looks}), and its acts work through a surface: {last}; opened {string.Join(",", opened)}; the note: {note}; a surface it does not have: {guarded}; after the acts {changed}; the typed key is in no print {secret}; a page closed while its hold button is down tells the next one: {left}");
 		}
 		finally

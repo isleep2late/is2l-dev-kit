@@ -252,6 +252,8 @@ public sealed record PanelNode(string Id, PanelNodeKind Kind)
 
 	public bool Chosen { get; init; }
 
+	public bool Framed { get; init; }
+
 	public string? Subtitle { get; init; }
 
 	public IReadOnlyList<PanelLine> Rows { get; init; } = [];
