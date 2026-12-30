@@ -16,6 +16,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -33,14 +34,21 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 	{
 		drawer = new DesktopPanelDrawer(this);
 		Surface = new PanelSurface(slot, surface, head, drawer.Draw);
-		Start();
+		Start(head);
 	}
 
 	public DesktopPanelView(IPanelProvider only, PanelHead head)
 	{
 		drawer = new DesktopPanelDrawer(this);
 		Surface = PanelSurface.Of(only, head, drawer.Draw);
-		Start();
+		Start(head);
+	}
+
+	public DesktopPanelView(PanelOpening opening, PanelHead head)
+	{
+		drawer = new DesktopPanelDrawer(this);
+		Surface = PanelSurface.Of(opening, head, drawer.Draw);
+		Start(head);
 	}
 
 	public PanelSurface Surface { get; }
@@ -51,12 +59,26 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 
 	public Control? ViewOf(string id) => drawer.ViewOf(id);
 
-	private void Start()
+	private IPanelPictures? pictures;
+
+	private void OnArrived(string key) => Dispatcher.UIThread.Post(() => drawer.Arrived(key));
+
+	private void Start(PanelHead head)
 	{
 		Spacing = 4;
-		drawer.Act = act => _ = Surface.ActAsync(act, drawer.Action);
+		drawer.Act = act =>
+		{
+			if (act.Kind == PanelActKind.Down)
+				Surface.Release(Surface.Held);
+			_ = Surface.ActAsync(act, drawer.Action);
+		};
 		drawer.Keeps = Surface.Keeps;
 		drawer.Log = line => Surface.Log(line);
+		drawer.Pictures = pictures = head.Pictures;
+		drawer.Secrets = head.Secrets;
+		drawer.Natives = head.Natives;
+		if (pictures is not null)
+			pictures.Arrived += OnArrived;
 		AddHandler(PointerPressedEvent, (_, _) =>
 		{
 			drawer.NextAction();
@@ -70,13 +92,21 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		}, RoutingStrategies.Tunnel, true);
 		AddHandler(KeyDownEvent, (_, _) => drawer.NextAction(), RoutingStrategies.Tunnel, true);
 		Surface.Reveal = Reveal;
+		Surface.OnScreen = false;
 		Surface.DrawNow();
 	}
 
 	public void Reveal(string id) => Dispatcher.UIThread.Post(() =>
 	{
-		if (drawer.ViewOf(id) is { } view)
-			view.BringIntoView(new Rect(0, 0, view.Bounds.Width, Math.Max(view.Bounds.Height, TopLevel.GetTopLevel(this)?.Bounds.Height ?? 0)));
+		if (drawer.ViewOf(id) is not { } view)
+			return;
+		Visual inner = view;
+		foreach (var scroll in view.GetVisualAncestors().OfType<ScrollViewer>())
+		{
+			if (inner.TranslatePoint(default, scroll) is { } at && PanelLook.Reveal(at.Y + scroll.Offset.Y, inner.Bounds.Height, scroll.Offset.Y, scroll.Viewport.Height) is { } to)
+				scroll.Offset = scroll.Offset.WithY(to);
+			inner = scroll;
+		}
 	}, DispatcherPriority.Background);
 
 	protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -91,10 +121,92 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 		Surface.Visible = false;
 	}
 
-	public void Dispose() => Surface.Dispose();
+	public void Dispose()
+	{
+		if (pictures is not null)
+			pictures.Arrived -= OnArrived;
+		Surface.Dispose();
+	}
 
-	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null) =>
-		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work)) { Port = port ?? (_ => null), Has = has ?? (_ => false), Log = log };
+	public static PanelHead HeadFor(Func<TopLevel?> top, Action<string> status, Func<Type, object?>? port = null, Func<string, bool>? has = null, Action<string>? log = null, IPanelPictures? pictures = null, IPanelSecrets? secrets = null, IPanelNatives? natives = null) =>
+		new("desktop", new DesktopPanelAsk(top, status), work => Dispatcher.UIThread.Post(work))
+		{
+			Port = port ?? (_ => null),
+			Has = has ?? (_ => false),
+			Log = log,
+			Pictures = pictures,
+			Secrets = secrets,
+			Natives = natives,
+			Open = opening => OpenWindow(top, opening, inner => HeadFor(inner, status, port, has, log, pictures, secrets, natives)),
+		};
+
+	public static Task<string?> OpenWindow(Func<TopLevel?> top, PanelOpening opening, Func<Func<TopLevel?>, PanelHead> head)
+	{
+		if (!Dispatcher.UIThread.CheckAccess())
+			return Dispatcher.UIThread.InvokeAsync(() => OpenWindow(top, opening, head));
+		Window? window = null;
+		var view = new DesktopPanelView(opening, head(() => window)) { Margin = new Thickness(16) };
+		if (view.Surface.Provider is null && view.Surface.Last.Count == 0)
+		{
+			view.Surface.Log("the add-on has nothing to show there, so no window was opened");
+			view.Dispose();
+			return view.Surface.Result;
+		}
+		window = new Window
+		{
+			Title = opening.Title,
+			Width = 640,
+			Height = 520,
+			MinWidth = 320,
+			MinHeight = 200,
+			WindowStartupLocation = WindowStartupLocation.CenterOwner,
+			Background = new SolidColorBrush(Color.Parse("#0B1220")),
+			Content = new ScrollViewer { Content = view },
+		};
+		var sure = false;
+		var asking = false;
+		void Shut()
+		{
+			sure = true;
+			window.Close();
+		}
+		view.Surface.Shut = Shut;
+		var ended = opening.Ending.Register(() => Dispatcher.UIThread.Post(Shut));
+		window.Closing += async (_, e) =>
+		{
+			if (sure || e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown)
+				return;
+			if (asking)
+			{
+				e.Cancel = true;
+				return;
+			}
+			var may = view.Surface.MayCloseAsync();
+			if (may.IsCompletedSuccessfully && may.Result)
+				return;
+			e.Cancel = true;
+			asking = true;
+			try
+			{
+				if (await may)
+					Shut();
+			}
+			finally
+			{
+				asking = false;
+			}
+		};
+		window.Closed += (_, _) =>
+		{
+			ended.Dispose();
+			view.Dispose();
+		};
+		if (top() is Window owner)
+			window.Show(owner);
+		else
+			window.Show();
+		return view.Surface.Result;
+	}
 }
 
 public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
@@ -252,6 +364,168 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		{
 			if (PanelTree.WheelTurnsPicker(IsDropDownOpen))
 				base.OnPointerWheelChanged(e);
+		}
+	}
+
+	private sealed class HoldButton(Func<bool> down, Action up) : Button
+	{
+		private bool held;
+
+		protected override Type StyleKeyOverride => typeof(Button);
+
+		private void Down()
+		{
+			if (!held && IsEffectivelyEnabled)
+				held = down();
+		}
+
+		private void Up()
+		{
+			if (!held)
+				return;
+			held = false;
+			up();
+		}
+
+		protected override void OnPointerPressed(PointerPressedEventArgs e)
+		{
+			base.OnPointerPressed(e);
+			if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+				return;
+			e.Pointer.Capture(this);
+			Down();
+		}
+
+		protected override void OnPointerReleased(PointerReleasedEventArgs e)
+		{
+			base.OnPointerReleased(e);
+			if (e.InitialPressMouseButton == MouseButton.Left)
+				Up();
+		}
+
+		protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+		{
+			base.OnPointerCaptureLost(e);
+			Up();
+		}
+
+		protected override void OnKeyDown(KeyEventArgs e)
+		{
+			base.OnKeyDown(e);
+			if (e.Key is Key.Space or Key.Enter)
+				Down();
+		}
+
+		protected override void OnKeyUp(KeyEventArgs e)
+		{
+			base.OnKeyUp(e);
+			if (e.Key is Key.Space or Key.Enter)
+				Up();
+		}
+
+		protected override void OnLostFocus(FocusChangedEventArgs e)
+		{
+			base.OnLostFocus(e);
+			Up();
+		}
+
+		protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+		{
+			base.OnDetachedFromVisualTree(e);
+			Up();
+		}
+
+		protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+		{
+			base.OnPropertyChanged(change);
+			if (change.Property == IsEffectivelyEnabledProperty && !IsEffectivelyEnabled)
+				Up();
+		}
+	}
+
+	private sealed class NativeBox : Decorator
+	{
+		public readonly TextBlock Words = new() { TextWrapping = TextWrapping.Wrap };
+		public bool Own;
+	}
+
+	private sealed class SecretBox : Grid
+	{
+		public readonly TextBox Box = new() { PasswordChar = '\u2022', IsUndoEnabled = false };
+		public readonly Button Forget = new() { Content = "Clear", Padding = new Thickness(8, 5), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center, Background = Fills[PanelRole.Plain] };
+
+		public SecretBox()
+		{
+			ColumnDefinitions = new ColumnDefinitions("*,Auto");
+			ColumnSpacing = 6;
+			SetColumn(Forget, 1);
+			Children.Add(Box);
+			Children.Add(Forget);
+		}
+	}
+
+	private sealed class PictureBox : Panel
+	{
+		private readonly Image shown = new() { Stretch = Stretch.Uniform };
+		private readonly TextBlock alt = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 10, Foreground = Inks[PanelInk.Dim], Margin = new Thickness(4) };
+		private Bitmap? bitmap;
+		private Size wanted;
+
+		public PictureBox()
+		{
+			HorizontalAlignment = HorizontalAlignment.Left;
+			VerticalAlignment = VerticalAlignment.Center;
+			Children.Add(shown);
+			Children.Add(alt);
+		}
+
+		public string? Take(byte[]? pixels)
+		{
+			var old = bitmap;
+			bitmap = null;
+			string? fault = null;
+			if (pixels is not null)
+			{
+				try
+				{
+					using var file = new MemoryStream(pixels);
+					bitmap = new Bitmap(file);
+				}
+				catch (Exception ex)
+				{
+					fault = ex.GetType().Name;
+				}
+			}
+			shown.Source = bitmap;
+			old?.Dispose();
+			return fault;
+		}
+
+		public void Lay(PanelNode node)
+		{
+			var (wide, high) = bitmap is null ? (0, 0) : (bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+			var (width, height) = PanelLook.Picture(node, wide, high);
+			wanted = new Size(width, height);
+			alt.Text = node.Text;
+			alt.IsVisible = bitmap is null && node.Text.Length > 0;
+			shown.IsVisible = bitmap is not null;
+			Background = bitmap is null && width > 0 && height > 0 ? Brush("#111A2C") : null;
+			RenderOptions.SetBitmapInterpolationMode(shown, PanelLook.Sharp(width, wide) ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality);
+			Avalonia.Automation.AutomationProperties.SetName(this, node.Text);
+			InvalidateMeasure();
+		}
+
+		protected override Size MeasureOverride(Size available)
+		{
+			if (wanted.Width <= 0 || wanted.Height <= 0)
+			{
+				alt.Measure(available);
+				return alt.IsVisible ? alt.DesiredSize : default;
+			}
+			var size = available.Width < wanted.Width ? new Size(available.Width, wanted.Height * available.Width / wanted.Width) : wanted;
+			shown.Measure(size);
+			alt.Measure(size);
+			return size;
 		}
 	}
 
@@ -624,6 +898,8 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 		var id = node.Id;
 		switch (node.Kind)
 		{
+			case PanelNodeKind.Group when PanelLook.Framed(node):
+				return new Border { BorderBrush = FrameEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Child = new StackPanel { Spacing = 3 } };
 			case PanelNodeKind.Group:
 				return new StackPanel { Spacing = 3 };
 			case PanelNodeKind.Card:
@@ -741,6 +1017,32 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			}
 			case PanelNodeKind.Progress:
 				return new ProgressBar { Minimum = 0, Maximum = 1, Height = 6 };
+			case PanelNodeKind.Picture:
+				return new PictureBox();
+			case PanelNodeKind.Native:
+				return new NativeBox();
+			case PanelNodeKind.Hold:
+				return new HoldButton(() => Pressed(id), () => Released(id)) { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ContentTemplate = CentredWords };
+			case PanelNodeKind.Secret:
+			{
+				var secret = new SecretBox();
+				secret.Box.LostFocus += (_, _) => Keep(id);
+				secret.Box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+				{
+					if (e.Key == Key.Enter)
+					{
+						Keep(id);
+						e.Handled = true;
+					}
+					else if (e.Key == Key.Escape && !string.IsNullOrEmpty(secret.Box.Text))
+					{
+						secret.Box.Text = "";
+						e.Handled = true;
+					}
+				}, RoutingStrategies.Tunnel);
+				secret.Forget.Click += (_, _) => Clear(id);
+				return secret;
+			}
 			case PanelNodeKind.Fold:
 			{
 				var fold = new FoldBox();
@@ -765,14 +1067,57 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			text.ClearValue(TextBlock.FontFamilyProperty);
 	}
 
+	private static readonly Dictionary<PanelTone, (IBrush Fill, IBrush Edge)> Tones = Enum.GetValues<PanelTone>().Where(t => PanelLook.Tone(t) is not null).ToDictionary(t => t, t => (Brush(PanelLook.Tone(t)!.Value.Fill), Brush(PanelLook.Tone(t)!.Value.Edge)));
+
+	private static readonly IBrush CardFill = Brush("#111A2C");
+
+	private static readonly IBrush FrameEdge = Brush("#2A3650");
+
+	private static readonly IBrush ChosenFill = Brush("#1F2A40");
+
 	private static void Paint(Button button, PanelNode node, string text)
 	{
-		button.Content = text;
+		var points = Points(node.Size);
+		if (PanelLook.Under(node) is { } under)
+		{
+			if (button.Content is not StackPanel { Children: [TextBlock title, TextBlock second] })
+			{
+				title = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+				second = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontWeight = FontWeight.Normal, Opacity = 0.72 };
+				button.ContentTemplate = null;
+				button.Content = new StackPanel { Children = { title, second } };
+			}
+			title.Text = text;
+			second.Text = under;
+			second.FontSize = Math.Max(8, points - 2);
+		}
+		else
+		{
+			if (button.Content is StackPanel)
+				button.ContentTemplate = CentredWords;
+			button.Content = text;
+		}
 		Face(button, node.Mono);
-		button.FontSize = Points(node.Size);
+		button.FontSize = points;
 		button.Background = Fills.GetValueOrDefault(node.Role, Fills[PanelRole.Plain]);
 		button.Foreground = node.Role == PanelRole.Plain ? Ink(node) : Brushes.White;
-		button.Padding = node.Size == PanelTextSize.Tiny ? new Thickness(7, 3) : new Thickness(8, 5);
+		var (across, down) = node.Size == PanelTextSize.Tiny ? (7, 3) : (8, 5);
+		if (node.Chosen)
+		{
+			button.BorderBrush = Inks[PanelInk.Accent];
+			button.BorderThickness = new Thickness(2);
+			foreach (var key in PanelLook.MarkKeys)
+				button.Resources[key] = Inks[PanelInk.Accent];
+			button.Padding = new Thickness(across - 1, down - 1);
+		}
+		else
+		{
+			button.ClearValue(TemplatedControl.BorderBrushProperty);
+			button.ClearValue(TemplatedControl.BorderThicknessProperty);
+			foreach (var key in PanelLook.MarkKeys)
+				button.Resources.Remove(key);
+			button.Padding = new Thickness(across, down);
+		}
 	}
 
 	protected override void Set(Control view, PanelNode node, PanelNode? was)
@@ -792,7 +1137,10 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				row.Toggle.IsChecked = node.On;
 				break;
 			case CheckBox box:
-				Write((TextBlock) box.Content!, node);
+				var words = (TextBlock) box.Content!;
+				Write(words, node);
+				if (PanelLook.Greyed(node))
+					words.ClearValue(TextBlock.ForegroundProperty);
 				box.IsChecked = node.On;
 				break;
 			case Button button:
@@ -825,6 +1173,26 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 			case RowsBox rows:
 				rows.Show(node, was);
 				break;
+			case PictureBox:
+				SetPicture(view, node, was);
+				break;
+			case NativeBox place:
+				if (was is null)
+				{
+					var made = Native(view, node);
+					place.Own = made is Control { Parent: null } own && own.GetVisualParent() is null;
+					place.Child = place.Own ? (Control) made! : place.Words;
+					if (made is not null && !place.Own)
+						Log?.Invoke($"this app's own control {node.Value} is not a control that can be put in the panel, or it is already in use");
+				}
+				if (!place.Own)
+					Write(place.Words, node);
+				place.Width = node.Width > 0 ? node.Width : double.NaN;
+				place.Height = node.Height > 0 ? node.Height : double.NaN;
+				break;
+			case SecretBox:
+				SetSecret(view, node, was);
+				break;
 			case ProgressBar bar:
 				bar.IsIndeterminate = node.Part is null;
 				bar.Value = Math.Clamp(node.Part ?? 0, 0, 1);
@@ -833,7 +1201,51 @@ public sealed class DesktopPanelDrawer(Panel root) : PanelDrawer<Control>
 				Write(text, node);
 				text.VerticalAlignment = VerticalAlignment.Center;
 				break;
+			case Border card when node.Kind == PanelNodeKind.Card:
+				if (Tones.TryGetValue(node.Tone, out var tone))
+					(card.Background, card.BorderBrush, card.BorderThickness, card.Padding) = (tone.Fill, tone.Edge, new Thickness(1), new Thickness(9, 7));
+				else
+					(card.Background, card.BorderBrush, card.BorderThickness, card.Padding) = (CardFill, null, default, new Thickness(10, 8));
+				break;
+			case Grid row when node.Kind == PanelNodeKind.Row:
+				row.Background = node.Chosen ? ChosenFill : null;
+				break;
 		}
+	}
+
+	protected override void Unplaced(Control view)
+	{
+		if (view is NativeBox { Own: true } place)
+			place.Child = null;
+	}
+
+	protected override void Secret(Control view, PanelNode node, bool held)
+	{
+		if (view is not SecretBox secret)
+			return;
+		secret.Box.FontSize = secret.Forget.FontSize = Points(node.Size);
+		secret.Box.IsEnabled = KeepsSecrets;
+		secret.Box.PlaceholderText = !KeepsSecrets ? "This app cannot keep it." : held ? "Set. Type here to replace it." : node.Hint ?? "Not set";
+		secret.Forget.IsVisible = held;
+		Avalonia.Automation.AutomationProperties.SetName(secret.Box, node.Text);
+	}
+
+	protected override string? Take(Control view)
+	{
+		if (view is not SecretBox secret)
+			return null;
+		var text = secret.Box.Text;
+		secret.Box.Text = "";
+		return text;
+	}
+
+	protected override void Pictured(Control view, PanelNode node, byte[]? pixels, bool fresh)
+	{
+		if (view is not PictureBox box)
+			return;
+		if (fresh && (box.Take(pixels) ?? (pixels is null || PanelPictures.Size(pixels) is not null ? null : "the size cannot be read")) is { } fault)
+			Log?.Invoke($"the picture {node.Value} cannot be shown ({fault})");
+		box.Lay(node);
 	}
 
 	protected override void Fill(Control view, PanelNode node)
@@ -940,7 +1352,7 @@ public sealed class DesktopPanelAsk(Func<TopLevel?> top, Action<string> status) 
 			options.FileTypeFilter = [new FilePickerFileType(string.Join(", ", patterns)) { Patterns = [.. patterns] }, new FilePickerFileType("All files") { Patterns = ["*"] }];
 		var list = new List<IPanelFile>();
 		foreach (var file in await window.StorageProvider.OpenFilePickerAsync(options))
-			list.Add(new Picked(file, (long?) (await file.GetBasicPropertiesAsync()).Size));
+			list.Add(file.TryGetLocalPath() is { Length: > 0 } path ? new PanelDiskFile(path, Status) : new Picked(file, (long?) (await file.GetBasicPropertiesAsync()).Size));
 		return list;
 	}
 
@@ -960,26 +1372,76 @@ public sealed class DesktopPanelAsk(Func<TopLevel?> top, Action<string> status) 
 			Dispatcher.UIThread.Post(() => status(line));
 	}
 
-	public async Task<bool> Confirm(string title, string text, string yes, string no) => await Show(title, text, yes, no, null) is not null;
+	private sealed record Answer(int Choice, string Text);
 
-	public Task<string?> Prompt(string title, string text, string initial) => Show(title, text, "OK", "Cancel", initial);
+	public async Task<bool> Confirm(string title, string text, string yes, string no) => (await Show(title, text, [yes, no], null)).Choice == 0;
 
-	private async Task<string?> Show(string title, string text, string yes, string no, string? initial)
+	public async Task<string?> Prompt(string title, string text, string initial) => await Show(title, text, ["OK", "Cancel"], initial) is { Choice: 0 } answer ? answer.Text : null;
+
+	public async Task<int> Choose(string title, string text, IReadOnlyList<string> options) => (await Show(title, text, options, null)).Choice;
+
+	public Task Tell(string title, string text) => Show(title, text, ["OK"], null);
+
+	public async Task<bool> Copy(string text)
+	{
+		if (top()?.Clipboard is not { } clipboard)
+			return false;
+		await clipboard.SetTextAsync(text);
+		return true;
+	}
+
+	public async Task<string?> SaveFile(string title, string name, Func<Stream, CancellationToken, Task> write)
+	{
+		if (top() is not { } window)
+			return null;
+		var suggested = PanelAsks.FileName(name);
+		var ending = Path.GetExtension(suggested);
+		var options = new FilePickerSaveOptions { Title = title, SuggestedFileName = suggested, ShowOverwritePrompt = true };
+		if (ending.Length > 1)
+		{
+			options.DefaultExtension = ending[1..];
+			options.FileTypeChoices = [new FilePickerFileType("*" + ending) { Patterns = ["*" + ending] }, new FilePickerFileType("All files") { Patterns = ["*"] }];
+		}
+		if (await window.StorageProvider.SaveFilePickerAsync(options) is not { } file)
+			return null;
+		if (file.TryGetLocalPath() is { Length: > 0 } path)
+			return await PanelFiles.Replace(path, write, CancellationToken.None, Status) ? path : null;
+		await using (var stream = await file.OpenWriteAsync())
+			await write(stream, CancellationToken.None);
+		return file.Name;
+	}
+
+	public async Task<bool> OpenLink(string address) => PanelAsks.Link(address) is { } link && top() is { } window && await window.Launcher.LaunchUriAsync(link);
+
+	public async Task<bool> OpenFolder(string path) => PanelAsks.Folder(path) is { } folder && top() is { } window && await window.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
+
+	private async Task<Answer> Show(string title, string text, IReadOnlyList<string> options, string? initial)
 	{
 		if (top() is not Window owner)
-			return null;
+			return new Answer(HostPanels.Closed, "");
 		var window = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(Color.Parse("#0B1220")) };
 		var body = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
-		body.Children.Add(new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#EAF0FA")) });
+		body.Children.Add(new ScrollViewer { MaxHeight = 420, Content = new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#EAF0FA")) } });
 		var box = initial is null ? null : new TextBox { Text = initial, FontSize = 13 };
 		if (box is not null)
 			body.Children.Add(box);
-		var ok = new Button { Content = yes };
-		ok.Click += (_, _) => window.Close(box?.Text ?? "");
-		var cancel = new Button { Content = no };
-		cancel.Click += (_, _) => window.Close(null);
-		body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { ok, cancel } });
+		var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
+		for (var i = 0; i < options.Count; i++)
+		{
+			var choice = i;
+			var button = new Button { Content = options[i], Margin = new Thickness(0, 0, 8, 6) };
+			button.Click += (_, _) => window.Close(new Answer(choice, box?.Text ?? ""));
+			buttons.Children.Add(button);
+		}
+		body.Children.Add(buttons);
 		window.Content = body;
-		return await window.ShowDialog<string?>(owner);
+		window.KeyDown += (_, e) =>
+		{
+			if (e.Key != Key.Escape)
+				return;
+			e.Handled = true;
+			window.Close(null);
+		};
+		return await window.ShowDialog<Answer?>(owner) ?? new Answer(HostPanels.Closed, "");
 	}
 }

@@ -337,7 +337,7 @@ offered.
 | Platform | 0.0.5-beta |
 |---|---|
 | Linux x64 desktop | built and published; started on a virtual X display with an empty home folder; opens straight into the frame; the hello-panel and hello-scripts examples were added to the running window, the permissions dialog allowed, the example's tab shown after a restart; the Dev Kit Decompiler loaded and decompiled a system program with the library built by `./build.sh sleigh` |
-| Frame console proof | `./build.sh proof`: 110 of 110 checks pass |
+| Frame console proof | `./build.sh proof`: 110 of 110 checks passed; the present code has 261 and all pass |
 | Android | APK built (debug-signed); not installed or opened on any device or emulator |
 | Windows x64, macOS | not built for 0.0.5-beta; the commands above are expected to work but are untested |
 | iOS | an iOS head exists: it runs in the iPhone simulator and compiles, unsigned, for devices; not run on a device; not published |

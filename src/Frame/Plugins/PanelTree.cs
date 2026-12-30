@@ -69,6 +69,15 @@ public static class PanelTree
 			: string.IsNullOrWhiteSpace(node.Id) ? $"a {node.Kind} node (\"{node.Text}\") has no id"
 			: !ids.Add(node.Id) ? $"the id {node.Id} is used twice"
 			: depth > Deepest ? $"{node.Id} is more than {Deepest} levels deep"
+			: Endless(node) is { } size ? $"the {size} of {node.Id} is no number a view can have"
+			: null;
+
+		private static string? Endless(PanelNode node) =>
+			PluginHost2.ProofPlant == "panel-size-unchecked" ? null
+			: !double.IsFinite(node.Width) ? "width"
+			: !double.IsFinite(node.Height) ? "height"
+			: !double.IsFinite(node.MinWidth) ? "least width"
+			: !double.IsFinite(node.Weight) ? "weight"
 			: null;
 
 		private PanelNode Own(PanelNode node, int depth)
@@ -77,6 +86,8 @@ public static class PanelTree
 				return node;
 			var own = node with { Choices = Copy(node.Choices), Columns = Copy(node.Columns), Rows = Copy(node.Rows, row => row with { Cells = row.Cells.ToArray() }) };
 			Problem ??= PanelRows.Problem(own);
+			if (own.Columns.Any(c => !double.IsFinite(c.Weight)) && PluginHost2.ProofPlant != "panel-size-unchecked")
+				Problem ??= $"the weight of a column of {node.Id} is no number a view can have";
 			return own with { Children = Nodes(node.Children, depth + 1) };
 		}
 
@@ -119,7 +130,9 @@ public static class PanelTree
 	public static bool Typed(PanelActKind kind) => kind is PanelActKind.Commit or PanelActKind.Edit;
 
 	public static bool SameView(PanelNode a, PanelNode b) =>
-		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Text || a.Selectable == b.Selectable) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null);
+		a.Kind == b.Kind && Finds(a) == Finds(b) && (a.Kind != PanelNodeKind.Text || a.Selectable == b.Selectable) && (a.Kind != PanelNodeKind.Entry || a.Lines > 1 == b.Lines > 1 && a.Step is null == b.Step is null)
+		&& PanelLook.Framed(a) == PanelLook.Framed(b)
+		&& (a.Kind != PanelNodeKind.Native || a.Value == b.Value || PluginHost2.ProofPlant == "panel-native-kept");
 
 	public static bool Finds(PanelNode node) => node.Kind == PanelNodeKind.Picker && (node.Search || node.FillOnOpen);
 
@@ -261,6 +274,18 @@ public static class PanelTree
 			text.Append(" follow");
 		if (PanelRows.Has(n.Kind) && n.Selectable)
 			text.Append(" choosable");
+		if (n.Width > 0 || PluginHost2.ProofPlant == "panel-print-wider")
+			text.Append(" wide ").Append(Number(n.Width));
+		if (n.Height > 0)
+			text.Append(" high ").Append(Number(n.Height));
+		if (n.Tone != PanelTone.Plain)
+			text.Append(" tone ").Append(n.Tone);
+		if (n.Chosen)
+			text.Append(" chosen");
+		if (n.Framed)
+			text.Append(" framed");
+		if (n.Subtitle is { } under)
+			text.Append(" under \"").Append(Line(under)).Append('"');
 	}
 
 	private static void Rows(StringBuilder text, PanelNode n, int depth)
@@ -309,6 +334,13 @@ public abstract class PanelDrawer<TView> where TView : class
 	private readonly Dictionary<string, Typing> typing = new(StringComparer.Ordinal);
 	private long leftAt = long.MinValue / 2;
 	private readonly Dictionary<string, Held> byId = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, (string Key, byte[]? Pixels)> pictured = new(StringComparer.Ordinal);
+	private readonly HashSet<string> sought = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, (string Name, bool Held)> secret = new(StringComparer.Ordinal);
+	private readonly HashSet<string> pressed = new(StringComparer.Ordinal);
+	private readonly List<string> lifted = [];
+	private readonly Dictionary<TView, (string Name, object Control)> native = new(ReferenceEqualityComparer.Instance);
+	private int drawing;
 	private int setting;
 
 	public Action<PanelAct>? Act { get; set; }
@@ -357,6 +389,147 @@ public abstract class PanelDrawer<TView> where TView : class
 
 	protected virtual void Fill(TView view, PanelNode node)
 	{
+	}
+
+	protected virtual void Pictured(TView view, PanelNode node, byte[]? pixels, bool fresh)
+	{
+	}
+
+	public IPanelPictures? Pictures { get; set; }
+
+	private byte[]? Pixels(string key, bool again = false)
+	{
+		if (key.Length == 0 || Pictures is not { } from)
+			return null;
+		try
+		{
+			return from.Find(key);
+		}
+		catch (Exception ex)
+		{
+			if (!again)
+				Log?.Invoke($"the picture {key} could not be found ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+			return null;
+		}
+	}
+
+	protected void SetPicture(TView view, PanelNode node, PanelNode? was)
+	{
+		var key = node.Value ?? "";
+		var pixels = Pixels(key);
+		var fresh = was is null || !pictured.TryGetValue(node.Id, out var had) || had.Key != key || !ReferenceEquals(had.Pixels, pixels);
+		pictured[node.Id] = (key, pixels);
+		sought.Add(node.Id);
+		Pictured(view, node, pixels, fresh);
+	}
+
+	public void Arrived(string key)
+	{
+		if (PluginHost2.ProofPlant == "panel-picture-stale")
+			return;
+		foreach (var (id, had) in pictured.Where(p => p.Value.Key == key).ToList())
+		{
+			if (!byId.TryGetValue(id, out var held) || Pixels(key) is var pixels && ReferenceEquals(pixels, had.Pixels))
+				continue;
+			pictured[id] = (key, pixels);
+			Changes++;
+			Pictured(held.View, held.Node, pixels, true);
+		}
+	}
+
+	protected virtual void Secret(TView view, PanelNode node, bool held)
+	{
+	}
+
+	protected virtual string? Take(TView view) => null;
+
+	public IPanelSecrets? Secrets { get; set; }
+
+	public bool KeepsSecrets => Secrets is not null;
+
+	protected void SetSecret(TView view, PanelNode node, PanelNode? was)
+	{
+		var name = PanelSecrets.NameOf(node);
+		var held = PanelSecrets.Has(Secrets, name, Log);
+		secret[node.Id] = (name, held);
+		Secret(view, node, held);
+	}
+
+	public void Keep(string id)
+	{
+		if (Setting || !secret.ContainsKey(id) || ViewOf(id) is not { } view || Take(view) is not { Length: > 0 } text)
+			return;
+		Kept(id, text);
+	}
+
+	public void Clear(string id)
+	{
+		if (Setting || !secret.ContainsKey(id))
+			return;
+		if (ViewOf(id) is { } view)
+			Take(view);
+		Kept(id, null);
+	}
+
+	private void Kept(string id, string? text)
+	{
+		var name = secret[id].Name;
+		if (Secrets is not { } store)
+			return;
+		try
+		{
+			store.Set(name, text);
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"the secret {name} could not be {(text is null ? "cleared" : "kept")} ({ex.GetType().Name})");
+			return;
+		}
+		if (PluginHost2.ProofPlant == "panel-secret-logged")
+			Log?.Invoke($"the secret {name} is {text}");
+		var held = PanelSecrets.Has(store, name, Log);
+		secret[id] = (name, held);
+		if (byId.TryGetValue(id, out var now))
+		{
+			setting++;
+			try
+			{
+				Secret(now.View, now.Node, held);
+			}
+			finally
+			{
+				setting--;
+			}
+		}
+		Said(new PanelAct(id, PanelActKind.Commit) { On = held, Text = PluginHost2.ProofPlant == "panel-secret-told" ? text : null });
+	}
+
+	private void KeepAll()
+	{
+		foreach (var id in secret.Keys.ToList())
+			Keep(id);
+	}
+
+	private void Seen()
+	{
+		if (PluginHost2.ProofPlant != "panel-picture-once")
+			foreach (var (id, had) in pictured.Where(p => p.Value.Pixels is null && p.Value.Key.Length > 0 && !sought.Contains(p.Key)).ToList())
+			{
+				if (!byId.TryGetValue(id, out var now) || Pixels(had.Key, true) is not { } pixels)
+					continue;
+				pictured[id] = (had.Key, pixels);
+				Changes++;
+				Pictured(now.View, now.Node, pixels, true);
+			}
+		sought.Clear();
+		foreach (var (id, was) in secret.ToList())
+		{
+			if (!byId.TryGetValue(id, out var now) || PanelSecrets.Has(Secrets, was.Name, Log) is var held && held == was.Held)
+				continue;
+			secret[id] = (was.Name, held);
+			Changes++;
+			Secret(now.View, now.Node, held);
+		}
 	}
 
 	protected void SetPicker(TView view, PanelNode node, PanelNode? was)
@@ -609,12 +782,78 @@ public abstract class PanelDrawer<TView> where TView : class
 			held.Touched = true;
 	}
 
+	protected virtual long Stamp => System.Diagnostics.Stopwatch.GetTimestamp();
+
+	public IPanelNatives? Natives { get; set; }
+
+	protected object? Native(TView view, PanelNode node)
+	{
+		if (Natives is not { } natives || node.Value is not { Length: > 0 } name)
+			return null;
+		try
+		{
+			if (!natives.Has(name) || natives.Make(name) is not { } made)
+				return null;
+			native[view] = (name, made);
+			return made;
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"this app's own control {name} could not be made ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+			return null;
+		}
+	}
+
+	protected virtual void Unplaced(TView view)
+	{
+	}
+
+	private void Returned(TView view)
+	{
+		if (!native.Remove(view, out var gone))
+			return;
+		try
+		{
+			Unplaced(view);
+			Natives?.Release(gone.Name, gone.Control);
+		}
+		catch (Exception ex)
+		{
+			Log?.Invoke($"this app's own control {gone.Name} failed when it was taken out ({ex.GetType().Name}: {PluginStore.Reason(ex.Message)})");
+		}
+	}
+
+	public bool Pressed(string id)
+	{
+		if (Setting || !byId.ContainsKey(id) || !pressed.Add(id))
+			return false;
+		Said(new PanelAct(id, PanelActKind.Down));
+		return true;
+	}
+
+	public void Released(string id)
+	{
+		if (!pressed.Remove(id))
+			return;
+		if (drawing > 0)
+			lifted.Add(id);
+		else
+			Lifted(id);
+	}
+
+	private void Lifted(string id) => Act?.Invoke(new PanelAct(id, PanelActKind.Up) { At = PluginHost2.ProofPlant == "panel-act-untimed" ? 0 : Stamp });
+
 	public void Said(PanelAct act)
 	{
 		if (Setting && PluginHost2.ProofPlant != "panel-self-firing")
 			return;
+		if (act.At == 0 && PluginHost2.ProofPlant != "panel-act-untimed")
+			act = act with { At = Stamp };
 		if (!PanelTree.Typed(act.Kind) && PluginHost2.ProofPlant != "panel-entry-late")
+		{
 			CommitAll();
+			KeepAll();
+		}
 		Touch(act.Id);
 		Act?.Invoke(act);
 	}
@@ -622,15 +861,25 @@ public abstract class PanelDrawer<TView> where TView : class
 	public void Draw(IReadOnlyList<PanelNode> tree)
 	{
 		setting++;
+		drawing++;
 		try
 		{
 			if (PluginHost2.ProofPlant == "panel-rebuild-all")
 				Update(null, null, roots, [], 1);
 			Update(null, null, roots, tree, 1);
+			Seen();
 		}
 		finally
 		{
 			setting--;
+			drawing--;
+		}
+		if (drawing == 0 && lifted.Count > 0)
+		{
+			var gone = lifted.ToList();
+			lifted.Clear();
+			foreach (var id in gone)
+				Lifted(id);
 		}
 		if (Setting)
 			return;
@@ -707,7 +956,11 @@ public abstract class PanelDrawer<TView> where TView : class
 			byId.Remove(held.Node.Id);
 			typing.Remove(held.Node.Id);
 			picking.Remove(held.Node.Id);
+			pictured.Remove(held.Node.Id);
+			secret.Remove(held.Node.Id);
+			Released(held.Node.Id);
 		}
+		Returned(held.View);
 		foreach (var child in held.Children)
 			Forget(child);
 	}

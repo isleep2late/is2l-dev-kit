@@ -216,6 +216,7 @@ desktop and the phone. The manifest asks for the `panel/1` capability next to `h
 - A tree may be 32 levels deep. One that is deeper, uses an id twice or holds itself (a list that is among its own
   `Children`) is refused like an exception from `View()`: one line with the reason, and the app keeps running.
   So is one with the id `surface.fault` in its first level, which is the id of that line.
+  So is one with a width, a height, a least width or a weight that is not a number or has no end.
 - `ActAsync` receives each press, toggle, choice and committed text. While one runs, further acts are dropped unless
   their node sets `Overlaps`. Call `parts.Changed()` when something changes outside an act.
 - `parts.Ask` opens the head's own dialogs and pickers. `parts.Port<T>()` returns an object the app offers, or null.
@@ -333,11 +334,121 @@ chosen is given with its place in the new list. The mouse wheel over a closed pi
 A row or a choice is always given with its place in the tree you described last, also when the press waited while a
 filter made the list shorter. If it is not in the list any more, nothing is given.
 `parts.ScrollTo("id")` scrolls to a node after the next draw; if a closed fold hides the node, it scrolls to the fold.
+Nothing moves when the node is already whole in view; otherwise its start goes to the top. To keep buttons in sight
+beside a result line, put both in one `Group` and scroll to the group.
 The `Text` of a `List`, `Table` or `Panes` is only for a host that does not know the kind: it is printed in its place.
 
+#### What `panel/1.2` adds
+
+A host that offers `panel/1.2` answers the questions below. Ask for it the same way as for `panel/1.1`: list it in
+`requires` when the panel cannot do without it, or check `context.Has("panel/1.2")` (in a screen,
+`parts.Has("panel/1.2")`) and keep the code that uses the new members in methods and classes of its own.
+
+`parts.Ask` has more answers:
+
+| Member | What it does |
+|---|---|
+| `Choose(title, text, options)` | a question with one button for each option. The answer is the place of the chosen option, or `HostPanels.Closed` (-1) when the question was closed without choosing. Closing is an answer of its own: it is never taken for the last option |
+| `Tell(title, text)` | a message that waits until it is closed |
+| `Copy(text)` | puts the text on the clipboard; true when it did |
+| `SaveFile(title, name, write)` | asks where to save and calls `write` with the stream to fill. The answer is where the file went, or null when nothing was saved. The desktop shows its save dialog; the phone keeps the file in the app's exports folder and offers to share it |
+| `OpenLink(address)` | opens a web address in the system's browser. Only `http` and `https` addresses are opened; false for anything else, and when no browser took it |
+| `OpenFolder(path)` | shows a folder in the system's file manager when the folder is there; false on the phone |
+
+`PickFiles` on the phone holds to `patterns` and to `many`: a picked file whose name fits none of the patterns is left
+out and named in the status line, and one file is given when one was asked for.
+
+A picked file says more about itself:
+
+| Member | What it does |
+|---|---|
+| `LocalPath` | the path of the file itself when it has one, else null. It is never the path of a copy |
+| `OpenSeekableAsync(token)` | a stream that can seek. When the file's own stream cannot, its bytes are read into memory first |
+| `CanWrite` | whether `WriteAsync` can work for this file |
+| `WriteAsync(write, token)` | calls `write` with a stream to fill and then puts what was written in the place of the file, all or nothing: when `write` throws or is cancelled, the file is as it was. A link stays a link. False when the file cannot be written; the app says why in its status line |
+
+On the desktop a picked file has a path and can be written back, and `SaveFile` writes all or nothing in the same way. On
+the phone, in this app, a picked file can be read and sought but not written: `LocalPath` is null and `CanWrite` is
+false. An app built on the kit can give files that do more. A file from an app written before `panel/1.2` answers no
+path, no writing and a copy that can seek.
+
+An app whose ask was written before `panel/1.2` still answers: `Choose` is closed, `Tell` goes to the status line, and
+the others say that nothing was done. So read the answer instead of taking it for granted.
+
+A panel can show another of its surfaces in a window of its own; on the phone that is a page of its own:
+
+- `parts.Open("name", "Title", argument)` asks your provider for the surface `name` and shows that screen in its own
+  window or page. The task ends when it is closed: with the text the opened screen gave to `parts.Close(result)`, or
+  with null when the user closed it, when your provider has no such surface or when the app cannot open one.
+- In the opened screen `parts.Argument` is the text given to `Open`, and `parts.Close(result)` closes it. In a screen
+  that was not opened this way `Argument` is null and `Close` does nothing.
+- Before the user closes an opened window or leaves an opened page, the host asks the screen's `MayClose`. Answer false
+  to stay open, for example after asking with `parts.Ask.Choose` whether unsaved text may go. A screen that throws
+  there is closed. `parts.Close` is not asked, and neither is the end of the app; on iOS the back swipe is not asked.
+- What a screen opened is closed when that screen closes.
+- `Shown(true)` is called when a screen comes on screen, and `Shown(false)` when it leaves: when its tab or page is
+  no longer in front, on a phone also when another page covers it (a question of its own asked with `Choose` may be
+  one) or the app is no longer in front, and before it is closed. Each change is told once, and `Shown(false)` always
+  comes before `Dispose`.
+  Stop a timer there and start it again in `Shown(true)`. The first `Shown(true)` comes after the screen was first
+  drawn, so call `parts.Changed()` when it changes what the screen shows.
+
+`MayClose` and `Shown` are members of `IPanelScreen` that have a body of their own, so a screen that does not need
+them leaves them out.
+
+New kinds and properties:
+
+| Node | Properties | What it does |
+|---|---|---|
+| `Picture` | `Value`, `Width`, `Height`, `Text` | shows the picture the app has for the key in `Value`. With `Width` and `Height` it has that size; with one of them the other follows the shape of the picture; with none it has the picture's own size, one unit for each dot. It is never wider than its room. `Text` says what the picture shows: it stands in the place until the picture is there, and it is what an older host prints |
+| `Secret` | `Value`, `Hint`, `Text` | a box for a password or a key that the app keeps under the name in `Value` (the node's id when `Value` is not set). What is typed is shown as dots and is kept when Enter is pressed, when the focus leaves and before any other act, like the text of an entry; the box is empty again afterwards and says that the secret is set. A Clear button takes it away. `Hint` is shown while nothing is set; `Text` names the box for a screen reader and is what an older host prints |
+| `Card` | `Tone` (`Plain`, `Accent`, `Good`, `Warn`, `Danger`) | a tinted card with an edge in that colour, for a note, a result or a warning |
+| `Button`, `Row` | `Chosen` | draws the button, or the whole row, as the one that is chosen, for example one of several buttons that work as a choice. It changes nothing but the look: set it from your own state |
+| `Group` | `Framed` | a thin frame round the rows of the group. It has no fill, so cards inside it stay visible |
+| `Button` | `Subtitle` | a second, smaller line under the text of the button |
+| `Progress` | `Part` not set | progress without a known end: a bar that keeps moving until `Part` is set |
+| `Hold` | `Text`, `Subtitle`, `Role`, `Overlaps` | a button that tells when it is pressed and when it is let go: a `Down` act and an `Up` act with its id, each with the time in `At` |
+| `Native` | `Value`, `Text`, `Width`, `Height` | a place where the app puts a control of its own, named in `Value`. Where the app has no control of that name, the words in `Text` are shown instead |
+
+A picture is named and not sent: the tree carries a key, and the app supplies the picture for it, at once or later. The
+place is painted when the picture arrives, so give it a size and the page does not jump. In this app, and in an app
+that does nothing else about it, the key is the path of a picture file in your package, with `/` between folders, such
+as `pictures/mark.png`; a file under that path in the add-on's `DataFolder` is found too. A key outside those two
+folders is refused, and so is a file of more than 8 MB. PNG and JPEG files are shown on every head. A picture that is
+not there yet is looked for again each time the page is redrawn, so write the file and call `parts.Changed()`. One key
+is one picture: when the picture changes, give it another key. An app built on the kit gives its own answer to a key through
+`PanelHead.Pictures`.
+
+A secret never reaches the add-on. When it is kept or cleared, the screen gets a `Commit` act with the node's id,
+`On` saying whether it is set now, and no `Text`; `parts.HasSecret("name")` says the same at any time. The text is in
+no tree, no act and no log line, and a screen reader is given the name of the box and not what is typed in it. The
+app decides what a name stands for, where the text is kept and what may use it,
+through `PanelHead.Secrets`. This app keeps no text at all: it remembers until it closes that the name was set, so a
+panel can be tried out here. An app without a place for secrets shows the box disabled and says so.
+
+Every act says when the user did it: `act.At` is the value of `Stopwatch.GetTimestamp()` at that moment, so
+`Stopwatch.GetElapsedTime(act.At)` is how long ago it was. An act that had to wait for another one keeps the time of
+the press, not the time at which it was given. `At` is 0 on a host that does not offer `panel/1.2`.
+
+A hold button is for what lasts as long as the finger does. Its `Down` is a press like any other: it is told in its
+turn, and while another act of yours runs it is not told at all unless the node has `Overlaps`. Once a `Down` was told,
+its `Up` always follows, exactly once: when the user lets go, and also when the press is taken away from the button,
+when the button goes away, is disabled or is folded away, when the screen is hidden, and when it closes, before
+`Shown(false)` and `Dispose`. An `Up` waits for an act that is running, so end what the `Down` started in the `Up` and
+do not wait for it inside the `Down`. The page is redrawn while the button is held.
+
+A `Native` node is for what the described kinds cannot draw: the app owns the control and everything it does, and the
+panel only says where it stands. `parts.HasNative("name")` says whether the app has a control of that name, so a panel
+can leave the place out. The control is made when the node first appears, one for each place, kept while the node
+stays, and given back to the app when the node goes; another name in `Value` is another control. Nothing the user does
+in it reaches the panel as an act: a control that has something to tell does so through a port of the app. This app
+has one, `kit.slider`, so that the kind can be tried; an app built on the kit names its own through
+`PanelHead.Natives`.
+
 `plugins/examples/described-panel` is a complete example; its second panel holds every kind and refreshes itself four
-times a second. An app built on the kit draws the same nodes in its own
-rows through a slot named `HostPanels.SlotOf(row)`, which has a built-in answer when no add-on fills it.
+times a second, and its third panel shows what `panel/1.2` adds, with two pictures in the `pictures` folder of the
+package. An app built on the kit draws the same nodes in its own rows through a slot named `HostPanels.SlotOf(row)`,
+which has a built-in answer when no add-on fills it.
 
 ## 7. Build and pack
 

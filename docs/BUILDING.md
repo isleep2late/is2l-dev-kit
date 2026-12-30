@@ -318,10 +318,10 @@ iOS, Windows or macOS build of it was made for 0.0.5-beta.
 `./build.sh proof` ends with a line like
 
 ```
-FrameProof: 110 checks, 110 passed, 0 failed
+FrameProof: 261 checks, 261 passed, 0 failed
 ```
 
-That line is from the 0.0.5-beta run. The proof expects six built-in rows, plug-in API 2 and frame 1.0.6.
+That line is from the present code; 0.0.5-beta had 110 checks. The proof expects six built-in rows, plug-in API 2 and frame 1.0.6.
 
 The checks cover the package rules (hashes, paths, caps, versions, API and frame versions, `replaces`), signatures
 and trusted keys, "Only signed plug-ins", the update index (with a stand-in for the download), `state.json`, hide and
