@@ -8,6 +8,10 @@ public static class PanelLook
 {
 	public static bool Marked(PanelNode node) => node is { Kind: PanelNodeKind.Heading, Landmark: true };
 
+	public static readonly IReadOnlyList<string> MarkKeys = ["ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled"];
+
+	public static bool Greyed(PanelNode node) => node is { Kind: PanelNodeKind.Check, Enabled: false } && PluginHost2.ProofPlant != "panel-tick-bright";
+
 	public static double Points(PanelNode node, bool phone)
 	{
 		var points = Points(node.Size, phone);

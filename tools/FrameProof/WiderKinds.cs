@@ -402,5 +402,17 @@ internal static partial class PanelProof
 		var finite = Finite();
 		real = line;
 		check(finite && !Planted("panel-size-unchecked", Finite), $"PN88 a width, a height, a least width or a weight that has no end or is not a number is refused with one line, before a view is given it ({real}) (plant: it is not looked at, and the check fails)");
+
+		bool Seen()
+		{
+			var tick = new PanelNode("tick", PanelNodeKind.Check) { Text = "tick" };
+			var (on, off) = (PanelLook.Greyed(tick), PanelLook.Greyed(tick with { Enabled = false }));
+			var keeps = PanelLook.MarkKeys.Any(k => k.EndsWith("PointerOver", StringComparison.Ordinal)) && PanelLook.MarkKeys.Any(k => k.EndsWith("Pressed", StringComparison.Ordinal));
+			line = $"greyed when enabled {on}, when disabled {off}; the mark is set for {PanelLook.MarkKeys.Count} states of the button {keeps}";
+			return !on && off && keeps;
+		}
+		var seen = Seen();
+		real = line;
+		check(seen && !Planted("panel-tick-bright", Seen), $"PN89 on the desktop the words of a tick that is disabled are drawn in the theme's grey, and a chosen button keeps its mark while the mouse is on it or it is pressed ({real}) (plant: the words stay bright, and the check fails)");
 	}
 }

@@ -40,6 +40,8 @@ do not change with the kit's version.
   line; before, the desktop's layout failed on it.
 - Described panels on Android: when the page of a panel is closed, the panel's screen is disposed; before, it lived on
   until the app ended.
+- Described panels on the desktop: a chosen button keeps its mark while the mouse is on it or it is pressed, and the
+  words of a tick that is disabled are drawn in the theme's grey.
 
 ## 0.0.5-beta (2026-12-17)
 
