@@ -98,6 +98,7 @@ internal static partial class PanelProof
 		Pictures(check);
 		Secrets(check);
 		Looks(check);
+		Places(check);
 		Holds(check);
 		Files(check);
 		Natives(check);

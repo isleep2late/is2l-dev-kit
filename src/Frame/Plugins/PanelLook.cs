@@ -14,6 +14,9 @@ public static class PanelLook
 		return Marked(node) && points is (12 or 14) && PluginHost2.ProofPlant != "panel-landmark-as-header" ? points + 1 : points;
 	}
 
+	public static double? Reveal(double top, double height, double from, double room) =>
+		top >= from - 1 && top + height <= from + room + 1 && PluginHost2.ProofPlant != "panel-reveal-always" ? null : Math.Max(0, top);
+
 	public const double PaneGap = 10;
 
 	public const double ShortestPane = 240;

@@ -158,12 +158,19 @@ public sealed class PhonePanelView : VerticalStackLayout, IDisposable
 	{
 		if (drawer.ViewOf(id) is not { } target)
 			return;
-		Element inner = target;
+		VisualElement inner = target;
+		var top = target.Y;
 		for (var at = target.Parent; at is not null; at = at.Parent)
 			if (at is ScrollView { Orientation: ScrollOrientation.Vertical or ScrollOrientation.Both } scroll)
 			{
-				_ = scroll.ScrollToAsync(inner, ScrollToPosition.Start, true);
+				if (PanelLook.Reveal(top, inner.Height, scroll.ScrollY, scroll.Height) is { } to)
+					_ = scroll.ScrollToAsync(scroll.ScrollX, to, true);
 				inner = scroll;
+				top = scroll.Y;
+			}
+			else if (at is VisualElement around)
+			{
+				top += around.Y;
 			}
 	});
 

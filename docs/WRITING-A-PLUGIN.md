@@ -334,6 +334,8 @@ chosen is given with its place in the new list. The mouse wheel over a closed pi
 A row or a choice is always given with its place in the tree you described last, also when the press waited while a
 filter made the list shorter. If it is not in the list any more, nothing is given.
 `parts.ScrollTo("id")` scrolls to a node after the next draw; if a closed fold hides the node, it scrolls to the fold.
+Nothing moves when the node is already whole in view; otherwise its start goes to the top. To keep buttons in sight
+beside a result line, put both in one `Group` and scroll to the group.
 The `Text` of a `List`, `Table` or `Panes` is only for a host that does not know the kind: it is printed in its place.
 
 #### What `panel/1.2` adds

@@ -36,6 +36,8 @@ do not change with the kit's version.
   can be selected.
 - Described panels: a tree that holds itself or is more than 32 levels deep is refused with one line, as one that uses
   an id twice is.
+- Described panels: a panel that asks to show a line moves only when the line is not whole in view; before, the line
+  went to the top each time and what stood above it was out of sight.
 - Described panels: a width, a height, a least width or a weight that is not a number or has no end is refused with one
   line; before, the desktop's layout failed on it.
 - Described panels on Android: when the page of a panel is closed, the panel's screen is disposed; before, it lived on

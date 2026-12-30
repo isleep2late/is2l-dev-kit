@@ -98,8 +98,15 @@ public sealed class DesktopPanelView : StackPanel, IDisposable
 
 	public void Reveal(string id) => Dispatcher.UIThread.Post(() =>
 	{
-		if (drawer.ViewOf(id) is { } view)
-			view.BringIntoView(new Rect(0, 0, view.Bounds.Width, Math.Max(view.Bounds.Height, TopLevel.GetTopLevel(this)?.Bounds.Height ?? 0)));
+		if (drawer.ViewOf(id) is not { } view)
+			return;
+		Visual inner = view;
+		foreach (var scroll in view.GetVisualAncestors().OfType<ScrollViewer>())
+		{
+			if (inner.TranslatePoint(default, scroll) is { } at && PanelLook.Reveal(at.Y + scroll.Offset.Y, inner.Bounds.Height, scroll.Offset.Y, scroll.Viewport.Height) is { } to)
+				scroll.Offset = scroll.Offset.WithY(to);
+			inner = scroll;
+		}
 	}, DispatcherPriority.Background);
 
 	protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
