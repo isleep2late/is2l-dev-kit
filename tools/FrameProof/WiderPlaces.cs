@@ -72,5 +72,16 @@ internal static partial class PanelProof
 		var closes = Closes();
 		real = line;
 		check(closes && !Planted("panel-page-left-open", Closes), $"PN91 a page of a panel whose opener ends before the page is up is closed as soon as it is up, and one that is up is closed at once ({real}) (plant: an end that comes too early is lost, and the check fails)");
+
+		bool Narrow()
+		{
+			(double, double, double, double) Face(PanelTextSize size, double weight) => PanelLook.PhoneButton(new PanelNode("b", PanelNodeKind.Button) { Size = size, Weight = weight });
+			var (cell, alone, small, body) = (Face(PanelTextSize.Tiny, 1), Face(PanelTextSize.Tiny, 0), Face(PanelTextSize.Small, 1), Face(PanelTextSize.Body, 1));
+			line = $"tiny in a shared row {cell}; tiny alone {alone}; small {small}; body {body}";
+			return cell == (10, 2, 4, 44) && alone == (12, 10, 4, 34) && small == alone && body == (14, 14, 8, 44);
+		}
+		var narrow = Narrow();
+		real = line;
+		check(narrow && !Planted("panel-narrow-button-wide", Narrow), $"PN92 on a phone a Tiny button that shares its row by weight has a narrow edge and stays high enough for a finger, and every other button looks as before ({real}) (plant: it gets the wide edge, and the check fails)");
 	}
 }

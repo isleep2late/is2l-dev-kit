@@ -318,7 +318,7 @@ iOS, Windows or macOS build of it was made for 0.0.5-beta.
 `./build.sh proof` ends with a line like
 
 ```
-FrameProof: 261 checks, 261 passed, 0 failed
+FrameProof: 262 checks, 262 passed, 0 failed
 ```
 
 That line is from the present code; 0.0.5-beta had 110 checks. The proof expects six built-in rows, plug-in API 2 and frame 1.0.6.

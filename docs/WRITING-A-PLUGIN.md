@@ -405,6 +405,7 @@ New kinds and properties:
 | `Card` | `Tone` (`Plain`, `Accent`, `Good`, `Warn`, `Danger`) | a tinted card with an edge in that colour, for a note, a result or a warning |
 | `Button`, `Row` | `Chosen` | draws the button, or the whole row, as the one that is chosen, for example one of several buttons that work as a choice. It changes nothing but the look: set it from your own state |
 | `Group` | `Framed` | a thin frame round the rows of the group. It has no fill, so cards inside it stay visible |
+| `Button` | `Size` `Tiny` with a `Weight` in a `Row` | on a phone the button has a narrow edge, so that several fit side by side; it stays high enough for a finger |
 | `Button` | `Subtitle` | a second, smaller line under the text of the button |
 | `Progress` | `Part` not set | progress without a known end: a bar that keeps moving until `Part` is set |
 | `Hold` | `Text`, `Subtitle`, `Role`, `Overlaps` | a button that tells when it is pressed and when it is let go: a `Down` act and an `Up` act with its id, each with the time in `At` |
